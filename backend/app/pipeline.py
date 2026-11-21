@@ -13,17 +13,17 @@ import uuid
 
 import numpy as np
 
-from .analysis import assess, indices, recommend, vegetation
+from .analysis import assess, indices, recommend, s1moisture, vegetation
 from .analysis import waterbalance as wbm
 from .analysis.crops import CROPS
 from .analysis.meteo_fusion import fuse
 from .cache import cache
 from .config import settings
 from .ml import forecaster
-from .sources import imgw, landuse, openmeteo, power, sentinel, soil, terrain, uldk
+from .sources import imgw, landuse, openmeteo, power, sentinel, sentinel1, soil, terrain, uldk
 
 HORIZON = 14
-REPORT_VERSION = "report-v8"  # bump when analysis logic changes (invalidates cached reports)
+REPORT_VERSION = "report-v12"  # bump when analysis logic changes (invalidates cached reports)
 STAGE_LABEL = {-2: "okres jesienno-zimowy (uprawa ozima)", -1: "poza sezonem wegetacji uprawy"}
 
 
@@ -130,6 +130,7 @@ async def acquire(parcel: dict, D: dt.date) -> tuple[dict, dict, dict]:
         "soilgrids": _guard("SoilGrids", soil.soilgrids(lat_c, lon_c), 14, errors, times),
         "terrain": _guard("NMT/DEM", terrain.terrain(geom, deadline_s=6), 21, errors, times),
         "s2": _guard("Sentinel-2", sentinel.collect(geom, D, deadline=t0 + 12), 14, errors, times),
+        "s1": _guard("Sentinel-1", sentinel1.collect(geom, D, deadline=t0 + 10), 12, errors, times),
     }
     if recent:
         gap = (today - arch.end).days + 3 if arch.available else 92
@@ -224,6 +225,16 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
     wb = wbm.run(**common, kc_override=kc_override)
     wb_irr = wbm.run(**common, auto_irrigation=True)
     wb_plan = wbm.run(**common, kc_override=kc_override, auto_irrigation=True, auto_from=D)
+    # ---------- Sentinel-1 radar soil moisture -> assimilation into the water balance ----------
+    s1_raw = res.get("s1") or {}
+    s1_ret = s1moisture.retrieve(s1_raw.get("observations") or [], dates, TN, TX, wb["snow"])
+    s1_tg, s1_diag = s1moisture.targets(s1_ret, wb["rel_water"], ia)
+    wb_open = None
+    if s1_tg:
+        wb_open = wb
+        wb = wbm.run(**common, kc_override=kc_override, assim=s1_tg)
+        wb_plan = wbm.run(**common, kc_override=kc_override, auto_irrigation=True, auto_from=D, assim=s1_tg)
+    s1_info = _s1_summary(s1_raw, s1_ret, s1_diag, wb, wb_open, dates, ia, D)
     timings["water_balance"] = round(time.monotonic() - t0, 2)
 
     seasons = wbm.season_summaries(dates, wb, wb_irr, crop, D)
@@ -388,6 +399,9 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
         "etc": [round(float(x), 2) for x in wb["etc"][c0:c1]],
         "rel_water": [round(float(x) * 100, 1) for x in wb["rel_water"][c0:c1]],
         "rel_water_plan": [round(float(x) * 100, 1) for x in wb_plan["rel_water"][c0:c1]],
+        "rel_water_open": ([round(float(x) * 100, 1) for x in wb_open["rel_water"][c0:c1]]
+                           if wb_open is not None else None),
+        "s1_obs": _s1_chart(s1_ret, c0, c1),
         # Available root-zone water expressed in volumetric percentage points above wilting.
         "root_water_vol": [round(float(w / (z * 10)), 3) for w, z in zip(wb["wr"][c0:c1], zr[c0:c1])],
         "threshold": [round((1 - float(p)) * 100, 1) for p in wb["p_frac"][c0:c1]],
@@ -428,18 +442,21 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
             "crop_drought_ranking": ranking,
             "heat": heat,
             "ml_forecast": ml,
+            "sentinel1": s1_info,
             "annual_runoff_mm": _f(runoff_y, 0), "annual_deep_percolation_mm": _f(dp_y, 0),
         },
         "step2_recommendations": {"retencja": recs["retencja"], "agrotechnika": recs["agrotechnika"],
                                   "monitoring": recs["monitoring"]},
         "step3_irrigation": {"plan": plan, "recommendations": recs["nawadnianie"]},
         "chart": chart,
-        "data_sources": _sources(arch, imgw_s, met, res, errors, iung, prof, terr, s2, sat, D, recent),
-        "limitations": _limitations(errors, met, terr, prof, sat, recent, iung, ml),
+        "data_sources": _sources(arch, imgw_s, met, res, errors, iung, prof, terr, s2, sat, D, recent, s1_info),
+        "limitations": _limitations(errors, met, terr, prof, sat, recent, iung, ml, s1_info),
         "timings_s": {**timings, "total": round(time.monotonic() - t0, 2)},
         "landuse": lu,
     }
     report["advice"] = _simple_advice(crop, wb_state, plan, P, ET0, ia, parcel["area_ha"], met["horizon_kind"], D)
+    if s1_info.get("short"):
+        report["advice"]["radar"] = s1_info["short"]
     if in_season and not plan["late_stage_stop"] and not irrig_obs.get(D):
         dose = round(min(35., plan["dose_net_mm"] or 10.), 1)
         comp = wbm.compare_watering(common, wb, ia, dose, parcel["area_ha"])
@@ -649,7 +666,7 @@ def _heat(crop, dates, TX, TN, stage, ia, horizon_kind) -> dict:
             "advice": advice, "ref": ref, "threshold_c": thr}
 
 
-def _sources(arch, imgw_s, met, res, errors, iung, prof, terr, s2, sat, D, recent) -> list[dict]:
+def _sources(arch, imgw_s, met, res, errors, iung, prof, terr, s2, sat, D, recent, s1_info=None) -> list[dict]:
     st = imgw_s.get("stations", {})
     p_st = st.get("precip") or []
     def status(name, ok):
@@ -697,11 +714,18 @@ def _sources(arch, imgw_s, met, res, errors, iung, prof, terr, s2, sat, D, recen
                     f"{sat.get('usable_current', 0)}, historia {sat.get('usable_history', 0)}",
          "licence": "Copernicus – dane otwarte (Legal Notice on the use of Copernicus Data)",
          "status": status("Sentinel-2", s2)},
+        {"name": "Copernicus Sentinel-1 RTC γ0 VV/VH (Microsoft Planetary Computer)", "category": "satelitarne",
+         "mode": "na żywo (statystyki strefowe działki)",
+         "used_for": "wilgotność gleby z radaru (detekcja zmian TU Wien, SWI) – asymilacja do bilansu FAO-56",
+         "details": (f"scen: {(s1_info or {}).get('scenes_found', 0)} w 3 latach, odczytano "
+                     f"{(s1_info or {}).get('scenes_read', 0)}; korekt bilansu: {(s1_info or {}).get('n_updates') or 0}"),
+         "licence": "Copernicus – dane otwarte; korekcja terenu RTC: Microsoft Planetary Computer",
+         "status": status("Sentinel-1", res.get("s1"))},
     ]
     return src
 
 
-def _limitations(errors, met, terr, prof, sat, recent, iung, ml) -> list[str]:
+def _limitations(errors, met, terr, prof, sat, recent, iung, ml, s1_info=None) -> list[str]:
     lim = []
     for k, v in errors.items():
         lim.append(f"Źródło niedostępne podczas analizy: {k} ({v}). Wynik obliczono bez tych danych.")
@@ -736,4 +760,83 @@ def _limitations(errors, met, terr, prof, sat, recent, iung, ml) -> list[str]:
                    "ostrzeżenia IMGW – 14 dni po dacie analizy obliczono z danych obserwacyjnych.")
     if ml is None:
         lim.append("Prognoza modelu AI niedostępna – rekomendacje wynikają z modelu fizycznego FAO-56.")
+    s1 = s1_info or {}
+    if s1.get("used_in_balance"):
+        lim.append("Radar Sentinel-1 mierzy wilgotność wierzchniej warstwy gleby (ok. 0–5 cm); stan strefy korzeni "
+                   "wyprowadzono filtrem wykładniczym (SWI) i przeskalowano do bilansu. Pod zwartym łanem i po "
+                   "zabiegach uprawowych (zmiana szorstkości) sygnał odzwierciedla roślinność, nie glebę – takie "
+                   "obserwacje nie korygują bilansu. Punkty odniesienia (sucho/mokro) pochodzą z 3 lat obserwacji "
+                   "tej działki. W teście na 8 działkach (3 lata) korelacja z niezależnym modelem wilgotności "
+                   "wyniosła w medianie 0,41 dla obserwacji z widoczną glebą (0,21 dla wszystkich) – radar jest "
+                   "korektą umiarkowanie pewną, dlatego waga pojedynczej korekty to 35%.")
+    elif s1:
+        lim.append(f"Radar Sentinel-1 nie skorygował bilansu: {s1.get('reason') or 'brak danych'}.")
     return lim
+
+
+def _s1_summary(raw, ret, diag, wb, wb_open, dates, ia, D) -> dict:
+    if not raw:
+        return {"available": False, "used_in_balance": False, "reason": "źródło Sentinel-1 niedostępne"}
+    base = {"source": raw.get("source"), "scenes_found": raw.get("found"), "scenes_read": raw.get("read"),
+            "period": raw.get("period"), "timing_s": raw.get("timing_s")}
+    if not ret.get("available"):
+        return {**base, "available": False, "used_in_balance": False, "reason": ret.get("reason")}
+    recs = ret["records"]
+    base["qc"] = (f"kontrola jakości: tylko {s1moisture.SOIL_VISIBLE_Q}% obserwacji z najniższym VH−VV na tej działce "
+                  f"(VH−VV < {ret.get('cr_threshold_db')} dB – gleba widoczna dla radaru), zgodność z bilansem "
+                  f"w 3 latach r ≥ {s1moisture.R_MIN}")
+    recent = [r for r in recs if r.get("recent") and r["valid"]]
+    last = recent[-1] if recent else None
+    used = wb_open is not None
+    # net effect on the state at the analysis date (sum of daily nudges can be larger: rain refills in between)
+    corr = float(wb["wr"][ia] + wb["wl"][ia] - wb_open["wr"][ia] - wb_open["wl"][ia]) if used else 0.0
+    nudges = float(np.abs(wb["assim"][max(ia - s1moisture.WINDOW_DAYS + 1, 0):ia + 1]).sum()) if used else 0.0
+    out = {**base, "available": True, "used_in_balance": used, "reason": diag.get("reason"),
+           "n_valid": ret["n_valid"], "n_total": ret["n_total"], "n_soil": ret.get("n_soil"),
+           "references": ret.get("references"), "dry_db": ret["dry_db"], "wet_db": ret["wet_db"],
+           "range_db": ret["range_db"], "r_swi_model": diag.get("r_swi_model"), "n_updates": diag.get("n_updates"),
+           "correction_mm": round(corr, 1), "nudges_abs_sum_mm": round(nudges, 1),
+           "dr_open_mm": round(float(wb_open["dr"][ia])) if used else None,
+           "dr_assim_mm": round(float(wb["dr"][ia])),
+           "method": "detekcja zmian (TU Wien) → SWI (T = 10 dni) → dopasowanie kwantylowe do bilansu → korekta stanu "
+                     "bilansu (waga pojedynczej korekty 35%)"}
+    if last:
+        days_ago = (D - dt.date.fromisoformat(last["date"])).days
+        out["latest"] = {"date": last["date"], "days_ago": days_ago, "orbit": last["orbit"],
+                         "ssm_pct": round(100 * last["ssm"]),
+                         "swi_pct": next((round(100 * r["swi"]) for r in reversed(recent) if r["swi"] is not None), None),
+                         "low_veg": last["low_veg"],
+                         "cross_ratio_db": last.get("cross_ratio_db"),
+                         "vegetation": s1moisture.vegetation_label(last.get("low_veg")),
+                         "gain": last.get("gain")}
+        state = ("mokra" if last["ssm"] >= 0.66 else "umiarkowanie wilgotna" if last["ssm"] >= 0.33 else "sucha")
+        when = "dziś" if days_ago == 0 else dt.date.fromisoformat(last["date"]).strftime("%d.%m")
+        txt = (f"Radar Sentinel-1 ({when}): wierzchnia warstwa gleby {state} "
+               f"({out['latest']['ssm_pct']}% skali sucho–mokro tej działki)")
+        if not last["low_veg"]:
+            txt += " – pod zwartym łanem pomiar orientacyjny"
+        if used and abs(corr) >= 1:
+            txt += (f"; bilans skorygowano o {corr:+.0f} mm – gleba "
+                    f"{'wilgotniejsza' if corr > 0 else 'suchsza'}, niż wynikało z opadów i parowania")
+        elif used:
+            txt += "; potwierdza stan z bilansu wodnego"
+        else:
+            txt += "; nie zmienia bilansu (kontrola jakości)"
+        out["short"] = txt + "."
+        out["label"] = out["short"]
+    out["series"] = [{"date": r["date"], "orbit": r["orbit"], "ssm": round(r["ssm"], 3),
+                      "swi": round(r["swi"], 3) if r["swi"] is not None else None, "low_veg": r["low_veg"],
+                      "target_rel": r.get("target_rel"), "gain": r.get("gain"),
+                      "cross_ratio_db": r.get("cross_ratio_db")}
+                     for r in recs if r.get("recent") and r["valid"]]
+    return out
+
+
+def _s1_chart(ret, c0, c1):
+    if not ret.get("available"):
+        return None
+    pts = [None] * (c1 - c0)
+    for r in ret["records"]:
+        if r["valid"] and r.get("target_rel") is not None and c0 <= r["i"] < c1:
+            pts[r["i"] - c0] = round(100 * r["target_rel"], 1)
+    return pts if any(v is not None for v in pts) else None

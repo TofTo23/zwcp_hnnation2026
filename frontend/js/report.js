@@ -82,6 +82,8 @@ function waterChart(el, ch) {
         { type: 'line', label: 'Woda dostępna w strefie korzeni [%]', data: ch.rel_water, borderColor: '#2e8b57', backgroundColor: 'rgba(46,139,87,.12)', fill: true, pointRadius: 0, tension: .2, yAxisID: 'y' },
         { type: 'line', label: 'Z planem nawadniania [%]', data: fut, borderColor: '#1f6fb2', borderDash: [6, 4], pointRadius: 0, yAxisID: 'y' },
         { type: 'line', label: 'Próg stresu wodnego (1 − p)', data: ch.threshold, borderColor: '#c62828', borderDash: [3, 3], pointRadius: 0, yAxisID: 'y' },
+        ...(ch.rel_water_open ? [{ type: 'line', label: 'Bilans bez korekty radarowej [%]', data: ch.rel_water_open.map((v, i) => i <= ia ? v : null), borderColor: '#8a948d', borderDash: [2, 3], pointRadius: 0, yAxisID: 'y' }] : []),
+        ...(ch.s1_obs ? [{ type: 'line', label: 'Radar Sentinel-1 (przeskalowany) [%]', data: ch.s1_obs, borderColor: '#7b1fa2', backgroundColor: '#7b1fa2', showLine: false, pointRadius: 4, pointStyle: 'triangle', yAxisID: 'y' }] : []),
         { type: 'bar', label: 'Opad [mm]', data: ch.precip, backgroundColor: 'rgba(31,111,178,.45)', yAxisID: 'y2' },
         { type: 'bar', label: 'Planowane nawadnianie [mm]', data: irr, backgroundColor: '#ff8f00', yAxisID: 'y2' },
       ] },
@@ -90,6 +92,25 @@ function waterChart(el, ch) {
       plugins: { vline: { index: ia }, legend: { labels: { boxWidth: 12, font: { size: 11 } } } } },
     plugins: [vline],
   }));
+}
+
+function radarCard(rad) {
+  if (!rad) return '';
+  const l = rad.latest;
+  const corr = rad.used_in_balance
+    ? `${rad.correction_mm >= 0 ? '+' : ''}${n0(rad.correction_mm, 0)} mm (deficyt w strefie korzeni: ${n0(rad.dr_open_mm)} → ${n0(rad.dr_assim_mm)} mm)`
+    : `bez korekty – ${esc(rad.reason || 'brak danych')}`;
+  return `<div class="card" style="margin-top:1rem"><h3>Radar Sentinel-1 – wilgotność gleby przez chmury</h3>
+    ${rad.available ? `<p>${esc(rad.short || '')}</p><dl class="kv">
+      ${l ? `<dt>Ostatnia obserwacja</dt><dd>${fmtDate(l.date)} (${l.days_ago} dni temu, orbita ${esc(l.orbit)})</dd>
+      <dt>Wierzchnia warstwa (0–5 cm)</dt><dd>${n0(l.ssm_pct)}% skali sucho–mokro tej działki</dd>
+      <dt>Strefa korzeni (SWI)</dt><dd>${l.swi_pct === null || l.swi_pct === undefined ? '–' : n0(l.swi_pct) + '%'}</dd>
+      <dt>Roślinność (VH−VV ${n0(l.cross_ratio_db, 1)} dB)</dt><dd>${esc(l.vegetation)}</dd>` : ''}
+      <dt>Korekta bilansu wodnego</dt><dd>${corr}</dd>
+      <dt>Zgodność radaru z bilansem (3 lata)</dt><dd>${rad.r_swi_model === null || rad.r_swi_model === undefined ? '–' : 'r = ' + n0(rad.r_swi_model, 2)}${rad.n_updates ? ` · korekt w 60 dniach: ${rad.n_updates}` : ''}</dd>
+      <dt>Dane</dt><dd>${n0(rad.scenes_found)} scen w 3 latach, odczytano ${n0(rad.scenes_read)} (z widoczną glebą: ${n0(rad.n_soil)}); odniesienia sucho/mokro ${n0(rad.dry_db, 1)} / ${n0(rad.wet_db, 1)} dB</dd></dl>
+      <p class="small-note">${esc(rad.method || '')}. ${esc(rad.qc || '')}. Fioletowe trójkąty na wykresie wody w glebie to obserwacje radaru przeskalowane do bilansu.</p>`
+    : `<p>${esc(rad.reason || 'brak danych')}</p>`}</div>`;
 }
 
 function satChart(el, sat) {
@@ -211,6 +232,7 @@ export function renderReport(el, r, handlers) {
         ${warns ? `<p class="small-note"><b>Ostrzeżenia IMGW:</b></p><ul class="small-note">${warns}</ul>` : ''}
         <div class="sketch">${sketch(r)}</div></div>
     </div>
+    ${radarCard(s1.sentinel1)}
     <div class="grid2" style="margin-top:1rem">
       <div><h3>Klimatyczny bilans wodny ${new Date(r.analysis_date).getFullYear()} – metodyka SMSR (IUNG-PIB)</h3>
         ${kbwRows ? `<table><thead><tr><th>Okres 6 dekad</th><th class="r">Opad</th><th class="r">ET0</th><th class="r">KBW</th><th class="r">Próg</th><th>Ocena</th></tr></thead><tbody>${kbwRows}</tbody></table>` : '<p class="small-note">Brak zakończonych okresów monitoringu suszy (21.III–30.IX) przed datą analizy.</p>'}

@@ -31,9 +31,15 @@ export function renderAdvice(el, r) {
 
   const statusCls = pct < 40 ? 'hp-badge-red' : pct <= 70 ? 'hp-badge-green' : 'hp-badge-blue';
   const statusTxt = pct < 40 ? 'Deficyt wody' : pct <= 70 ? 'Optimum' : 'Pełny zapas';
-  const rootCm = wb.root_depth_m ? Math.round(wb.root_depth_m * 100) : 55;
-  const tawMm = wb.taw_root_mm ?? 48;
-  const availMm = Math.max(0, Math.round(tawMm * (pct / 100)));
+  const rootCm = wb.root_depth_m ? Math.round(wb.root_depth_m * 100) : null;
+  const tawMm = wb.taw_root_mm ?? null;
+  const availMm = tawMm === null ? null : Math.max(0, Math.round(tawMm * (pct / 100)));
+  const pFrac = r.step3_irrigation?.plan?.p;
+  const stressPct = (pFrac !== undefined && pFrac !== null) ? Math.round((1 - pFrac) * 100) : null;
+  const synop = r.step1_assessment?.hydrology?.synop || null;
+  const s1 = r.step1_assessment?.sentinel1 || {};
+  const s1l = s1.latest || null;
+  const s1Date = s1l ? new Date(s1l.date).toLocaleDateString('pl-PL', { day: 'numeric', month: 'numeric' }) : '';
 
   const dose = a.dose_net_mm ? `
     <div class="dose">
@@ -77,18 +83,17 @@ export function renderAdvice(el, r) {
       </div>
 
       <div class="hp-mini-strip">
-        <div><span class="ms-l">Głębokość korzeni</span><strong class="ms-v">${rootCm} cm</strong></div>
-        <div><span class="ms-l">Zapas w glebie</span><strong class="ms-v">${availMm} / ${n0(tawMm)} mm</strong></div>
-        <div><span class="ms-l">Próg stresu</span><strong class="ms-v">50%</strong></div>
+        <div><span class="ms-l">Głębokość korzeni</span><strong class="ms-v">${rootCm === null ? '–' : rootCm + ' cm'}</strong></div>
+        <div><span class="ms-l">Zapas w glebie</span><strong class="ms-v">${availMm === null ? '–' : `${availMm} / ${n0(tawMm)} mm`}</strong></div>
+        <div><span class="ms-l">Próg stresu</span><strong class="ms-v">${stressPct === null ? '–' : stressPct + '%'}</strong></div>
       </div>
     </div>
   `;
 
   const tempColor = (c) => c < 10 ? '#0284c7' : c < 20 ? '#16a34a' : c <= 27 ? '#ea580c' : '#dc2626';
   const humColor = (h) => h < 40 ? '#ea580c' : h <= 70 ? '#0d9488' : '#2563eb';
-  const airTemp = 24;
-  const soilTemp = 21;
-  const humPct = 58;
+  const airTemp = (synop && synop.temperature_c !== null && synop.temperature_c !== undefined) ? synop.temperature_c : null;
+  const ssmPct = s1l ? s1l.ssm_pct : null;
   const rain3 = Number(a.rain_next3_mm ?? 0);
   const rain14 = Number(a.rain_next14_mm ?? 0);
   const hasRain = rain3 > 0.1 || rain14 > 0.1;
@@ -101,26 +106,26 @@ export function renderAdvice(el, r) {
       <div class="hp-card-head">
         <div>
           <span class="hp-card-title">Warunki agrometeo</span>
-          <span class="hp-card-sub">IMGW &amp; Open-Meteo · ${esc(r.parcel.region || r.parcel.commune || 'Stacja')}</span>
+          <span class="hp-card-sub">${synop ? `IMGW ${esc(synop.station)} (${n0(synop.distance_km)} km) · ${esc(synop.date)} ${esc(synop.hour)}:00` : `IMGW &amp; NASA POWER · ${esc(r.parcel.commune || r.parcel.region || '')}`}</span>
         </div>
-        <span class="hp-temp-pill">
+        ${airTemp !== null ? `<span class="hp-temp-pill">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${tempColor(airTemp)}" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/></svg>
-          +${airTemp}°C
-        </span>
+          ${airTemp > 0 ? '+' : ''}${n1(airTemp)}°C
+        </span>` : ''}
       </div>
 
       <div class="hp-bento-grid">
         <div class="hp-kpi-tile">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${tempColor(soilTemp)}" stroke-width="2"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
-          <div><span class="kl">Temp. gleby (20 cm)</span><strong class="kv">+${soilTemp}°C</strong></div>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
+          <div><span class="kl">Zużycie wody przez uprawę</span><strong class="kv">${wb.in_season ? n1(wb.etc_mm_day) + ' mm/d' : '–'}</strong></div>
         </div>
         <div class="hp-kpi-tile">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${humColor(humPct)}" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
-          <div><span class="kl">Wilgotność pow.</span><strong class="kv">${humPct}%</strong></div>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${ssmPct !== null ? humColor(ssmPct) : '#64748b'}" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+          <div><span class="kl">Wierzchnia gleba (radar${s1Date ? ', ' + esc(s1Date) : ''})</span><strong class="kv">${ssmPct !== null ? n0(ssmPct) + '%' : '–'}</strong></div>
         </div>
         <div class="hp-kpi-tile">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>
-          <div><span class="kl">Wiatr na polu</span><strong class="kv">3.8 m/s</strong></div>
+          <div><span class="kl">Wiatr (IMGW)</span><strong class="kv">${synop && synop.wind_ms !== null && synop.wind_ms !== undefined ? n1(synop.wind_ms) + ' m/s' : '–'}</strong></div>
         </div>
         <div class="hp-kpi-tile">
           ${rainSvg}
@@ -168,7 +173,8 @@ export function renderAdvice(el, r) {
     ${a.tip ? `<p class="tip"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>${esc(a.tip)}</p>` : ''}
     ${(a.notes || []).map(n => `<p class="tip"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>${esc(n)}</p>`).join('')}
     ${plan}
+    ${a.radar ? `<p class="tip"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><path d="M2 12a10 10 0 0 1 20 0"/><path d="M6 12a6 6 0 0 1 12 0"/><circle cx="12" cy="12" r="2"/></svg>${esc(a.radar)}</p>` : ''}
     ${r.landuse && r.landuse.warning ? `<p class="tip"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>${esc(r.landuse.warning)}</p>` : r.landuse && r.landuse.is_agricultural === null ? `<p class="tip"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>${esc(r.landuse.detail)}</p>` : ''}
-    <p class="small-note">Faza uprawy: ${esc(a.stage)}. Obliczono z danych IMGW, NASA POWER (pogoda na kolejne dni: ${esc(a.forecast_source)}), gleby IUNG/SoilGrids i zdjęć Sentinel-2. Szczegóły i ograniczenia – w panelu Zaawansowane poniżej.</p>
+    <p class="small-note">Faza uprawy: ${esc(a.stage)}. Obliczono z danych IMGW, NASA POWER (pogoda na kolejne dni: ${esc(a.forecast_source)}), gleby IUNG/SoilGrids, zdjęć Sentinel-2 i radaru Sentinel-1. Szczegóły i ograniczenia – w panelu Zaawansowane poniżej.</p>
   `;
 }

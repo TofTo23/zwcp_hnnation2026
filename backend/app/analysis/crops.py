@@ -177,15 +177,30 @@ BARE_SOIL_KC = 0.35  # FAO-56 Fig. 29 – infrequent wetting, medium soils (appr
 BARE_SOIL_ZR = 0.30  # m – evaporative/tilled layer
 
 
+# Crop picker groups (agronomic families, in the order a farmer looks for them)
+CROP_GROUPS = [
+    ("Zboża i kukurydza", ["zboza_ozime", "zboza_jare", "kukurydza_ziarno", "kukurydza_kiszonka"]),
+    ("Okopowe", ["ziemniak_wczesny", "ziemniak", "burak"]),
+    ("Oleiste i strączkowe", ["rzepak", "straczkowe"]),
+    ("Warzywa i truskawki", ["warzywa", "truskawki"]),
+    ("Sady i krzewy owocowe", ["drzewa_owocowe", "krzewy_owocowe"]),
+    ("Uprawy specjalne", ["chmiel", "tyton"]),
+]
+
+
 def crop_list() -> list[dict]:
+    order = [(g, cid) for g, ids in CROP_GROUPS for cid in ids if cid in CROPS]
+    seen = {cid for _, cid in order}
+    order += [("Inne", cid) for cid in CROPS if cid not in seen]
     return [
         {
             "id": c.id,
             "name": c.name,
+            "group": g,
             "kbw_group": c.kbw_group,
             "default_start_doy": c.start_doy,
             "winter": c.winter,
             "perennial": c.perennial,
         }
-        for c in CROPS.values()
+        for g, c in ((g, CROPS[cid]) for g, cid in order)
     ]

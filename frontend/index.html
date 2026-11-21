@@ -79,7 +79,7 @@
             <form id="search-form" class="search-wrap" autocomplete="off">
               <div class="search-input-box">
                 <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <input id="q" name="q" type="search" placeholder="np. Zielonka 273/12 lub Grójec 15/4" required minlength="3" maxlength="120">
+                <input id="q" name="q" type="search" placeholder="np. Zielonka 273/12 lub 302503_2.0017.16" required minlength="3" maxlength="120">
               </div>
               <button class="btn-search" type="submit">Szukaj</button>
             </form>
@@ -89,9 +89,9 @@
               <span class="sample-chips-label">Przykłady (kliknij, aby przetestować):</span>
               <div class="chips-row">
                 <button type="button" class="chip-sample" data-q="Zielonka 273/12">Zielonka 273/12 <span class="chip-add">+</span></button>
-                <button type="button" class="chip-sample" data-q="Grójec 15/4">Grójec 15/4 <span class="chip-add">+</span></button>
-                <button type="button" class="chip-sample" data-q="Płońsk 82/1">Płońsk 82/1 <span class="chip-add">+</span></button>
-                <button type="button" class="chip-sample" data-q="Kórnik 45/2">Kórnik 45/2 <span class="chip-add">+</span></button>
+                <button type="button" class="chip-sample" data-q="302503_2.0017.16" title="302503_2.0017.16 – woj. wielkopolskie, 11,9 ha">Skoraczew 16 <span class="chip-add">+</span></button>
+                <button type="button" class="chip-sample" data-q="140105_2.0003.148" title="140105_2.0003.148 – woj. mazowieckie, 1,3 ha">Kolonia Bobrek 148 <span class="chip-add">+</span></button>
+                <button type="button" class="chip-sample" data-q="121405_5.0008.4/5" title="121405_5.0008.4/5 – woj. małopolskie, 0,55 ha">Kadzice 4/5 <span class="chip-add">+</span></button>
               </div>
             </div>
 
@@ -118,6 +118,7 @@
             </div>
             <!-- Pill / Chip radio group for crops (inspired by Dribbble filter tags) -->
             <div id="crop-grid" class="crop-grid" role="radiogroup" aria-label="Uprawa"></div>
+            <p id="crop-hint" class="hint crop-hint" aria-live="polite"></p>
           </li>
         </ol>
 
@@ -214,34 +215,6 @@
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="vendor/chartjs/chart.umd.min.js"></script>
 <script type="module" src="js/app.js"></script>
-<script>
-  // Wire quick sample parcel chips
-  document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('.chip-sample').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const qInput = document.getElementById('q');
-        if (qInput) {
-          qInput.value = btn.dataset.q;
-          document.getElementById('search-form')?.dispatchEvent(new Event('submit'));
-        }
-      });
-    });
-
-    // Topbar tabs smooth scroll
-    document.getElementById('tab-filters')?.addEventListener('click', () => {
-      document.getElementById('wizard')?.scrollIntoView({ behavior: 'smooth' });
-    });
-    document.getElementById('tab-result')?.addEventListener('click', () => {
-      document.getElementById('result')?.scrollIntoView({ behavior: 'smooth' });
-    });
-    document.getElementById('tab-report')?.addEventListener('click', () => {
-      const adv = document.getElementById('advanced');
-      if (adv) {
-        adv.open = true;
-        adv.scrollIntoView({ behavior: 'smooth' });
-      }
-    });
-  });
-</script>
+<script src="js/ui-extras.js" defer></script>
 </body>
 </html>

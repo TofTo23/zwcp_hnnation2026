@@ -76,7 +76,8 @@ API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {
   ortofotomapie, „moja lokalizacja”; warstwy: ortofotomapa, granice działek (KIEG), kategorie gleb IUNG.
 - **Krok 1 – ocena stanu wilgotności**
   - indeks sytuacji wodnej 0–100 = średnia ważona 5 niezależnych wskaźników (bilans FAO-56, KBW 60 dni,
-    SPI-90, wilgotność strefy korzeniowej NASA POWER, anomalia NDMI Sentinel-2) + **pewność oceny** z rozrzutu
+    SPI-90, wilgotność strefy korzeniowej NASA POWER, anomalia NDMI Sentinel-2; bilans korygowany wilgotnością
+    z radaru Sentinel-1, który widzi przez chmury) + **pewność oceny** z rozrzutu
     wskaźników; wskaźnik niedostępny jest jawnie wyłączany (np. NDMI poza sezonem uprawy),
   - przyczyny niedoboru opisane liczbami (opad vs norma, ET0 vs norma, retencja gleby, faza uprawy, spływ,
     ostrzeżenia IMGW),
@@ -138,6 +139,7 @@ Struktura katalogów: `backend/app` (API, źródła, analizy, ML runtime), `back
 | glebowe | Progi KBW (Rozporządzenie MRiRW 11.04.2019, tabela SMSR IUNG-PIB) | 14 grup upraw × 4 kategorie × 14 okresów | pobrane wcześniej (`backend/data/kbw_thresholds.json`) | 2026-11-21 |
 | glebowe | ISRIC SoilGrids 2.0 – piasek, ił, C org., 6 głębokości | Polska, 1 km (agregat) | pobrane wcześniej (`fetch_soilgrids_poland.py`); fallback 250 m na żywo | 2026-11-21 |
 | satelitarne | Copernicus Sentinel-2 L2A (Earth Search STAC, AWS Open Data) – B04, B8A, B11, SCL | 20 m; bieżący sezon (120 dni) + ten sam okres w 8 latach | na żywo (odczyt okien COG) | – |
+| satelitarne (radar) | Copernicus Sentinel-1 RTC γ0 VV + VH (Microsoft Planetary Computer, anonimowy token SAS) | 10 m; od X 2014; wszystkie przeloty z 60 dni + do 16 na orbitę z 3 lat (ok. 100 scen, 2–5 s) | na żywo (statystyki działki liczone po stronie serwera; zapas: odczyt okien COG) | – |
 | ukształtowanie terenu | NMT GUGiK (LiDAR 1 m, WCS) → fallback Copernicus DEM GLO-30 | ~5 m / 30 m | na żywo (cache; wolne odpowiedzi NMT kończone w tle) | – |
 | hydrologiczne | IMGW hydro (stan wody, stany ostrzegawcze), ostrzeżenia „susza hydrologiczna”, wody/lasy z mapy IUNG (1 km), sieć spływu z NMT | – | na żywo | – |
 | trening AI | NASA POWER 2005–2025 dla 120 punktów rolniczych (filtr IUNG) | – | pobrane wcześniej (`ml/build_dataset.py`) | 2026-11-21 |
@@ -168,6 +170,17 @@ przygotowane z góry dla konkretnej działki). Raport wskazuje udział dni z pom
   (11.04.2019); SPI-30/90 (McKee 1993, WMO-No. 1090) z rozkładem gamma na 20 latach danych.
 - **Satelita**: NDVI, NDMI (Gao 1996), maska chmur SCL; oczekiwane NDVI z krzywej Kc; Kc z NDVI
   (Allen & Pereira 2009) koryguje prognozę bilansu, gdy zdjęcie ma ≤12 dni.
+- **Radar Sentinel-1 → wilgotność gleby → asymilacja do bilansu** (`analysis/s1moisture.py`): detekcja zmian
+  TU Wien (Wagner i in. 1999; Bauer-Marschallinger i in. 2019 – podstawa produktu Copernicus SSM) z punktami
+  odniesienia „sucho/mokro” z 3 lat tej działki i korektą przesunięcia orbit; wilgotność strefy korzeni filtrem
+  wykładniczym SWI (T = 10 dni; Albergel i in. 2008); dopasowanie kwantylowe do bilansu (Reichle & Koster 2004);
+  korekta stanu bilansu przy każdym przelocie z 60 dni z wagą 35% (jak w asymilacji Sentinel-1 do FAO-56,
+  Laluet i in. 2024). **Kontrola jakości** z własnej walidacji na 8 działkach w Polsce (3 lata, 236–339 przelotów
+  na działkę, porównanie z NASA POWER GWETROOT): wszystkie przeloty – mediana r = 0,21, maj–wrzesień −0,17 (sygnał
+  łanu), 30% przelotów z najniższym VH−VV na działce (gleba widoczna; Vreugdenhil i in. 2018) – **0,41**. Dlatego
+  korygują tylko te przeloty, a działka musi mieć zgodność radaru z bilansem r ≥ 0,3 w 3 latach; w przeciwnym razie
+  radar jest pokazywany informacyjnie. Radar nie jest osobnym składnikiem wskaźnika sytuacji (byłby liczony
+  podwójnie – jego informacja jest już w bilansie).
 - **Teren**: Priority-Flood (Barnes i in. 2014), D8, TWI (Beven & Kirkby 1979).
 - **Plon**: FAO-33 (Doorenbos & Kassam 1979) – sezonowe Ky.
 - **Materia organiczna**: Minasny & McBratney 2018 (+1 pkt % C org. ≈ +1,2 mm wody użytecznej / 10 cm).
@@ -308,6 +321,7 @@ W aplikacji nadal działa model DLinear + LSTM + atencja (ONNX); wdrożenie hybr
 | Dane: IUNG-PIB (kategorie gleb, progi KBW) | serwis publiczny SMSR; progi – akt prawny |
 | Dane: ISRIC SoilGrids 2.0 | CC BY 4.0 |
 | Dane: Copernicus Sentinel-2, Copernicus DEM | licencja Copernicus (wolny dostęp, wymagane przypisanie) |
+| Dane: Copernicus Sentinel-1 RTC (Microsoft Planetary Computer) | dane Copernicus (wolny dostęp); przetworzenie RTC i API statystyk – warunki Planetary Computer |
 | Dane: NASA POWER | dane otwarte NASA (prośba o cytowanie) |
 | Dane: Open-Meteo | CC BY 4.0; API bezpłatne do użytku niekomercyjnego (komercyjnie – płatny klucz, zmienna `OPENMETEO_API_KEY`) |
 | Mapa: OpenStreetMap | ODbL (© OpenStreetMap contributors) |
@@ -328,6 +342,9 @@ przejrzany i przetestowany przez zespół. Aplikacja nie wysyła danych do zewn�
 - NMT GUGiK bywa wolny – wtedy analiza terenu na Copernicus DEM 30 m (DSM), a dokładny model kończy się w tle
   i jest użyty przy kolejnej analizie tej działki.
 - Sentinel-2 wymaga bezchmurnej sceny; porównania historyczne obejmują inne uprawy w płodozmianie.
+- Radar Sentinel-1 widzi wilgotność wierzchnich ok. 5 cm gleby; pod zwartym łanem (zwłaszcza uprawy jare latem)
+  i po zabiegach uprawowych sygnał odzwierciedla roślinność i szorstkość, nie wilgotność – takie przeloty nie
+  korygują bilansu, a na części działek radar w ogóle nie przechodzi kontroli zgodności (pokazywany informacyjnie).
 - Dla dat historycznych nie ma archiwalnych prognoz pogody i ostrzeżeń – 14 dni po dacie liczone z obserwacji
   (analiza retrospektywna, oznaczona w raporcie).
 - Model AI jest uczony na reanalizie (MERRA-2), nie na pomiarach in situ – dlatego pełni rolę uzupełniającą,
@@ -381,7 +398,8 @@ Przegląd aktualnych badań (gleba, zagęszczenie, retencja, satelity, modele hy
 
 Aplikacja mobilna (PWA → Capacitor/React Native, model ONNX na urządzeniu, tryb offline dla terenu),
 powiadomienia push „czas nawadniać”, integracja czujników IoT (douczanie automatyczne), rowy i cieki z MPHP/BDOT10k,
-wody gruntowe PIG-PIB, Sentinel-1 (wilgotność gleby niezależna od chmur), plan retencji dla całego gospodarstwa
+wody gruntowe PIG-PIB, korekta roślinności w sygnale Sentinel-1 (model water-cloud z NDVI Sentinel-2), plan
+retencji dla całego gospodarstwa
 (wiele działek), eksport do wniosków o dofinansowanie retencji.
 
 ## Bibliografia
@@ -391,7 +409,11 @@ Barnes R. i in. 2014, Comput. Geosci. 62:117 · Beven K., Kirkby M. 1979 · McKe
 (2012) · Gao B.-C. 1996, RSE 58:257 · Allen R.G., Pereira L.S. 2009, Irrig. Sci. 28:17 · Minasny B., McBratney A.
 2018, EJSS 69:39 · Zinta R. i in. 2022, Front. Plant Sci. 13:926214 · Boguszewska-Mańkowska D. i in. 2020,
 Am. J. Potato Res. 97:54 · Zeng A. i in. 2023 (DLinear), AAAI · Rozporządzenie MRiRW z 11.04.2019 (progi KBW) ·
-Ślusarczyk E. 1979 (WOD) · Poggio L. i in. 2021, SOIL 7:217 (SoilGrids 2.0) · Lim B. i in. 2021, Int. J.
+Ślusarczyk E. 1979 (WOD) · Poggio L. i in. 2021, SOIL 7:217 (SoilGrids 2.0) · Wagner W. i in. 1999, RSE 70:191
+(detekcja zmian, SWI) · Bauer-Marschallinger B. i in. 2019, IEEE TGRS 57:520 (Sentinel-1 SSM) · Albergel C. i in.
+2008, HESS 12:1323 (filtr wykładniczy) · Reichle R., Koster R. 2004, GRL 31:L19501 (dopasowanie CDF) ·
+Vreugdenhil M. i in. 2018, Remote Sens. 10:1396 (VH/VV a roślinność) · Laluet P. i in. 2024, Agric. Water Manag.
+293:108704 (asymilacja Sentinel-1 do FAO-56) · Lim B. i in. 2021, Int. J.
 Forecast. 37:1748 (TFT) · Ke G. i in. 2017, NeurIPS (LightGBM) · Chen T., Guestrin C. 2016, KDD (XGBoost) ·
 Prokhorenkova L. i in. 2018, NeurIPS (CatBoost) · Romano Y. i in. 2019, NeurIPS (CQR) · Gupta H.V. i in. 2009,
 J. Hydrol. 377:80 (KGE) · Nash J.E., Sutcliffe J.V. 1970, J. Hydrol. 10:282 (NSE) · Hyndman R.J., Koehler A.B.

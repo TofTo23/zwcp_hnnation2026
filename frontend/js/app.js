@@ -87,19 +87,26 @@ $('#btn-locate').addEventListener('click', () => {
     () => showError('Nie udało się pobrać lokalizacji – wpisz numer działki lub kliknij na mapie.'), { enableHighAccuracy: true, timeout: 10000 });
 });
 
+// Fallback when /api/crops is unreachable – same ids and groups as backend/app/analysis/crops.py
 const DEFAULT_CROPS = [
-  { id: 'ziemniak', name: 'Ziemniak (średniopóźny)' },
-  { id: 'ziemniak_wczesny', name: 'Ziemniak wczesny' },
-  { id: 'zboza_ozime', name: 'Zboża ozime' },
-  { id: 'zboza_jare', name: 'Zboża jare' },
-  { id: 'kukurydza_ziarno', name: 'Kukurydza (ziarno)' },
-  { id: 'kukurydza_kiszonka', name: 'Kukurydza (kiszonka)' },
-  { id: 'rzepak_ozimy', name: 'Rzepak ozimy' },
-  { id: 'burak_cukrowy', name: 'Burak cukrowy' },
-  { id: 'truskawka', name: 'Truskawka' },
-  { id: 'jablka', name: 'Sad (drzewa owocowe)' },
-  { id: 'trawy_laka', name: 'Użytki zielone (łąka)' }
+  { id: 'zboza_ozime', name: 'Zboża ozime (pszenica, żyto, jęczmień, pszenżyto)', group: 'Zboża i kukurydza' },
+  { id: 'zboza_jare', name: 'Zboża jare (jęczmień, pszenica, owies)', group: 'Zboża i kukurydza' },
+  { id: 'kukurydza_ziarno', name: 'Kukurydza na ziarno', group: 'Zboża i kukurydza' },
+  { id: 'kukurydza_kiszonka', name: 'Kukurydza na kiszonkę', group: 'Zboża i kukurydza' },
+  { id: 'ziemniak_wczesny', name: 'Ziemniak wczesny (młode ziemniaki)', group: 'Okopowe' },
+  { id: 'ziemniak', name: 'Ziemniak (średniopóźny)', group: 'Okopowe' },
+  { id: 'burak', name: 'Burak cukrowy', group: 'Okopowe' },
+  { id: 'rzepak', name: 'Rzepak ozimy i rzepik', group: 'Oleiste i strączkowe' },
+  { id: 'straczkowe', name: 'Rośliny strączkowe (groch, bobik, łubin, soja)', group: 'Oleiste i strączkowe' },
+  { id: 'warzywa', name: 'Warzywa gruntowe (np. kapusta, marchew, cebula)', group: 'Warzywa i truskawki' },
+  { id: 'truskawki', name: 'Truskawki', group: 'Warzywa i truskawki' },
+  { id: 'drzewa_owocowe', name: 'Drzewa owocowe (sad z murawą)', group: 'Sady i krzewy owocowe' },
+  { id: 'krzewy_owocowe', name: 'Krzewy owocowe (porzeczka, agrest, borówka, malina)', group: 'Sady i krzewy owocowe' },
+  { id: 'chmiel', name: 'Chmiel', group: 'Uprawy specjalne' },
+  { id: 'tyton', name: 'Tytoń', group: 'Uprawy specjalne' }
 ];
+// chip label = name without the examples in brackets (full name stays in the tooltip and the hint line)
+const shortName = (n) => n.replace(/\s*\(.*\)\s*$/, '');
 
 (async () => {
   let crops;
@@ -109,26 +116,52 @@ const DEFAULT_CROPS = [
     crops = DEFAULT_CROPS;
   }
   const grid = $('#crop-grid');
+  const hint = $('#crop-hint');
   grid.innerHTML = '';
-  // Default to first crop (Ziemniak) to streamline flow to 2 clicks
+  // Default to the potato (main irrigated field crop) to keep the flow at 2 clicks
   if (!state.crop && crops.length > 0) {
-    state.crop = crops[0].id;
+    state.crop = (crops.find(c => c.id === 'ziemniak') || crops[0]).id;
   }
+  const showHint = (c) => { if (hint) hint.textContent = c ? `Wybrano: ${c.name}` : ''; };
+  const groups = [];
   crops.forEach(c => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.setAttribute('role', 'radio');
-    b.setAttribute('aria-checked', state.crop === c.id ? 'true' : 'false');
-    b.textContent = c.name;
-    b.dataset.id = c.id;
-    b.addEventListener('click', () => {
-      grid.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', 'false'));
-      b.setAttribute('aria-checked', 'true');
-      state.crop = c.id;
-      updateButton();
-    });
-    grid.appendChild(b);
+    const g = c.group || 'Inne';
+    let grp = groups.find(x => x.name === g);
+    if (!grp) { grp = { name: g, items: [] }; groups.push(grp); }
+    grp.items.push(c);
   });
+  groups.forEach(grp => {
+    const box = document.createElement('div');
+    box.className = 'crop-group';
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', grp.name);
+    const title = document.createElement('div');
+    title.className = 'crop-group-title';
+    title.textContent = grp.name;
+    const chips = document.createElement('div');
+    chips.className = 'crop-chips';
+    grp.items.forEach(c => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', state.crop === c.id ? 'true' : 'false');
+      b.setAttribute('aria-label', c.name);
+      b.title = c.name;
+      b.textContent = shortName(c.name);
+      b.dataset.id = c.id;
+      b.addEventListener('click', () => {
+        grid.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', 'false'));
+        b.setAttribute('aria-checked', 'true');
+        state.crop = c.id;
+        showHint(c);
+        updateButton();
+      });
+      chips.appendChild(b);
+    });
+    box.append(title, chips);
+    grid.appendChild(box);
+  });
+  showHint(crops.find(c => c.id === state.crop));
   updateButton();
 })();
 

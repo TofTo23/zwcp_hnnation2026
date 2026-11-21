@@ -158,6 +158,7 @@ def run(
     kc_override: dict[int, float] | None = None,
     params: dict | None = None,
     previous_taw: float | None = None,
+    assim: dict[int, tuple[float, float]] | None = None,
 ) -> dict:
     n = len(dates)
     tmean = (tmax + tmin) / 2
@@ -177,7 +178,7 @@ def run(
     cn3 = cn2 / (0.427 + 0.00573 * cn2)
 
     out = {k: np.zeros(n) for k in ("dr", "taw", "raw", "ks", "etc", "eta", "runoff", "dp", "irr", "peff", "wr",
-                                    "wl", "snow", "p_frac")}
+                                    "wl", "snow", "p_frac", "assim")}
     # state: water above wilting point in root zone (wr) and below (wl), snow storage
     if init_state is None:
         taw_r0 = soil.taw_to(zr[0] * 100)
@@ -245,6 +246,12 @@ def run(
                 flux = min(0.03 * (rel_l - rel_r) * taw_r, wl)
                 wr += flux
                 wl -= flux
+        # data assimilation (Sentinel-1 soil moisture): nudge the root-zone storage towards the observation
+        if assim and i in assim:
+            tgt, k = assim[i]
+            new = min(max(wr + k * (tgt * taw_r - wr), 0.0), taw_r)
+            out["assim"][i] = new - wr
+            wr = new
         out["dr"][i] = taw_r - wr
         out["taw"][i] = taw_r
         out["raw"][i] = raw

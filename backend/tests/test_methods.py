@@ -170,3 +170,60 @@ def test_watering_scenarios_resume_same_field_and_account_for_pump_losses():
             assert options[key][action]["water_m3"] == round(full["irr"][3:].sum() * 20 / crop.irrigation_efficiency, 1)
             assert options[key][action]["stress_days"] == (full["ks"][3:] < 0.9).sum()
     assert options["dry"]["wait"]["water_m3"] > options["expected"]["wait"]["water_m3"]
+
+
+def _s1_synthetic(n_days=900, seed=1):
+    """Synthetic radar record: VV follows a known soil wetness, VH−VV marks vegetated periods."""
+    from app.analysis import s1moisture  # noqa: F401
+    rng = np.random.default_rng(seed)
+    start = dt.date(2023, 1, 1)
+    dates = [start + dt.timedelta(days=i) for i in range(n_days)]
+    wet = 0.5 + 0.35 * np.sin(np.arange(n_days) / 58.0)
+    obs = []
+    for i in range(0, n_days, 3):
+        veg = (dates[i].month in (6, 7, 8))
+        vv = -14 + 8 * wet[i] + rng.normal(0, 0.3) + (2.5 if veg else 0)
+        obs.append({"date": dates[i].isoformat(), "time": "05:00", "orbit": 22 if i % 2 else 124, "pass": "d",
+                    "vv_db": vv, "vh_db": vv + (-4.5 if veg else -9.0) + rng.normal(0, 0.2)})
+    warm = np.full(n_days, 10.0)
+    return dates, obs, wet, warm
+
+
+def test_s1_change_detection_tracks_soil_and_gates_on_agreement():
+    from app.analysis import s1moisture
+    dates, obs, wet, warm = _s1_synthetic()
+    ret = s1moisture.retrieve(obs, dates, warm - 5, warm + 5)
+    assert ret["available"] and 0 < ret["n_soil"] < ret["n_valid"]
+    soil = [r for r in ret["records"] if r["low_veg"] and r["swi"] is not None]
+    assert all(0 <= r["ssm"] <= 1 for r in soil)
+    r_corr = np.corrcoef([r["ssm"] for r in soil], [wet[r["i"]] for r in soil])[0, 1]
+    assert r_corr > 0.9  # soil-visible acquisitions recover the soil signal
+    ia = len(dates) - 1
+    tg, diag = s1moisture.targets(ret, wet.copy(), ia)
+    assert diag["used"] and tg and all(ia - 60 < i <= ia for i in tg)
+    assert all(0.02 <= t <= 1 and 0 < k <= s1moisture.K_SOIL for t, k in tg.values())
+    tg2, diag2 = s1moisture.targets(ret, 1 - wet, ia)  # balance anti-correlated with radar -> rejected
+    assert not tg2 and not diag2["used"] and "r =" in diag2["reason"]
+
+
+def test_s1_frozen_days_excluded():
+    from app.analysis import s1moisture
+    dates, obs, wet, warm = _s1_synthetic()
+    ret = s1moisture.retrieve(obs, dates, np.full(len(dates), -5.0), np.full(len(dates), 0.0))
+    assert not ret["available"] and "mrozu" in ret["reason"]
+
+
+def test_water_balance_assimilation_nudges_storage_and_is_recorded():
+    crop = CROPS["zboza_jare"]
+    n = 200
+    dates = [dt.date(2024, 3, 1) + dt.timedelta(days=i) for i in range(n)]
+    soil = wbm.SoilInfo(taw_to=lambda z: 1.6 * z, hsg="B", slope_pct=1.0)
+    common = dict(dates=dates, precip=np.zeros(n), et0=np.full(n, 3.0), tmax=np.full(n, 22.0),
+                  tmin=np.full(n, 10.0), crop=crop, soil=soil)
+    base = wbm.run(**common)
+    i = 150
+    nudged = wbm.run(**common, assim={i: (1.0, 0.5)})
+    assert nudged["assim"][i] > 0 and np.all(nudged["assim"][:i] == 0)
+    assert nudged["rel_water"][i] > base["rel_water"][i]
+    # the added water is exactly the recorded increment
+    assert abs((nudged["wr"][i] - base["wr"][i]) - nudged["assim"][i]) < 1e-6

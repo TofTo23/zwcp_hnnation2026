@@ -64,7 +64,7 @@ wynika i co konkretnie zmieniamy. Liczby pochodzą z abstraktów; przed cytowani
 | 2 | Klasa bonitacyjna z EGiB jako poprawka retencji działki | już pobierane (KIEG) | szczegółowość działkowa zamiast 1 km | mały |
 | 3 | Realistyczne efekty praktyk retencyjnych w mm i % (międzyplony, materia organiczna, regulowany odpływ) | literatura powyżej | wiarygodność rekomendacji | mały |
 | 4 | EU-SoilHydroGrids 250 m (FC, WP, Ks, 7 głębokości) zamiast SoilGrids 1 km + PTF | ESDAC (rejestracja, wycinek PL) | dokładniejsze TAW i spływ; nowe cechy dla hybrydy | średni |
-| 5 | Asymilacja wilgotności Copernicus SSM/SWI (Sentinel-1) do bilansu i jako cecha modelu | CLMS (darmowe) | start prognozy z obserwowanego stanu działki | średni |
+| 5 | ✅ **Wdrożone**: asymilacja wilgotności z Sentinel-1 (RTC 10 m, detekcja zmian, SWI, kontrola jakości) do bilansu – README pkt 6 | Planetary Computer (bez konta) | start bilansu z obserwowanego stanu działki | średni |
 | 6 | Fazy rozwoju i Kc z Sentinel-2 (HR-VPP / krzywa NDVI) | Sentinel-2 (już pobierane), HR-VPP | trafniejsze zapotrzebowanie w fazach krytycznych (np. tuberyzacja) | średni |
 | 7 | Podsiąk kapilarny dla dolin i gleb organicznych | Mapa hydrogeologiczna PIG-PIB | mniej fałszywych zaleceń nawadniania na glebach z płytką wodą | średni |
 | 8 | Straty plonu ziemniaka od długości stresu (3,1–3,4 % na dzień) | literatura | lepsza ekonomia nawadniania | mały |
