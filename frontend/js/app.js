@@ -197,14 +197,54 @@ function renderAdvanced() {
   state.reportRendered = true;
 }
 
+function makeQrSvg(text) {
+  try {
+    const qr = window.qrcode(0, 'M');
+    window.qrcode.stringToBytes = window.qrcode.stringToBytesFuncs['UTF-8'];
+    qr.addData(text, 'Byte');
+    qr.make();
+    return qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true, alt: 'Kod QR konfiguracji działki' });
+  } catch (e) {
+    return '<p class="hint">Nie udało się wygenerować kodu QR.</p>';
+  }
+}
+
+function toggleFieldMode(force) {
+  const on = force === undefined ? !document.body.classList.contains('field-mode') : Boolean(force);
+  document.body.classList.toggle('field-mode', on);
+  if (on && state.report) {
+    setAnalysisVisible(mapCtx, true);
+    toast('Włączono Tryb Polowy (wysoki kontrast + warstwy spływu NMT).');
+  }
+  const btn = document.getElementById('btn-field-mode');
+  if (btn) btn.textContent = on ? 'Wyjdź z Trybu Polowego' : 'Tryb Polowy';
+}
+
 function showReport(rep) {
   state.report = rep; state.reportRendered = false;
   const res = $('#result'); res.classList.remove('hidden');
-  renderAdvice(res, rep);
+  renderAdvice(res, rep, {
+    onShowMapLayers: () => {
+      setAnalysisVisible(mapCtx, true);
+      focusFeature(mapCtx, 'depression');
+      toast('Włączono warstwy 2D z NMT: zagłębienia retencyjne i linie spływu.');
+    },
+    onExportJson: () => {
+      const blob = new Blob([JSON.stringify(rep, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `hydroplon_${(rep.parcel?.id || 'dzialka').replace(/[^a-zA-Z0-9_-]/g, '_')}_${rep.analysis_date || 'raport'}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    },
+    onFieldMode: () => toggleFieldMode(),
+  });
   renderBubbles($('#bubbles'), rep);
   renderInsights($('#insights'), rep);
+  res.querySelector('#btn-print-simple')?.addEventListener('click', () => { openAdvanced(); setTimeout(() => window.print(), 150); });
   res.querySelector('#btn-mobile-qr')?.addEventListener('click', () => {
-    const config = {
+    const pwaUrl = `${window.location.origin}/?report=${encodeURIComponent(rep.id)}&field=1`;
+    const flutterConfig = {
       api: window.location.origin,
       parcel: rep.parcel.id,
       crop: rep.crop.id,
@@ -212,46 +252,53 @@ function showReport(rep) {
       region: rep.parcel.region || rep.parcel.commune,
       area_ha: rep.parcel.area_ha
     };
-    // sowing date typed by the farmer in the browser – the phone then computes the same crop stage
-    if (rep.crop.planting_date) config.planting_date = rep.crop.planting_date;
-    // QR generated locally (vendor/qrcode, MIT) – no third-party service, nothing leaves the browser
-    let qrSvg = '<p class="hint">Nie udało się wygenerować kodu QR.</p>';
-    try {
-      const qr = window.qrcode(0, 'M');
-      window.qrcode.stringToBytes = window.qrcode.stringToBytesFuncs['UTF-8'];
-      qr.addData(JSON.stringify(config), 'Byte');
-      qr.make();
-      qrSvg = qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true, alt: 'Kod QR konfiguracji działki' });
-    } catch (e) { /* shown as the hint above */ }
+    if (rep.crop.planting_date) flutterConfig.planting_date = rep.crop.planting_date;
+    const pwaQr = makeQrSvg(pwaUrl);
+    const flutterQr = makeQrSvg(JSON.stringify(flutterConfig));
     const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(window.location.hostname);
     const lanHint = local ? `<p class="tip" style="text-align:left;margin-top:1rem">Ten kod zawiera adres <b>${esc(window.location.origin)}</b> – telefon nie połączy się z nim. Uruchom serwer poleceniem <code>.\\run.ps1 -Lan</code> i otwórz stronę pod adresem komputera w sieci Wi-Fi (wypisanym w konsoli), a potem wygeneruj kod ponownie.</p>` : '';
     const dlg = $('#dlg');
     $('#dlg-body').innerHTML = `
-      <div style="text-align:center;padding:1rem 0;">
-        <h2 style="font-size:1.3rem;margin-bottom:0.5rem">Połącz z aplikacją mobilną HydroPlon</h2>
-        <p class="hint" style="margin-bottom:1.25rem">Zeskanuj kod QR aparatem w aplikacji mobilnej Flutter, aby przenieść tę działkę na swój telefon.</p>
-        <div style="display:inline-block;padding:12px;background:#fff;border:1px solid #cbd5e1;border-radius:16px;box-shadow:0 4px 12px rgba(0,0,0,0.06)">
-          <div class="qr-box" style="width:220px;height:220px">${qrSvg}</div>
+      <div style="text-align:center;padding:0.5rem 0;">
+        <h2 style="font-size:1.25rem;margin-bottom:0.4rem">Zabierz raport w pole (Kod QR)</h2>
+        <p class="hint" style="margin-bottom:0.9rem">Zeskanuj aparatem w telefonie – bez logowania i bez instalacji.</p>
+        <div class="qr-mode-tabs" style="display:inline-flex;gap:6px;background:#f1f5f9;padding:4px;border-radius:10px;margin-bottom:1rem;">
+          <button type="button" class="hp-btn small" id="qr-tab-pwa">Tryb Polowy (PWA)</button>
+          <button type="button" class="hp-btn ghost small" id="qr-tab-flutter">Aplikacja Flutter</button>
         </div>
-        <div style="margin-top:1.25rem;background:#f5f7f5;padding:0.9rem;border-radius:12px;font-size:0.85rem;text-align:left;border:1px solid #e4e9e5;">
+        <div>
+          <div style="display:inline-block;padding:12px;background:#fff;border:1px solid #cbd5e1;border-radius:16px;box-shadow:0 4px 12px rgba(0,0,0,0.06)">
+            <div class="qr-box" id="qr-svg-slot" style="width:220px;height:220px">${pwaQr}</div>
+          </div>
+        </div>
+        <div style="margin-top:1rem;background:#f5f7f5;padding:0.9rem;border-radius:12px;font-size:0.85rem;text-align:left;border:1px solid #e4e9e5;">
           <div><b>Działka:</b> ${esc(rep.parcel.id)} (${esc(rep.parcel.region || rep.parcel.commune)})</div>
           <div><b>Uprawa:</b> ${esc(rep.crop.name)} · ${rep.parcel.area_ha} ha</div>
           ${rep.crop.planting_date ? `<div><b>Data siewu:</b> ${esc(rep.crop.planting_date)}</div>` : ''}
-          <div style="margin-top:0.4rem;color:#6b7c71;font-size:0.8rem">Konfiguracja automatycznie wczyta prognozę pogody i odczyty wilgotności gleby dla tego pola w aplikacji mobilnej.</div>
+          <div id="qr-mode-desc" style="margin-top:0.4rem;color:#475569;font-size:0.8rem">Otwiera Tryb Polowy (wysoki kontrast, mapa spływu NMT i checklista retencyjna) bezpośrednio w przeglądarce telefonu.</div>
         </div>
         ${lanHint}
-        <div style="margin-top:1rem;display:flex;flex-wrap:wrap;gap:0.6rem;justify-content:center;">
-          <a class="btn primary" href="https://github.com/TofTo23/zwcp_hnnation2026/releases/latest" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;gap:0.4rem;padding:0.6rem 1.1rem;border-radius:10px;background:#146c43;color:#fff;font-weight:600;font-size:0.85rem;">
-            Pobierz aplikację Android (.apk)
-          </a>
-        </div>
       </div>
     `;
+    const slot = $('#qr-svg-slot');
+    const desc = $('#qr-mode-desc');
+    const tPwa = $('#qr-tab-pwa');
+    const tFlu = $('#qr-tab-flutter');
+    tPwa?.addEventListener('click', () => {
+      slot.innerHTML = pwaQr;
+      desc.textContent = 'Otwiera Tryb Polowy (wysoki kontrast, mapa spływu NMT i checklista retencyjna) bezpośrednio w przeglądarce telefonu.';
+      tPwa.classList.remove('ghost'); tFlu.classList.add('ghost');
+    });
+    tFlu?.addEventListener('click', () => {
+      slot.innerHTML = flutterQr;
+      desc.textContent = 'Konfiguracja JSON dla natywnej aplikacji mobilnej HydroPlon (Flutter) – skanuj wewnątrz aplikacji.';
+      tFlu.classList.remove('ghost'); tPwa.classList.add('ghost');
+    });
     dlg.showModal();
   });
   showAnalysis(mapCtx, rep);
   const adv = $('#advanced'); adv.classList.remove('hidden');
-  if (adv.open) { renderAdvanced(); setAnalysisVisible(mapCtx, true); } else { $('#report').innerHTML = ''; setAnalysisVisible(mapCtx, false); }
+  if (adv.open) { renderAdvanced(); setAnalysisVisible(mapCtx, true); } else { $('#report').innerHTML = ''; setAnalysisVisible(mapCtx, document.body.classList.contains('field-mode')); }
   
   // Enable header navigation tabs
   const tabRes = document.getElementById('tab-result');
@@ -260,7 +307,9 @@ function showReport(rep) {
   if (tabRep) tabRep.disabled = false;
   window.hpView?.('result');
   refitParcel(mapCtx);
-  history.replaceState(null, '', `?report=${rep.id}`);
+  const qs = new URLSearchParams(location.search);
+  const suffix = (qs.get('field') === '1' || document.body.classList.contains('field-mode')) ? '&field=1' : '';
+  history.replaceState(null, '', `?report=${rep.id}${suffix}`);
 }
 
 function openAdvanced() { const adv = $('#advanced'); if (!adv.open) adv.open = true; renderAdvanced(); }
@@ -316,7 +365,9 @@ async function openReport(id) {
   } catch (e) { showError('Nie udało się otworzyć zapisanej analizy: ' + e.message); }
 }
 
-const rid = new URLSearchParams(location.search).get('report');
+const qsInit = new URLSearchParams(location.search);
+if (qsInit.get('field') === '1') toggleFieldMode(true);
+const rid = qsInit.get('report');
 if (rid && /^[a-f0-9]{6,32}$/.test(rid)) openReport(rid);
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

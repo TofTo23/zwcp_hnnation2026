@@ -23,8 +23,8 @@
     <div class="hp-brand hp-card"><span class="hp-ico hp-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/></svg></span>HydroPlon</div>
     <nav class="hp-tabs hp-card" aria-label="Nawigacja">
       <button class="head-tab active" type="button" id="tab-filters">Moje pole</button>
-      <button class="head-tab" type="button" id="tab-result" disabled>Zalecenie</button>
-      <button class="head-tab" type="button" id="tab-report" disabled>Raport</button>
+      <button class="head-tab" type="button" id="tab-result" disabled>Plan dla pola</button>
+      <button class="head-tab" type="button" id="tab-report" disabled>Raport i AI</button>
     </nav>
     <div class="hp-acts">
       <button class="hp-round hp-card" id="btn-saved" type="button" title="Zapisane analizy" aria-label="Zapisane analizy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
@@ -34,8 +34,8 @@
 
   <div class="hp-wrap">
     <aside class="hp-left hp-card" id="wizard" aria-label="Wybór działki i uprawy">
-      <h1>Czy dziś podlewać?</h1>
-      <p class="hp-sub">Wybierz uprawę, potem kliknij pole na mapie albo wpisz numer działki.</p>
+      <h1>Sprawdź wodę na działce</h1>
+      <p class="hp-sub">Wybierz uprawę i wskaż pole – dostaniesz diagnozę wilgotności, plan retencji bez podlewania oraz opcjonalny plan nawadniania.</p>
       <span class="hp-lbl" id="crop-lbl">1. Co rośnie na polu?</span>
       <div id="crop-grid" aria-labelledby="crop-lbl"></div>
       <p id="crop-hint" class="sr-only" aria-live="polite"></p>
@@ -55,7 +55,7 @@
       <div id="search-results" class="results"></div>
 
 
-      <button class="hp-btn big" id="btn-analyze" type="button" disabled>Sprawdź ponownie</button>
+      <button class="hp-btn big" id="btn-analyze" type="button" disabled>Sprawdź wodę na działce</button>
       <div id="progress" class="progress hidden" aria-live="polite"></div>
       <div id="error" class="error hidden" role="alert"></div>
 
@@ -88,7 +88,7 @@
       <section class="hp-card hp-result result hidden" id="result" aria-live="polite"></section>
       <div class="hp-insights" id="insights"></div>
       <details class="hp-card hp-advanced advanced hidden" id="advanced">
-        <summary><span>Pełny raport techniczny</span><small>Historia suszy, teren, prognoza AI – dla doradcy</small></summary>
+        <summary><span>Szczegóły, wykresy i AI (Dlaczego?)</span><small>KBW, SPI-90, Sentinel-1/2, 10 lat suszy, prognoza AI 14 dni, źródła i ograniczenia</small></summary>
         <div id="report" class="report"></div>
       </details>
     </div>
@@ -105,13 +105,13 @@
 <template id="tpl-help">
   <h2>Jak korzystać z HydroPlon?</h2>
   <ol>
-    <li><b>Wskaż działkę</b> – kliknij ją bezpośrednio na mapie (przybliż, aż pojawią się żółte granice działek) albo wpisz numer, np. „Zielonka 273/12”.</li>
-    <li><b>Wybierz uprawę</b> – kliknij na chip z uprawą (np. Ziemniak, Pszenica ozima, Kukurydza).</li>
-    <li><b>Sprawdź, czy podlewać</b> – kliknij główny przycisk. Aplikacja przeanalizuje bilans wodny FAO-56, zdjęcia satelitarne Sentinel-2, glebę i prognozę pogody.</li>
+    <li><b>Wybierz uprawę i wskaż działkę</b> – kliknij działkę na mapie, użyj „Jestem na polu” albo wpisz numer, np. „Zielonka 273/12”.</li>
+    <li><b>Sprawdź 3-krokowy plan</b> – 1) Diagnoza stanu wody dziś i historia 10 lat suszy, 2) Jak zatrzymać wodę bez podlewania (zagłębienia i spływ NMT), 3) Opcjonalny plan nawadniania.</li>
+    <li><b>Zabierz w pole (Kod QR)</b> – zeskanuj kod QR telefonem, aby otworzyć Tryb Polowy (PWA) z checklistą i mapą spływu bez zakładania konta.</li>
   </ol>
-  <p>Analizujemy tylko <b>działki rolne</b> (grunty orne, łąki, pastwiska, sady) – sprawdzamy użytek w ewidencji gruntów GUGiK.</p>
-  <p>W panelu <b>Szczegółowy raport</b> znajdziesz pełną analizę: suszę wg metodyki IUNG SMSR, historię ostatnich 10 lat, model terenu z miejscami na retencję (zagłębienia, linie spływu) oraz prognozę AI wilgotności gleby.</p>
-  <p class="hint">Dane źródłowe: IMGW-PIB, NASA POWER, Open-Meteo, Sentinel-2 (Copernicus), IUNG-PIB, SoilGrids, GUGiK. Aplikacja nie zbiera danych osobowych.</p>
+  <p>Analizujemy działki rolne na podstawie klas bonitacyjnych z ewidencji gruntów (KIEG / GUGiK) oraz mapy IUNG-PIB. Możesz też zaznaczyć zagęszczenie gleby w ustawieniach.</p>
+  <p>W panelu <b>Szczegóły, wykresy i AI (Dlaczego?)</b> znajdziesz pełną transparentność: KBW, SPI-90, radar Sentinel-1 (działający przez chmury), Sentinel-2 (NDVI/NDMI), prognozę AI na 14 dni oraz ograniczenia analizy.</p>
+  <p class="hint">Dane źródłowe: IMGW-PIB, NASA POWER, Open-Meteo, Sentinel-1/2 (Copernicus), IUNG-PIB, SoilGrids, GUGiK. Aplikacja nie zbiera danych osobowych.</p>
 </template>
 
 <script src="vendor/leaflet/leaflet.js"></script>
