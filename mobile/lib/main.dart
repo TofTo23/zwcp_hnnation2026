@@ -144,26 +144,6 @@ class WelcomeSetupScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              TextButton(
-                onPressed: () {
-                  final demoConfig = ParcelConfig(
-                    apiBaseUrl: '', // set by the QR code of the web app (address of the HydroPlon server)
-                    parcelId: '040301_2.0010.273/12',
-                    cropId: 'ziemniak',
-                    cropName: 'Ziemniak',
-                    region: 'Zielonka 273/12',
-                    areaHa: 0.30,
-                  );
-                  Navigator.of(context).pushReplacement(
-                    MaterialPageRoute(builder: (_) => HomeScreen(config: demoConfig)),
-                  );
-                },
-                child: const Text(
-                  'Uruchom wersję demonstracyjną (Zielonka 273/12)',
-                  style: TextStyle(color: Color(0xFF8C8980), fontSize: 13),
-                ),
-              ),
-              const SizedBox(height: 12),
             ],
           ),
         ),

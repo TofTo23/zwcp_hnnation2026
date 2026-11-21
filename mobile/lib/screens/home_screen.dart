@@ -22,7 +22,6 @@ class _HomeScreenState extends State<HomeScreen> {
   ReportData? _report;
   String? _error;
   bool _isLoading = true;
-  int _navIdx = 0;
 
   @override
   void initState() {
@@ -176,92 +175,134 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 14),
-
-                  // 1. Soil Profile Segmented Gauge (FAO-56)
-                  if (_report != null)
-                    SoilCylindersCard(
-                      waterPct: _report!.waterPct,
-                      cropName: _currentConfig.cropName,
-                      waterLabel: _report!.waterLabel,
-                      inSeason: _report!.inSeason,
-                      rootDepthCm: _report!.rootDepthCm,
-                      tawRootMm: _report!.tawRootMm,
-                      stressPct: _report!.stressPct,
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8, left: 4),
+                    child: Text(
+                      'Ustawienia z przeglądarki: ${_currentConfig.cropName}'
+                      '${_currentConfig.plantingDate != null ? ' · siew ${_currentConfig.plantingDate}' : ' · siew: typowy termin'}',
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF6B7C71)),
                     ),
+                  ),
                   const SizedBox(height: 14),
 
-                  // 2. Agrometeo Bento Grid + ET0 Bar
-                  if (_report != null)
-                    WeatherCard(
-                      rain3Mm: _report!.rainNext3Mm,
-                      et0Mm: _report!.et0Next7Mm,
-                      region: _currentConfig.region,
-                      airTempC: _report!.airTempC,
-                      windMs: _report!.windMs,
-                      station: _report!.synopStation,
-                      stationKm: _report!.synopDistanceKm,
-                      etcMmDay: _report!.etcMmDay,
-                      radarSsmPct: _report!.radarSsmPct,
-                      radarDate: _report!.radarDate,
-                    ),
-                  const SizedBox(height: 14),
-
-                  // 3. Watering Decision & 48h Comparison Card
+                  // 1. Decision first – what to do today
                   if (_report != null)
                     WateringAdviceCard(
                       report: _report!,
                       onLogWatering: (dose) => _api.logWatering(dose),
                     ),
+                  const SizedBox(height: 14),
+
+                  // 2. Two numbers a farmer needs: water in soil, rain coming
+                  if (_report != null)
+                    Row(children: [
+                      Expanded(child: _bigTile(Icons.water_drop_rounded, 'Woda w glebie',
+                          _report!.waterPct != null ? '${_report!.waterPct!.round()}%' : '–', _report!.waterLabel)),
+                      const SizedBox(width: 12),
+                      Expanded(child: _bigTile(Icons.umbrella_rounded, 'Deszcz w 3 dni',
+                          _report!.rainNext3Mm != null ? '${_report!.rainNext3Mm!.round()} mm' : '–', 'prognoza pogody')),
+                    ]),
+                  const SizedBox(height: 14),
+
+                  // 3. Technical details hidden by default
+                  if (_report != null)
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: const Color(0xFFE4E9E5)),
+                      ),
+                      child: Theme(
+                        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                        child: ExpansionTile(
+                          title: const Text('Więcej szczegółów',
+                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF14211A))),
+                          subtitle: const Text('gleba, pogoda – dla doradcy',
+                              style: TextStyle(fontSize: 12, color: Color(0xFF6B7C71))),
+                          childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                          children: [
+                            SoilCylindersCard(
+                              waterPct: _report!.waterPct,
+                              cropName: _currentConfig.cropName,
+                              waterLabel: _report!.waterLabel,
+                              inSeason: _report!.inSeason,
+                              rootDepthCm: _report!.rootDepthCm,
+                              tawRootMm: _report!.tawRootMm,
+                              stressPct: _report!.stressPct,
+                            ),
+                            const SizedBox(height: 12),
+                            WeatherCard(
+                              rain3Mm: _report!.rainNext3Mm,
+                              et0Mm: _report!.et0Next7Mm,
+                              region: _currentConfig.region,
+                              airTempC: _report!.airTempC,
+                              windMs: _report!.windMs,
+                              station: _report!.synopStation,
+                              stationKm: _report!.synopDistanceKm,
+                              etcMmDay: _report!.etcMmDay,
+                              radarSsmPct: _report!.radarSsmPct,
+                              radarDate: _report!.radarDate,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
-      bottomNavigationBar: Container(
-        height: 64,
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: Color(0xFFE4E9E5))),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _navItem(0, Icons.dashboard_outlined, 'Pulpit'),
-            _navItem(1, Icons.water_drop_outlined, 'Bilans 48h'),
-            GestureDetector(
-              onTap: _scanNewParcel,
-              child: const Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.qr_code_scanner_rounded, size: 22, color: Color(0xFF6B7C71)),
-                  SizedBox(height: 2),
-                  Text('Skanuj QR', style: TextStyle(fontSize: 10.5, color: Color(0xFF6B7C71), fontWeight: FontWeight.w500)),
-                ],
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Row(children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _loadReport,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Odśwież'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+                  foregroundColor: const Color(0xFF146C43),
+                ),
               ),
             ),
-          ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _scanNewParcel,
+                icon: const Icon(Icons.qr_code_scanner_rounded),
+                label: const Text('Inne pole'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+                  backgroundColor: const Color(0xFF146C43),
+                ),
+              ),
+            ),
+          ]),
         ),
       ),
     );
   }
 
-  Widget _navItem(int idx, IconData icon, String label) {
-    final active = _navIdx == idx;
-    final color = active ? const Color(0xFF146C43) : const Color(0xFF6B7C71);
-    return GestureDetector(
-      onTap: () => setState(() => _navIdx = idx),
+  Widget _bigTile(IconData icon, String title, String value, String sub) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFE4E9E5)),
+      ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 22, color: color),
+          Icon(icon, color: const Color(0xFF146C43), size: 22),
+          const SizedBox(height: 8),
+          Text(title, style: const TextStyle(fontSize: 13, color: Color(0xFF6B7C71), fontWeight: FontWeight.w600)),
           const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 10.5,
-              color: color,
-              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-            ),
-          ),
+          Text(value, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: Color(0xFF14211A))),
+          Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7C71))),
         ],
       ),
     );

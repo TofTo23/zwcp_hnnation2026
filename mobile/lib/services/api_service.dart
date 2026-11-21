@@ -23,7 +23,11 @@ class ApiService {
           .post(
             uri,
             headers: {'Content-Type': 'application/json; charset=utf-8'},
-            body: jsonEncode({'parcel_id': config.parcelId, 'crop': config.cropId}),
+            body: jsonEncode({
+              'parcel_id': config.parcelId,
+              'crop': config.cropId,
+              if (config.plantingDate != null) 'planting_date': config.plantingDate,
+            }),
           )
           // a first (cold) analysis downloads data from ~15 public services and can take up to ~30 s
           .timeout(const Duration(seconds: 45));

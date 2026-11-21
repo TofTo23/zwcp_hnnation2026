@@ -36,14 +36,14 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
   void _submitManual() async {
     final text = _manualCtrl.text.trim();
     if (text.isEmpty) return;
-    final config = ParcelConfig.tryParse(text) ??
-        ParcelConfig(
-          apiBaseUrl: '', // unknown without the QR code of the web app – the report screen explains it
-          parcelId: text,
-          cropId: 'ziemniak',
-          cropName: 'Ziemniak',
-          region: 'Działka $text',
-        );
+    final config = ParcelConfig.tryParse(text);
+    if (config == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('To nie jest kod HydroPlon. Wklej treść kodu QR z przeglądarki '
+            '(zawiera adres serwera, działkę i uprawę).'),
+      ));
+      return;
+    }
     await StorageService.saveConfig(config);
     if (mounted) {
       Navigator.of(context).pop(config);
