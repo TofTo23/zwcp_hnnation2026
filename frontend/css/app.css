@@ -198,3 +198,9 @@ dialog .close { float: right; border: 0; background: none; font-size: 1.6rem; cu
 #sensors .card { margin-block: .75rem; }
 #sensors pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 #sensors input[type=checkbox] { width: auto; }
+
+.watering-tools { margin-top: 1rem; }
+.watering-tools section, .watering-tools table { margin-block: 1rem; }
+.watering-tools form { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; }
+.watering-tools input[type=number] { display: block; width: 7rem; }
+.watering-tools input[type=checkbox] { width: auto; }

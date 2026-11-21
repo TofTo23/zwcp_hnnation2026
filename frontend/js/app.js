@@ -1,3 +1,4 @@
+import { wateringTools } from './watering.js';
 import { renderSensors } from './sensors.js';
 import { api } from './api.js';
 import { createMap, showParcel, showAnalysis, setAnalysisVisible, focusFeature } from './map.js';
@@ -145,6 +146,7 @@ function showReport(rep) {
   state.report = rep; state.reportRendered = false;
   const res = $('#result'); res.classList.remove('hidden');
   renderAdvice(res, rep);
+  wateringTools(res, rep);
   res.querySelector('#btn-print-simple').addEventListener('click', () => { openAdvanced(); setTimeout(() => window.print(), 150); });
   showAnalysis(mapCtx, rep);
   const adv = $('#advanced'); adv.classList.remove('hidden');

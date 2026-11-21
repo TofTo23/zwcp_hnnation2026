@@ -148,3 +148,25 @@ def test_parcel_neural_head_earns_selection_on_later_days():
     assert method == "Lokalna warstwa sieci" and days == 8 and scores[method] < 0.1
     _, scores, days, _ = _parcel_forecast(y[:3], signal[:3], signal[:3, None], signal[:2], signal[:2, None])
     assert scores == {} and days == 0
+
+
+def test_watering_scenarios_resume_same_field_and_account_for_pump_losses():
+    days = [dt.date(2025, 7, 1) + dt.timedelta(days=i) for i in range(6)]
+    ones = np.ones(len(days))
+    crop = CROPS["ziemniak"]
+    params = dict(kc=ones, zr=ones * 0.5, stage=ones, season_day=ones, ky=ones, ratio=ones)
+    inputs = dict(dates=days, crop=crop, precip=np.array([0., 0., 0., 0., 35., 0.]),
+                  et0=ones * 5, tmin=ones * 12, tmax=ones * 22, soil=_soil(), params=params)
+    balance = wbm.run(**inputs, init_state=(20., 0., 0.))
+    options = wbm.compare_watering(inputs, balance, 3, 12., 2.)
+    for key, dry in [("expected", False), ("dry", True)]:
+        rain = inputs["precip"].copy()
+        if dry:
+            rain[4:] = 0
+        for action in ("now", "wait"):
+            full = wbm.run(**{**inputs, "precip": rain}, init_state=(20., 0., 0.),
+                           irrigation={days[3]: 12.} if action == "now" else {},
+                           auto_irrigation=True, auto_from=days[5])
+            assert options[key][action]["water_m3"] == round(full["irr"][3:].sum() * 20 / crop.irrigation_efficiency, 1)
+            assert options[key][action]["stress_days"] == (full["ks"][3:] < 0.9).sum()
+    assert options["dry"]["wait"]["water_m3"] > options["expected"]["wait"]["water_m3"]

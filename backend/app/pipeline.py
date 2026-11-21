@@ -23,7 +23,7 @@ from .ml import forecaster
 from .sources import imgw, landuse, openmeteo, power, sentinel, soil, terrain, uldk
 
 HORIZON = 14
-REPORT_VERSION = "report-v6"  # bump when analysis logic changes (invalidates cached reports)
+REPORT_VERSION = "report-v8"  # bump when analysis logic changes (invalidates cached reports)
 STAGE_LABEL = {-2: "okres jesienno-zimowy (uprawa ozima)", -1: "poza sezonem wegetacji uprawy"}
 
 
@@ -253,14 +253,16 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
     plan = None
     if in_season:
         hz = range(ia, min(ia + HORIZON + 1, len(dates)))
-        events = [{"date": dates[i].isoformat(), "net_mm": round(float(wb_plan["irr"][i]), 0),
-                   "gross_mm": round(float(wb_plan["irr"][i] / crop.irrigation_efficiency), 0)}
-                  for i in hz if wb_plan["irr"][i] > 0]
+        # Plans contain additional irrigation only. Logged applications already enter the water balance.
+        extra = {i: max(0., float(wb_plan["irr"][i]) - irrig_obs.get(dates[i], 0.)) for i in hz}
+        events = [{"date": dates[i].isoformat(), "net_mm": round(extra[i], 0),
+                   "gross_mm": round(extra[i] / crop.irrigation_efficiency, 0)}
+                  for i in hz if extra[i] > 0]
         dr, raw_, etc_now = wb["dr"][ia], wb["raw"][ia], max(wb["etc"][ia], 0.1)
         plan = {
-            "irrigate_now": bool(wb_plan["irr"][ia] > 0),
-            "dose_net_mm": float(wb_plan["irr"][ia]),
-            "dose_gross_mm": float(wb_plan["irr"][ia] / crop.irrigation_efficiency),
+            "irrigate_now": bool(extra[ia] > 0),
+            "dose_net_mm": extra[ia],
+            "dose_gross_mm": extra[ia] / crop.irrigation_efficiency,
             "dr_mm": float(dr), "raw_mm": float(raw_), "taw_mm": float(wb["taw"][ia]),
             "p": float(wb["p_frac"][ia]), "depletion_pct": float(100 * dr / max(wb["taw"][ia], 1)),
             "etc_now": float(etc_now), "days_to_stress": float(max(raw_ - dr, 0) / etc_now),
@@ -386,6 +388,8 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
         "etc": [round(float(x), 2) for x in wb["etc"][c0:c1]],
         "rel_water": [round(float(x) * 100, 1) for x in wb["rel_water"][c0:c1]],
         "rel_water_plan": [round(float(x) * 100, 1) for x in wb_plan["rel_water"][c0:c1]],
+        # Available root-zone water expressed in volumetric percentage points above wilting.
+        "root_water_vol": [round(float(w / (z * 10)), 3) for w, z in zip(wb["wr"][c0:c1], zr[c0:c1])],
         "threshold": [round((1 - float(p)) * 100, 1) for p in wb["p_frac"][c0:c1]],
         "irrigation_plan": [round(float(x), 0) for x in wb_plan["irr"][c0:c1]],
         "stage": [int(s) for s in stage[c0:c1]],
@@ -436,6 +440,9 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
         "landuse": lu,
     }
     report["advice"] = _simple_advice(crop, wb_state, plan, P, ET0, ia, parcel["area_ha"], met["horizon_kind"], D)
+    if in_season and not plan["late_stage_stop"] and not irrig_obs.get(D):
+        dose = round(min(35., plan["dose_net_mm"] or 10.), 1)
+        report["advice"]["comparison"] = wbm.compare_watering(common, wb, ia, dose, parcel["area_ha"])
     cache.set(rkey, report, ttl=1800 if D >= today - dt.timedelta(days=1) else 7 * 86400)
     return report
 
