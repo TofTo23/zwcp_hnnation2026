@@ -13,7 +13,8 @@ import datetime as dt
 
 import numpy as np
 
-SRC_CODES = {0: "brak", 1: "IMGW (pomiary stacyjne)", 2: "NASA POWER", 3: "Open-Meteo", 4: "klimatologia (mediana)"}
+SRC_CODES = {0: "brak", 1: "IMGW (pomiary stacyjne)", 2: "NASA POWER", 3: "Open-Meteo", 4: "klimatologia (mediana)",
+             5: "Deszczomierz na działce"}
 
 
 def doy_climatology(dates: list[dt.date], x: np.ndarray, stat=np.nanmedian) -> np.ndarray:
@@ -27,7 +28,8 @@ def doy_climatology(dates: list[dt.date], x: np.ndarray, stat=np.nanmedian) -> n
     return clim[doy]
 
 
-def fuse(dates: list[dt.date], analysis_date: dt.date, imgw: dict, power: dict, om: dict | None) -> dict:
+def fuse(dates: list[dt.date], analysis_date: dt.date, imgw: dict, power: dict, om: dict | None,
+         observations: list[dict] | None = None) -> dict:
     n = len(dates)
     out = {}
     src = {}
@@ -59,6 +61,12 @@ def fuse(dates: list[dt.date], analysis_date: dt.date, imgw: dict, power: dict, 
         v = np.nan_to_num(v, nan=0.0 if var in ("precip", "et0") else 10.0)
         if var == "precip":
             v = np.clip(v, 0, None)
+            for obs in observations or ():
+                if obs["type"] == "rainfall_mm":
+                    day = dt.date.fromisoformat(obs["date"])
+                    if dates[0] <= day <= analysis_date:
+                        i = (day - dates[0]).days
+                        v[i], s[i] = obs["value"], 5
         out[var], src[var] = v, s
     ia = analysis_date.toordinal() - dates[0].toordinal()
     shares = {}

@@ -217,7 +217,10 @@ export function renderReport(el, r, handlers) {
         <p class="small-note">SPI-30: ${s1.spi30 ? `${n0(s1.spi30.value, 2)} (${esc(s1.spi30.class)}; ${n0(s1.spi30.precip_mm)} mm wobec ${n0(s1.spi30.normal_mm)} mm)` : '–'} · SPI-90: ${s1.spi90 ? `${n0(s1.spi90.value, 2)} (${esc(s1.spi90.class)})` : '–'} · ET0 30 dni: ${n0(s1.et0_30d_mm)} mm (${n0(s1.et0_30d_percentile)}. percentyl)</p></div>
       <div><h3>Prognoza AI wilgotności gleby (14 dni)</h3>${ml ? `<div class="chartbox small"><canvas id="ch-ml"></canvas></div>
         <p class="small-note">${esc(ml.summary || '')} ${esc(ml.agreement_text)}. Model: ${esc(ml.model)}; trafność na danych testowych 2023–2025: poprawa względem prognozy „bez zmian” o ${n0((ml.test_skill_vs_persistence || 0) * 100)}%, pokrycie przedziału 80%: ${n0((ml.test_coverage_80 || 0) * 100)}%.</p>
-        ${pers ? `<p class="small-note"><b>Model douczony na ${pers.n_observations} pomiarach z działki</b> (${esc(pers.method)}): błąd LOO ${n0(pers.loo_rmse, 1)} ${esc(pers.unit)} wobec ${n0(pers.rmse_mean_only, 1)} bez modelu. Prognoza na ${fmtDate(pers.forecast[pers.forecast.length - 1].date)}: ${n0(pers.forecast[pers.forecast.length - 1].value, 1)} ${esc(pers.unit)}.</p>` : ''}`
+        ${pers?.scores_rmse ? `<h4>Prognoza dla Twojej działki</h4>
+          <p><b>${esc(pers.method)}</b> · ${pers.n_observations} dni z pomiarem. Na ${fmtDate(pers.forecast[0].date)}: ${n0(pers.forecast[0].value, 1)} % obj.</p>
+          ${pers.validation_days ? `<p class="small-note">Wybrano metodę z najmniejszym błędem jednodniowym na ${pers.validation_days} późniejszych dniach pomiarowych. Porównanie retrospektywne wykorzystuje historyczną pogodę.</p>
+          <table><thead><tr><th>Metoda</th><th>RMSE (p.p.)</th></tr></thead><tbody>${Object.entries(pers.scores_rmse).map(([method, score]) => `<tr><td>${esc(method)}</td><td>${n0(score, 3)}</td></tr>`).join('')}</tbody></table>` : '<p class="small-note">Kalibracja wstępna. Porównanie metod rozpocznie się po sześciu dniach z użytecznym pomiarem.</p>'}` : pers ? `<p class="small-note"><b>Model douczony na ${pers.n_observations} pomiarach z działki</b> (${esc(pers.method)}): błąd LOO ${n0(pers.loo_rmse, 1)} ${esc(pers.unit)} wobec ${n0(pers.rmse_mean_only, 1)} bez modelu. Prognoza na ${fmtDate(pers.forecast[pers.forecast.length - 1].date)}: ${n0(pers.forecast[pers.forecast.length - 1].value, 1)} ${esc(pers.unit)}.</p>` : ''}`
         : '<p class="small-note">Prognoza modelu AI niedostępna dla tej analizy.</p>'}</div>
     </div>
   </section>
@@ -258,7 +261,7 @@ export function renderReport(el, r, handlers) {
       <p class="small-note">Wpisz pomiary (wilgotność objętościowa w %, np. z sondy TDR/FDR na 20 cm) lub wykonane nawadnianie. Model AI dopasuje prognozę do Twojej działki (sieć pozostaje zamrożona, dopasowywana jest warstwa wyjściowa). Nie zapisujemy danych osobowych – tylko numer działki i wartości.</p>
       <form class="obsform" id="obs-form">
         <div><label for="obs-date">Data</label><input type="date" id="obs-date" required></div>
-        <div><label for="obs-type">Rodzaj</label><select id="obs-type"><option value="soil_moisture_pct">Wilgotność gleby [% obj.]</option><option value="irrigation">Nawadnianie [mm]</option></select></div>
+        <div><label for="obs-type">Rodzaj</label><select id="obs-type"><option value="soil_moisture_pct">Wilgotność gleby [% obj.]</option><option value="rainfall_mm">Dobowa suma opadu [mm]</option><option value="irrigation">Nawadnianie netto [mm do gleby]</option></select></div>
         <div><label for="obs-val">Wartość</label><input type="number" id="obs-val" min="0" max="500" step="0.1" required></div>
         <button class="btn small" type="submit">Dodaj</button>
       </form>

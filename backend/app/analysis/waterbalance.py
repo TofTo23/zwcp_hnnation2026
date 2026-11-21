@@ -157,6 +157,7 @@ def run(
     init_state: tuple[float, float, float] | None = None,
     kc_override: dict[int, float] | None = None,
     params: dict | None = None,
+    previous_taw: float | None = None,
 ) -> dict:
     n = len(dates)
     tmean = (tmax + tmin) / 2
@@ -183,7 +184,7 @@ def run(
         wr, wl, snow = taw_r0, taw_total - taw_r0, 0.0
     else:
         wr, wl, snow = init_state
-    prev_taw_r = soil.taw_to(zr[0] * 100)
+    prev_taw_r = previous_taw if previous_taw is not None else soil.taw_to(zr[0] * 100)
     for i in range(n):
         taw_r = max(soil.taw_to(zr[i] * 100), 1.0)
         taw_l = max(taw_total - taw_r, 0.0)
@@ -216,7 +217,7 @@ def run(
             irr += irrigation[dates[i]]
         etc = kc[i] * et0[i]
         p_t = float(np.clip(crop.p + 0.04 * (5 - etc), 0.1, 0.8)) if stage[i] >= 0 else 0.5
-        dr_before = taw_r - wr
+        dr_before = taw_r - wr - irr
         raw = p_t * taw_r
         # irrigation is normally stopped at the start of maturation of annual crops (FAO-56 ch. 8, practice)
         irrigable = stage[i] >= 0 and (crop.perennial or stage[i] < 3)
@@ -308,3 +309,30 @@ def season_summaries(dates: list[dt.date], wb: dict, wb_irr: dict | None, crop: 
             "monthly": mon,
         })
     return res
+
+
+def compare_watering(common, wb, ia, net_mm, area_ha):
+    """Three daily steps from the same pre-irrigation state, including a reassessment at +48 h."""
+    window = slice(ia, ia + 3)
+    days = common["dates"][window]
+    crop = common["crop"]
+    inputs = {k: common[k][window] for k in ("et0", "tmin", "tmax")}
+    params = {k: wb[k][window] for k in ("kc", "zr", "stage", "season_day", "ky", "ratio")}
+    inputs.update(dates=days, crop=crop, soil=common["soil"], params=params,
+                  init_state=tuple(wb[k][ia - 1] for k in ("wr", "wl", "snow")),
+                  previous_taw=wb["taw"][ia - 1])
+    result = {"net_mm": net_mm}
+    for weather in ("expected", "dry"):
+        rain = common["precip"][window].copy()
+        if weather == "dry":
+            rain[1:] = 0
+        options = {}
+        for action in ("now", "wait"):
+            balance = run(**inputs, precip=rain, irrigation={days[0]: net_mm} if action == "now" else {},
+                          auto_irrigation=True, auto_from=days[2])
+            options[action] = {
+                "water_m3": round(float(balance["irr"].sum()) * 10 * area_ha / crop.irrigation_efficiency, 1),
+                "stress_days": int(((balance["ks"] < 0.9) & (balance["stage"] >= 0)).sum()),
+            }
+        result[weather] = options
+    return result
