@@ -11,7 +11,7 @@ const catalog = [
   {
     type: 'soil_moisture_pct', name: 'Sonda glebowa SenseCAP S2104', price: 499,
     url: 'https://botland.com.pl/sensecap-moduly-lorawan/21853-sensecap-s2104-czujnik-temperatury-i-wilgotnosci-gleby-lorawan-seeedstudio-114992870.html',
-    reason: 'Wybierz, jeśli prognoza wilgotności odbiega od odczytów w strefie korzeni. Model AI może skalibrować prognozę po zebraniu pomiarów z co najmniej trzech różnych dni z dostępnymi danymi modelowymi.',
+    reason: 'Wybierz, jeśli prognoza wilgotności odbiega od odczytów w strefie korzeni. Po trzech dniach z użytecznymi pomiarami system kalibruje prognozę wilgotności. Od sześciu porównuje metody i wybiera tę z najmniejszym błędem na późniejszych odczytach.',
     setup: 'Użyj sieci LoRaWAN EU868. Bez zasięgu potrzebujesz bramki z dostępem do internetu. Z dekodera wysyłaj wilgotność objętościową z reprezentatywnego miejsca raz dziennie w procentach, np. 24 dla 0,24 m³/m³.',
     value: 24, unit: '%',
   },

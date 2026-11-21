@@ -123,3 +123,28 @@ def test_field_rain_overrides_only_measured_days_up_to_analysis_date():
     assert result["data"]["precip"].tolist() == [1, 0, 12, 1]
     assert result["source"]["precip"].tolist() == [1, 5, 5, 1]
     assert result["shares_last_365d"]["precip"]["Deszczomierz na działce"] == 0.667
+
+
+def test_parcel_forecast_compares_predictions_before_learning_each_reading():
+    from app.ml.forecaster import _parcel_forecast
+
+    signal = np.arange(12, dtype=float)
+    future = np.array([12.0, 13.0])
+    y = 20 + 2 * signal
+    method, scores, days, forecast = _parcel_forecast(y, signal, signal[:, None], future, future[:, None])
+    assert days == 3 and method == "Kalibracja liniowa"
+    assert scores["Ostatni pomiar"] == 2
+    assert np.allclose(forecast, [44, 46], atol=0.01)
+    method, scores, _, forecast = _parcel_forecast(np.full(12, 25), signal, signal[:, None], future, future[:, None])
+    assert method == "Ostatni pomiar" and scores[method] == 0 and np.all(forecast == 25)
+
+
+def test_parcel_neural_head_earns_selection_on_later_days():
+    from app.ml.forecaster import _parcel_forecast
+
+    signal = np.tile([-2., 1., 2., -1.], 10)
+    y = 30 + 5 * signal
+    method, scores, days, _ = _parcel_forecast(y, np.zeros(40), signal[:, None], np.zeros(2), signal[:2, None])
+    assert method == "Lokalna warstwa sieci" and days == 8 and scores[method] < 0.1
+    _, scores, days, _ = _parcel_forecast(y[:3], signal[:3], signal[:3, None], signal[:2], signal[:2, None])
+    assert scores == {} and days == 0

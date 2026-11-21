@@ -23,7 +23,7 @@ from .ml import forecaster
 from .sources import imgw, landuse, openmeteo, power, sentinel, soil, terrain, uldk
 
 HORIZON = 14
-REPORT_VERSION = "report-v5"  # bump when analysis logic changes (invalidates cached reports)
+REPORT_VERSION = "report-v6"  # bump when analysis logic changes (invalidates cached reports)
 STAGE_LABEL = {-2: "okres jesienno-zimowy (uprawa ozima)", -1: "poza sezonem wegetacji uprawy"}
 
 
