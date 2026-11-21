@@ -84,6 +84,15 @@ DEMO_REPORT = {
             "dry": {
                 "now": {"water_m3": 4900, "stress_days": 0},
                 "wait": {"water_m3": 6200, "stress_days": 3}
+            },
+            "rain_48h": {
+                "prob_pct": 62,
+                "precip_mm": 6.4,
+                "source": "Open-Meteo (ECMWF/ICON)",
+                "days": [
+                    {"date": "2026-06-19", "prob_pct": 45, "precip_mm": 4.2},
+                    {"date": "2026-06-20", "prob_pct": 30, "precip_mm": 2.2}
+                ]
             }
         }
     },
