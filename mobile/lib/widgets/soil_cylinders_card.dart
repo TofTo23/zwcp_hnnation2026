@@ -12,212 +12,213 @@ class SoilCylindersCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLow = waterPct < 40;
-    final isOptimal = waterPct >= 40 && waterPct <= 70;
-    final isHigh = waterPct > 70;
+    final pct = waterPct.clamp(0.0, 100.0);
+    final isLow = pct < 40;
+    final isOptimal = pct >= 40 && pct <= 70;
+    final statusColor = isLow
+        ? const Color(0xFFDC2626)
+        : isOptimal
+            ? const Color(0xFF146C43)
+            : const Color(0xFF0284C7);
+    final statusBg = isLow
+        ? const Color(0xFFFEF2F2)
+        : isOptimal
+            ? const Color(0xFFE8F5EE)
+            : const Color(0xFFF0F9FF);
+    final statusText = isLow
+        ? 'Deficyt wody'
+        : isOptimal
+            ? 'Optimum'
+            : 'Pełny zapas';
 
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFFF7F6F2),
-        borderRadius: BorderRadius.circular(24),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFE4E9E5)),
       ),
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Wilgotność gleby',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF222222),
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Profil wilgotności (FAO-56)',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF14211A),
+                    ),
+                  ),
+                  Text(
+                    'Strefa korzeniowa · $cropName',
+                    style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7C71)),
+                  ),
+                ],
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFECE6),
-                  borderRadius: BorderRadius.circular(14),
+                  color: statusBg,
+                  borderRadius: BorderRadius.circular(999),
                 ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Dziś',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF6B6860),
-                      ),
-                    ),
-                    SizedBox(width: 8),
-                    Icon(
-                      Icons.calendar_today_outlined,
-                      size: 15,
-                      color: Color(0xFF262626),
-                    ),
-                  ],
+                child: Text(
+                  statusText,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: statusColor,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 18),
+
+          // Big Hero Readout
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: [
-              _buildPrismColumn(
-                topLabel: '${waterPct < 40 ? waterPct.toStringAsFixed(0) : 34}% RAW',
-                bottomLabel: 'Niska',
-                fillRatio: isLow ? 0.28 : 0.22,
-                baseColor: const Color(0xFFD94B4B),
-                isActive: isLow,
+              Text(
+                '${pct.toStringAsFixed(0)}%',
+                style: const TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF14211A),
+                  letterSpacing: -1,
+                ),
               ),
-              _buildPrismColumn(
-                topLabel: '40–70%',
-                bottomLabel: 'Optymalna',
-                fillRatio: isOptimal ? 0.62 : 0.56,
-                baseColor: const Color(0xFF21B573),
-                isActive: isOptimal,
-              ),
-              _buildPrismColumn(
-                topLabel: '> 70%',
-                bottomLabel: 'Wysoka',
-                fillRatio: isHigh ? 0.90 : 0.86,
-                baseColor: const Color(0xFF2998B8),
-                isActive: isHigh,
+              const SizedBox(width: 8),
+              const Text(
+                'wody łatwo dostępnej (RAW)',
+                style: TextStyle(fontSize: 12.5, color: Color(0xFF6B7C71)),
               ),
             ],
+          ),
+          const SizedBox(height: 14),
+
+          // Original 3-Zone Segmented Soil Moisture Gauge with Pin Marker
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final markerX = (constraints.maxWidth * (pct / 100.0)).clamp(10.0, constraints.maxWidth - 10.0);
+              return SizedBox(
+                height: 36,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      top: 10,
+                      left: 0,
+                      right: 0,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: 40,
+                            child: Container(
+                              height: 10,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFFCA5A5),
+                                borderRadius: BorderRadius.horizontal(left: Radius.circular(999)),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          Expanded(
+                            flex: 30,
+                            child: Container(
+                              height: 10,
+                              color: const Color(0xFF6EE7B7),
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          Expanded(
+                            flex: 30,
+                            child: Container(
+                              height: 10,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFF7DD3FC),
+                                borderRadius: BorderRadius.horizontal(right: Radius.circular(999)),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    // Crisp dark marker indicator
+                    Positioned(
+                      left: markerX - 9,
+                      top: 6,
+                      child: Container(
+                        width: 18,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF14211A),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 3),
+                          boxShadow: const [
+                            BoxShadow(color: Color(0x33000000), blurRadius: 6, offset: Offset(0, 2)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Stres (<40%)', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFFDC2626))),
+              Text('Optimum (40–70%)', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF146C43))),
+              Text('Zapas (>70%)', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF0284C7))),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Root-Zone Agronomy Strip
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF5F7F5),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                _MiniStat('Głębokość korzeni', '55 cm'),
+                _MiniStat('Zapas w glebie', '16 / 48 mm'),
+                _MiniStat('Próg stresu', '50%'),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildPrismColumn({
-    required String topLabel,
-    required String bottomLabel,
-    required double fillRatio,
-    required Color baseColor,
-    required bool isActive,
-  }) {
+class _MiniStat extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _MiniStat(this.label, this.value);
+
+  @override
+  Widget build(BuildContext context) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          topLabel,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-            color: isActive ? const Color(0xFF222222) : const Color(0xFF55524B),
-          ),
-        ),
-        const SizedBox(height: 10),
-        SizedBox(
-          width: 66,
-          height: 92,
-          child: CustomPaint(
-            painter: _IsometricPrismPainter(
-              fillRatio: fillRatio,
-              baseColor: baseColor,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          bottomLabel,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
-            color: isActive ? const Color(0xFF222222) : const Color(0xFF8C8980),
-          ),
-        ),
+        Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF6B7C71))),
+        const SizedBox(height: 2),
+        Text(value, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF14211A))),
       ],
     );
   }
-}
-
-class _IsometricPrismPainter extends CustomPainter {
-  final double fillRatio;
-  final Color baseColor;
-
-  _IsometricPrismPainter({required this.fillRatio, required this.baseColor});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final cx = w / 2;
-    final rx = w * 0.42;
-    final ry = h * 0.12;
-    final topY = h * 0.14;
-    final botY = h * 0.84;
-    final bodyH = botY - topY;
-    final liqTopY = botY - bodyH * fillRatio.clamp(0.15, 0.95);
-
-    // Subtle hexagonal shadow pedestal at bottom
-    final shadowPath = _hexPath(cx, botY + 3, rx * 1.08, ry * 1.1);
-    canvas.drawPath(shadowPath, Paint()..color = const Color(0xFFE6E3DB));
-
-    // Translucent glass shell (back/body)
-    final shellPaint = Paint()..color = baseColor.withOpacity(0.16);
-    final shellBody = Path()
-      ..moveTo(cx - rx, topY)
-      ..lineTo(cx - rx, botY)
-      ..lineTo(cx, botY + ry)
-      ..lineTo(cx + rx, botY)
-      ..lineTo(cx + rx, topY)
-      ..lineTo(cx, topY - ry)
-      ..close();
-    canvas.drawPath(shellBody, shellPaint);
-
-    // Liquid Left Face (slightly darker)
-    final leftFace = Path()
-      ..moveTo(cx - rx, liqTopY)
-      ..lineTo(cx, liqTopY + ry)
-      ..lineTo(cx, botY + ry)
-      ..lineTo(cx - rx, botY)
-      ..close();
-    canvas.drawPath(leftFace, Paint()..color = _darken(baseColor, 0.08));
-
-    // Liquid Right Face (lighter)
-    final rightFace = Path()
-      ..moveTo(cx, liqTopY + ry)
-      ..lineTo(cx + rx, liqTopY)
-      ..lineTo(cx + rx, botY)
-      ..lineTo(cx, botY + ry)
-      ..close();
-    canvas.drawPath(rightFace, Paint()..color = _lighten(baseColor, 0.08));
-
-    // Liquid Top Cap (hex/diamond)
-    final topCap = _hexPath(cx, liqTopY, rx, ry);
-    canvas.drawPath(topCap, Paint()..color = baseColor);
-
-    // Glass Top Rim
-    final glassTop = _hexPath(cx, topY, rx, ry);
-    canvas.drawPath(glassTop, Paint()..color = baseColor.withOpacity(0.12));
-  }
-
-  Path _hexPath(double cx, double cy, double rx, double ry) {
-    return Path()
-      ..moveTo(cx, cy - ry)
-      ..lineTo(cx + rx, cy)
-      ..lineTo(cx, cy + ry)
-      ..lineTo(cx - rx, cy)
-      ..close();
-  }
-
-  Color _darken(Color c, double amount) {
-    final hsl = HSLColor.fromColor(c);
-    return hsl.withLightness((hsl.lightness - amount).clamp(0.0, 1.0)).toColor();
-  }
-
-  Color _lighten(Color c, double amount) {
-    final hsl = HSLColor.fromColor(c);
-    return hsl.withLightness((hsl.lightness + amount).clamp(0.0, 1.0)).toColor();
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
