@@ -5,6 +5,8 @@
    regulation: użytki rolne R, S, Ł, Ps, Br, Wsr, W, Lzr; grunty leśne Ls, Lz; zabudowane B, Ba, Bi, Bp, Bz,
    K, dr, Tk, Ti, Tp; pod wodami Wm, Wp, Ws; nieużytki N; tereny różne Tr.
    Several points inside the parcel are queried in parallel (~0.3 s each).
+   The contour designations (klasoużytki, e.g. RIVb, PsIII, ŁIV) also give the soil valuation class
+   (klasa bonitacyjna) -> `soil_classes` shares, used in soil.build_profile to refine the retention.
 2. Fallback when a county does not publish land-use data: IUNG-PIB land-use/soil map (agricultural soil
    categories vs forest, water, built-up, transport) – already used by the analysis.
 """
@@ -40,20 +42,97 @@ NAMES = {
 IUNG_GROUP = {1: "rolne", 2: "rolne", 3: "rolne", 4: "rolne", 5: "rolne", 11: "leśne", 12: "wody",
               13: "zabudowane", 14: "zabudowane"}
 ATTR_RE = re.compile(r'<Attribute Name="Oznaczenie (?:użytku|konturu)">(.*?)</Attribute>', re.S)
+# Klasoużytek = land-use symbol + soil valuation class (Rozporządzenie RM z 12.09.2012 w sprawie gleboznawczej
+# klasyfikacji gruntów, Dz.U. 2012 poz. 1246): arable land R I, II, IIIa, IIIb, IVa, IVb, V, VI, VIz; permanent
+# meadows Ł and pastures Ps I-VI. Compound symbols carry the class of the soil underneath, e.g. S-RIIIa
+# (orchard on arable class IIIa), Br-RIVa, Lzr-PsV, W-ŁIV, Wsr-RV; prefix E- = ecological land. Undivided
+# III / IV occur in older classifications. Forest classes (LsIII ...) are not used.
+CLASS_RE = re.compile(r"^(?:[A-Za-zŁł]{1,3}-)?(R|Ps|Ł)(VI[zZ]?|V|IV[abAB]?|III[abAB]?|II|I)$")
+CLASS_NAMES_ARABLE = {
+    "I": "gleby orne najlepsze", "II": "gleby orne bardzo dobre", "IIIa": "gleby orne dobre",
+    "IIIb": "gleby orne średnio dobre", "IVa": "gleby orne średniej jakości, lepsze",
+    "IVb": "gleby orne średniej jakości, gorsze", "V": "gleby orne słabe", "VI": "gleby orne najsłabsze",
+    "VIz": "gleby orne najsłabsze, trwale za suche lub za mokre",
+    "III": "gleby orne dobre / średnio dobre (klasa III bez podziału)",
+    "IV": "gleby orne średniej jakości (klasa IV bez podziału)",
+}
+CLASS_NAMES_GRASS = {"I": "gleby najlepsze", "II": "gleby bardzo dobre", "III": "gleby dobre",
+                     "IV": "gleby średniej jakości", "V": "gleby słabe", "VI": "gleby najsłabsze"}
+GRASS_KIND = {"Ł": "łąka trwała", "Ps": "pastwisko trwałe"}
+
+
+def _tokens(text: str):
+    for raw in ATTR_RE.findall(text):
+        for tok in re.split(r"[,;\s]+", raw.strip()):
+            tok = tok.strip()
+            if tok:
+                yield tok[2:] if tok.startswith("E-") else tok  # ecological land prefix
 
 
 def parse_codes(text: str) -> list[str]:
     codes = []
-    for raw in ATTR_RE.findall(text):
-        for tok in re.split(r"[,;\s]+", raw.strip()):
-            tok = tok.strip()
-            if not tok:
-                continue
-            tok = tok[2:] if tok.startswith("E-") else tok  # ecological land prefix
-            m = CODE_RE.match(tok)
-            if m:
-                codes.append(m.group(1))
+    for tok in _tokens(text):
+        m = CODE_RE.match(tok)
+        if m:
+            codes.append(m.group(1))
     return codes
+
+
+def parse_soil_classes(text: str) -> list[str]:
+    """Klasoużytki with a soil valuation class, normalised: 'S-RIIIa' -> 'RIIIa', 'E-PsIV' -> 'PsIV'."""
+    out = []
+    for tok in _tokens(text):
+        m = CLASS_RE.match(tok)
+        if m:
+            cls = m.group(2)
+            cls = cls[:-1] + cls[-1].lower() if cls[-1] in "abzABZ" else cls
+            out.append(m.group(1) + cls)
+    return out
+
+
+def describe_soil_class(code: str) -> str:
+    """'RIVb' -> 'IVb – gleby orne średniej jakości, gorsze'; 'ŁIII' -> 'III – łąka trwała, gleby dobre'."""
+    for kind in ("Ps", "Ł", "R"):
+        if code.startswith(kind):
+            cls = code[len(kind):]
+            if kind == "R":
+                return f"{cls} – {CLASS_NAMES_ARABLE.get(cls, 'grunty orne')}"
+            return f"{cls} – {GRASS_KIND[kind]}, {CLASS_NAMES_GRASS.get(cls, CLASS_NAMES_ARABLE.get(cls, ''))}"
+    return code
+
+
+def summarize_soil_classes(per_point: list[list[str]]) -> dict:
+    """Shares of soil valuation classes over the sampling points.
+
+    Each point contributes weight 1 split equally among the distinct classes it returned. KIEG publishes
+    the contour list of the whole parcel (e.g. 'N,RIIIa,RIVa') without contour areas, so for most counties
+    this means equal shares of the listed classes; where a county returns the contour at the point, the
+    shares approximate the area.
+    """
+    w: dict[str, float] = {}
+    n = 0
+    for codes in per_point:
+        uniq = list(dict.fromkeys(codes))
+        if not uniq:
+            continue
+        n += 1
+        for c in uniq:
+            w[c] = w.get(c, 0.0) + 1.0 / len(uniq)
+    if not w:
+        return {"soil_classes": {}, "dominant_soil_class": None}
+    shares = {c: round(v / n, 3) for c, v in sorted(w.items(), key=lambda x: -x[1])}
+    dom = next(iter(shares))
+    level = sum((soil.class_level(c) or 0) * s for c, s in shares.items()) / sum(shares.values())
+    return {
+        "soil_classes": shares,
+        "dominant_soil_class": dom,
+        "dominant_soil_class_label": describe_soil_class(dom),
+        "soil_class_retention": soil.retention_label(level),
+        "soil_class_text": "; ".join(f"{c} ({describe_soil_class(c).split(' – ', 1)[1]}, "
+                                     f"{soil.retention_label(soil.class_level(c))})" for c in shares),
+        "soil_class_equal_shares": len({round(s, 3) for s in shares.values()}) == 1 and len(shares) > 1,
+        "soil_class_source": "EGiB – oznaczenia konturów klasyfikacyjnych (KIEG GUGiK)",
+    }
 
 
 def sample_points(geom: dict, n: int = 3) -> list[tuple[float, float]]:
@@ -70,7 +149,8 @@ def sample_points(geom: dict, n: int = 3) -> list[tuple[float, float]]:
     return [(p.x, p.y) for p in pts]
 
 
-async def _egib_point(lon: float, lat: float) -> list[str]:
+async def _egib_point(lon: float, lat: float) -> tuple[list[str], list[str]]:
+    """(land-use codes, klasoużytki with soil valuation class) at a point."""
     d = 0.0005
     params = {
         "SERVICE": "WMS", "VERSION": "1.1.1", "REQUEST": "GetFeatureInfo", "LAYERS": "uzytki,kontury",
@@ -79,11 +159,11 @@ async def _egib_point(lon: float, lat: float) -> list[str]:
     }
     r = await client().get(KIEG, params=params, timeout=4)
     r.raise_for_status()
-    return parse_codes(r.text)
+    return parse_codes(r.text), parse_soil_classes(r.text)
 
 
 async def classify(parcel: dict) -> dict:
-    key = cache.key("landuse-v1", parcel["id"])
+    key = cache.key("landuse-v2", parcel["id"])
     hit = cache.get(key)
     if hit is not None:
         return hit
@@ -92,11 +172,14 @@ async def classify(parcel: dict) -> dict:
     iung_task = soil.iung_categories(parcel["geometry"])
     egib_res, iung = await asyncio.gather(egib_task, asyncio.wait_for(iung_task, 15), return_exceptions=True)
     codes = []
+    classes_pp = []
     if not isinstance(egib_res, Exception):
         for r in egib_res:
             if not isinstance(r, Exception):
-                codes.extend(r)
-    out = {"is_agricultural": None, "source": None, "codes": sorted(set(codes)), "label": None, "detail": None}
+                codes.extend(r[0])
+                classes_pp.append(r[1])
+    out = {"is_agricultural": None, "source": None, "codes": sorted(set(codes)), "label": None, "detail": None,
+           **summarize_soil_classes(classes_pp)}
     if codes:
         groups = [GROUP[c] for c in codes]
         agri = groups.count("rolne") / len(groups)

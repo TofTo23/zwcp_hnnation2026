@@ -72,12 +72,19 @@ retencja na polu, mapa terenu, AI, źródła, raport do druku) są w zwijanym pa
 3. Opcjonalnie w „Zaawansowanych ustawieniach”: data siewu/sadzenia oraz data analizy archiwalnej (ostatnie
    10 lat – wymagana do weryfikacji przez jury; domyślnie zawsze dzisiaj).
 
-API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {"parcel_id": "...", "crop": "ziemniak", "date": "2025-07-10"}`.
+API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {"parcel_id": "...", "crop": "ziemniak", "date": "2025-07-10"}`
+(opcjonalnie `"compaction": "none" | "moderate" | "strong"` – zagęszczenie gleby).
 
 ## 3. Funkcjonalności
 
 - **Wskazanie działki**: wyszukiwanie po identyfikatorze lub obrębie i numerze (ULDK GUGiK), kliknięcie na
   ortofotomapie, „moja lokalizacja”; warstwy: ortofotomapa, granice działek (KIEG), kategorie gleb IUNG.
+  Karta działki pokazuje **klasy bonitacyjne z ewidencji gruntów** (np. „RIIIa – gleby orne dobre, wyższa
+  retencja”), które doprecyzowują retencję gleby w granicach kategorii IUNG.
+- **Zagęszczenie gleby („twardość”)**: w „Zaawansowanych opcjach analizy” rolnik może wskazać zagęszczenie
+  (koleiny, uwrocia, podeszwa płużna): brak / umiarkowane / silne. Raport pokazuje, ile wody użytecznej ubywa w
+  strefie korzeni, jak rośnie spływ i liczba dni stresu na tej działce, a krok 2 dodaje zalecenia (ograniczenie
+  przejazdów, stałe ścieżki, niższe ciśnienie w oponach, głęboszowanie przy suchej glebie, rośliny palowe).
 - **Krok 1 – ocena stanu wilgotności**
   - indeks sytuacji wodnej 0–100 = średnia ważona 5 niezależnych wskaźników (bilans FAO-56, KBW 60 dni,
     SPI-90, wilgotność strefy korzeniowej NASA POWER, anomalia NDMI Sentinel-2; bilans korygowany wilgotnością
@@ -170,6 +177,34 @@ przygotowane z góry dla konkretnej działki). Raport wskazuje udział dni z pom
 - **Gleba**: kategoria IUNG (mapa glebowo-rolnicza, WOD I < 127,5 mm … IV > 202,5 mm) + profil SoilGrids →
   pedotransfer Saxton & Rawls (2006); suma WOD 0–100 cm ograniczona do przedziału kategorii (średnia ważona dla
   działek niejednorodnych).
+- **Klasa bonitacyjna z EGiB → działkowa poprawka retencji** (heurystyka, `sources/landuse.py`,
+  `soil.build_profile`): z oznaczeń konturów klasyfikacyjnych w KIEG (np. `RIVb`, `PsIII`, `ŁIV`, `S-RIIIa`)
+  odczytujemy klasy gleby (I, II, IIIa, IIIb, IVa, IVb, V, VI, VIz; nazwy wg rozporządzenia RM z 12.09.2012,
+  Dz.U. poz. 1246). Klasa zawęża wynik **tylko w obrębie przedziału WOD kategorii IUNG**: klasy I–IIIa – górna
+  1/3 przedziału, IIIb–IVa – środkowa, IVb–VI – dolna (użytki zielone: I–II górna, III górna/środkowa, IV
+  środkowa, V–VI dolna). Wartość z SoilGrids, która już mieści się w tej części przedziału, zostaje bez zmian.
+  Uzasadnienie: gleby lekkie zatrzymują wielokrotnie mniej wody niż gliny i iły (IUNG-PIB, Niedźwiecki i
+  Wawer 2021), a środki przedziałów WOD kategorii I i IV różnią się 2,3× (99 vs 231 mm). KIEG podaje listę klas
+  całej działki bez powierzchni konturów – przy kilku klasach przyjmujemy równe udziały.
+- **Zagęszczenie gleby** (wejście rolnika; `soil.saxton_rawls_props`, `waterbalance.curve_number`):
+  - *retencja i przewodnictwo*: współczynnik gęstości DF z Saxton & Rawls (2006): ρN = (1 − θS)·2,65,
+    ρDF = ρN·DF, θS‑DF = 1 − ρDF/2,65, θ33‑DF = θ33 − 0,2·(θS − θS‑DF), θ1500 bez zmian, Ks = 1930·(θS‑DF −
+    θ33‑DF)^(3−λ) z λ liczoną z θ33‑DF (równania sprawdzone z implementacją rcropmod/SPAW). DF = 1,1 (umiarkowane)
+    i 1,2 (silne) w warstwie 0–30 cm, połowa efektu w 30–60 cm (podeszwa płużna), głębiej bez zmian
+    (przybliżenie). Dla zakresu uziarnienia gleb Polski daje to −5…−22% (DF 1,1) i −10…−45% (DF 1,2) wody
+    użytecznej warstwy – zgodnie z zakresem 3–49% z literatury (Ngo-Cong i in. 2021) – oraz spadek Ks 1,5–3× i
+    2,4–20×. Korekta działa po dopasowaniu do kategorii IUNG/klasy (one opisują glebę w stanie typowym);
+  - *spływ*: grupa hydrologiczna gorsza o pół grupy (umiarkowane) lub jedną grupę (silne), maks. D. Wybraliśmy
+    przesunięcie grupy zamiast stałej poprawki CN, bo USDA-NRCS NEH-630 rozdz. 7 (2009) przypisuje grupę według
+    Ks najmniej przepuszczalnej warstwy 0–50 cm (A > 40, B 10–40, C 1–10, D ≤ 1 µm/s), wymienia gęstość
+    (zagęszczenie) wśród czynników i dla gleb przekształconych każe ustalać grupę od nowa (630.0702); jedna
+    grupa to 4–10-krotna zmiana Ks, czyli tyle, ile daje DF powyżej. CN liczone z tabel TR-55 (B → B/C → C dla
+    upraw rzędowych: 78 → 81,5 → 85);
+  - *próg stresu*: koncepcja LLWR (da Silva i in. 1994) – w glebie zagęszczonej korzenie ogranicza opór
+    penetracji (ok. 2 MPa) jeszcze przed punktem więdnięcia, więc frakcja p z FAO-56 jest obniżana o 0,05 / 0,10
+    (przybliżenie, nie pomiar);
+  - raport porównuje ten sam 20-letni bilans dla gleby bez zagęszczenia (TAW strefy korzeni, CN, spływ, dni
+    stresu), a rekomendacja agrotechniczna cytuje Blanchy i in. 2023 (SOIL 9:1) i LLWR.
 - **Susza**: KBW = P − ET0 dla okresów sześciodekadowych 21.III–30.IX i progów z rozporządzenia MRiRW
   (11.04.2019); SPI-30/90 (McKee 1993, WMO-No. 1090) z rozkładem gamma na 20 latach danych.
 - **Satelita**: NDVI, NDMI (Gao 1996), maska chmur SCL; oczekiwane NDVI z krzywej Kc; Kc z NDVI
@@ -345,6 +380,12 @@ przejrzany i przetestowany przez zespół. Aplikacja nie wysyła danych do zewn�
 - Archiwum IMGW jest publikowane z opóźnieniem 1–5 miesięcy – ostatnie tygodnie uzupełnia NASA POWER/Open-Meteo
   (udział źródeł jest w raporcie).
 - SoilGrids lokalnie w 1 km (szczegół zapewnia mapa IUNG ~5 m); brak danych o głębokości wód gruntowych.
+- Klasa bonitacyjna z EGiB: KIEG podaje listę klasoużytków całej działki bez powierzchni konturów (przy kilku
+  klasach – równe udziały), część powiatów nie publikuje konturów wcale, a klasyfikacja bywa sprzed kilkudziesięciu
+  lat; mapowanie klasy na część przedziału WOD to heurystyka.
+- Zagęszczenie gleby pochodzi z deklaracji rolnika (aplikacja go nie mierzy); jego wpływ (DF 1,1/1,2, zasięg do
+  60 cm, przesunięcie grupy hydrologicznej, obniżenie p o 0,05/0,10) to przybliżenie – rzeczywisty stan
+  potwierdza penetrometr lub odkrywka.
 - NMT GUGiK bywa wolny – wtedy analiza terenu na Copernicus DEM 30 m (DSM), a dokładny model kończy się w tle
   i jest użyty przy kolejnej analizie tej działki.
 - Sentinel-2 wymaga bezchmurnej sceny; porównania historyczne obejmują inne uprawy w płodozmianie.
@@ -360,7 +401,8 @@ przejrzany i przetestowany przez zespół. Aplikacja nie wysyła danych do zewn�
 ## 10. Weryfikacja wyników
 
 - **Testy metod**: ET0 vs przykład FAO-56 (3,88 vs 3,9 mm/d); bilans – zamknięcie bilansu masy; KBW – progi
-  i okresy 1:1 z tabeli SMSR.
+  i okresy 1:1 z tabeli SMSR; Saxton–Rawls z DF (równanie θ33‑DF, mniejsze TAW i Ks), CN po przesunięciu grupy
+  (TR-55), parsowanie klasoużytków EGiB (R, Ps, Ł, VIz, symbole złożone) i zawężanie retencji w granicach IUNG.
 - **Porównanie z danymi referencyjnymi**: KBW i ocena suszy vs komunikaty SMSR IUNG-PIB dla gminy; kategoria
   gleby vs mapa IUNG; NDVI/NDMI vs przeglądarka Copernicus Browser; stan wody vs hydro.imgw.pl.
 - **Model AI**: metryki testowe 2023–2025 w `model_meta.json` i w raporcie (vs persystencja, pokrycie przedziału);
@@ -423,4 +465,9 @@ Vreugdenhil M. i in. 2018, Remote Sens. 10:1396 (VH/VV a roślinność) · Lalue
 Forecast. 37:1748 (TFT) · Ke G. i in. 2017, NeurIPS (LightGBM) · Chen T., Guestrin C. 2016, KDD (XGBoost) ·
 Prokhorenkova L. i in. 2018, NeurIPS (CatBoost) · Romano Y. i in. 2019, NeurIPS (CQR) · Gupta H.V. i in. 2009,
 J. Hydrol. 377:80 (KGE) · Nash J.E., Sutcliffe J.V. 1970, J. Hydrol. 10:282 (NSE) · Hyndman R.J., Koehler A.B.
-2006, Int. J. Forecast. 22:679 (MASE) · Svoboda M. i in. 2002, BAMS 83:1181 (USDM).
+2006, Int. J. Forecast. 22:679 (MASE) · Svoboda M. i in. 2002, BAMS 83:1181 (USDM) · USDA-NRCS 2009, National
+Engineering Handbook Part 630, rozdz. 7 „Hydrologic Soil Groups” · da Silva A.P., Kay B.D., Perfect E. 1994,
+SSSAJ 58:1775 (LLWR) · Blanchy G. i in. 2023, SOIL 9:1–20 (praktyki a funkcje wodne gleby) · Ngo-Cong D. i in.
+2021, SSSAJ (zagęszczenie a woda glebowa) · Niedźwiecki J., Wawer R. 2021, Poradnik dla rolników w zakresie
+poprawy retencji wodnej gleb, IUNG-PIB · Rozporządzenie RM z 12.09.2012 w sprawie gleboznawczej klasyfikacji
+gruntów (Dz.U. 2012 poz. 1246).

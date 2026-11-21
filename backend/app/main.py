@@ -8,6 +8,7 @@ import re
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
+from typing import Literal
 
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -100,6 +101,8 @@ class AnalyzeRequest(BaseModel):
     crop: str = Field(..., max_length=40)
     date: dt.date | None = None
     planting_date: dt.date | None = None
+    # soil compaction declared by the farmer (wheel ruts, headlands, plough pan) -> Saxton-Rawls DF 1.0/1.1/1.2
+    compaction: Literal["none", "moderate", "strong"] = "none"
     save: bool = True
 
     @field_validator("parcel_id")
@@ -211,7 +214,7 @@ async def analyze(request: Request, body: AnalyzeRequest):
             if pid and key:
                 obs = reports.get_observations(key, pid) or None
         rep = await pipeline.analyze(body.parcel_id, body.lat, body.lon, body.crop, body.date, body.planting_date,
-                                     observations=obs)
+                                     observations=obs, compaction=body.compaction)
     except pipeline.AnalysisError as e:
         raise HTTPException(422, str(e)) from e
     rep = jsonable(rep)
