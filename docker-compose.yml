@@ -1,0 +1,14 @@
+services:
+  hydroplon:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      HYDROPLON_BUDGET_S: "24"
+      HYDROPLON_RATE_LIMIT: "30"
+      # OPENMETEO_API_KEY: ""   # optional commercial key
+    volumes:
+      - hydro-cache:/app/backend/data/cache
+    restart: unless-stopped
+volumes:
+  hydro-cache:

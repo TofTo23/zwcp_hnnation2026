@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>HydroPlon – asystent wody na działce</title>
+  <meta name="description" content="Ocena sytuacji wodnej działki rolnej, rekomendacje retencji, agrotechniki i nawadniania na podstawie danych publicznych (IMGW, Sentinel-2, IUNG, GUGiK).">
+  <meta name="theme-color" content="#1f6f4a">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <img src="icons/icon.svg" alt="" width="32" height="32">
+    <div>
+      <strong>HydroPlon</strong>
+      <span>asystent wody na Twojej działce</span>
+    </div>
+  </div>
+  <nav class="topnav">
+    <button class="link" id="btn-saved" type="button">Zapisane raporty</button>
+    <button class="link" id="btn-help" type="button">Jak to działa?</button>
+  </nav>
+</header>
+
+<main class="layout">
+  <section class="panel" id="wizard" aria-label="Kreator analizy">
+    <ol class="steps">
+      <li class="step" id="step-parcel">
+        <h2><span class="num">1</span> Wskaż działkę</h2>
+        <form id="search-form" class="row" autocomplete="off">
+          <label class="sr-only" for="q">Numer działki</label>
+          <input id="q" name="q" type="search" placeholder="np. 040708_2.0017.173/4 lub Zielonka 273/12" required minlength="3" maxlength="120">
+          <button class="btn" type="submit">Szukaj</button>
+        </form>
+        <p class="hint">Możesz też <b>kliknąć działkę na mapie</b> (przybliż mapę – pojawią się granice działek) lub
+          <button class="link" type="button" id="btn-locate">użyć mojej lokalizacji</button>.</p>
+        <div id="search-results" class="results"></div>
+        <div id="parcel-card" class="card hidden"></div>
+      </li>
+      <li class="step" id="step-crop">
+        <h2><span class="num">2</span> Wybierz uprawę</h2>
+        <div id="crop-grid" class="crop-grid" role="radiogroup" aria-label="Uprawa"></div>
+        <details class="more">
+          <summary>Znam datę siewu / sadzenia (opcjonalnie)</summary>
+          <label for="planting">Data siewu, sadzenia lub ruszenia wegetacji</label>
+          <input type="date" id="planting">
+          <p class="hint">Bez tej daty przyjmiemy typowy termin dla Polski, skorygowany sumą temperatur.</p>
+        </details>
+      </li>
+      <li class="step" id="step-date">
+        <h2><span class="num">3</span> Data analizy</h2>
+        <div class="row">
+          <input type="date" id="adate" aria-label="Data analizy">
+          <button class="btn ghost" type="button" id="btn-today">Dziś</button>
+        </div>
+        <p class="hint">Dzisiejsza data albo dowolny dzień z ostatnich 10 lat (analiza retrospektywna).</p>
+      </li>
+    </ol>
+    <button class="btn primary big" id="btn-analyze" type="button" disabled>Sprawdź sytuację wodną działki</button>
+    <div id="progress" class="progress hidden" aria-live="polite"></div>
+    <div id="error" class="error hidden" role="alert"></div>
+  </section>
+
+  <section class="mapwrap" aria-label="Mapa">
+    <div id="map"></div>
+    <div class="legend" id="map-legend" hidden></div>
+  </section>
+
+  <section class="report hidden" id="report" aria-label="Raport"></section>
+</main>
+
+<dialog id="dlg">
+  <form method="dialog"><button class="close" aria-label="Zamknij">×</button></form>
+  <div id="dlg-body"></div>
+</dialog>
+
+<template id="tpl-help">
+  <h2>Jak działa HydroPlon?</h2>
+  <ol>
+    <li><b>Ocena stanu wilgotności</b> – bilans wody w glebie dzień po dniu (metoda FAO-56) z pomiarów opadu IMGW,
+      ewapotranspiracji, kategorii gleby IUNG i SoilGrids, wskaźników satelitarnych Sentinel-2 (NDVI, NDMI),
+      wskaźników suszy (KBW wg progów rozporządzenia MRiRW, SPI) oraz historii 10 sezonów.</li>
+    <li><b>Rekomendacje retencyjne i agrotechniczne</b> – na podstawie rzeźby terenu (NMT GUGiK / Copernicus DEM:
+      zagłębienia, spływ), gleby, wód w otoczeniu i wybranej uprawy.</li>
+    <li><b>Nawadnianie</b> – czy, kiedy i ile podlać (prognoza pogody na 14 dni + model AI z niepewnością).</li>
+  </ol>
+  <p>Każda rekomendacja pokazuje <b>dane, które ją uzasadniają</b>. Raport zawiera listę źródeł, daty danych
+    i ograniczenia analizy. Nie zbieramy danych osobowych.</p>
+</template>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/chartjs/chart.umd.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

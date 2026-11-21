@@ -1,0 +1,33 @@
+// Thin client for the HydroPlon REST API.
+async function call(path, opts = {}, timeoutMs = 60000) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(path, { ...opts, signal: ctrl.signal, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+    const txt = await r.text();
+    let data = null;
+    try { data = txt ? JSON.parse(txt) : null; } catch { data = null; }
+    if (!r.ok) {
+      let msg = data && data.detail ? data.detail : `Błąd serwera (${r.status})`;
+      if (Array.isArray(msg)) msg = msg.map(m => m.msg).join('; ');
+      throw new Error(msg);
+    }
+    return data;
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('Przekroczono czas oczekiwania – sprawdź połączenie i spróbuj ponownie.');
+    if (e instanceof TypeError) throw new Error('Brak połączenia z serwerem aplikacji.');
+    throw e;
+  } finally { clearTimeout(t); }
+}
+
+export const api = {
+  crops: () => call('/api/crops'),
+  search: (q) => call('/api/parcel/search?q=' + encodeURIComponent(q), {}, 20000),
+  point: (lat, lon) => call(`/api/parcel/point?lat=${lat}&lon=${lon}`, {}, 20000),
+  analyze: (body) => call('/api/analyze', { method: 'POST', body: JSON.stringify(body) }, 90000),
+  report: (id) => call('/api/reports/' + encodeURIComponent(id)),
+  reports: () => call('/api/reports'),
+  observations: (pid) => call('/api/observations/' + encodeURIComponent(pid)),
+  addObservations: (pid, observations) => call('/api/observations/' + encodeURIComponent(pid), { method: 'POST', body: JSON.stringify({ observations }) }),
+  clearObservations: (pid) => call('/api/observations/' + encodeURIComponent(pid), { method: 'DELETE' }),
+};

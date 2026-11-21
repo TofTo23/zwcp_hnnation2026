@@ -1,0 +1,14 @@
+{
+ "source": "IMGW-PIB, dane publiczne (https://danepubliczne.imgw.pl), dobowe: synop, klimat, opad",
+ "licence": "Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy. Dane przetworzone (interpolacja, ET0 FAO-56).",
+ "downloaded_at": "2026-11-21T12:08:03",
+ "period_start": "2005-01-01",
+ "last_precip_day": "2026-10-31",
+ "last_temperature_day": "2026-10-31",
+ "last_et0_day": "2026-10-31",
+ "n_precip_stations": 522,
+ "n_temperature_stations": 206,
+ "n_synop_stations": 59,
+ "n_files": 1745,
+ "stations_without_coordinates_skipped": 871
+}

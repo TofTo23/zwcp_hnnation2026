@@ -1,0 +1,19 @@
+{
+ "source": "ISRIC SoilGrids 2.0, aggregated 1000 m mean (https://files.isric.org/soilgrids/latest/)",
+ "licence": "CC BY 4.0 \u2013 Poggio et al. 2021, SOIL 7:217-240",
+ "downloaded_at": "2026-11-21T12:18:48",
+ "properties": [
+  "sand",
+  "clay",
+  "soc"
+ ],
+ "depths": [
+  "0-5cm",
+  "5-15cm",
+  "15-30cm",
+  "30-60cm",
+  "60-100cm",
+  "100-200cm"
+ ],
+ "units": "sand/clay: g/kg*... (d_factor 10 -> %), soc: dg/kg (d_factor 10 -> g/kg)"
+}

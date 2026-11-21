@@ -1,0 +1,103 @@
+"""Unit tests of the scientific core (run: python -m pytest backend/tests -q)."""
+import datetime as dt
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.analysis import indices  # noqa: E402
+from app.analysis import waterbalance as wbm  # noqa: E402
+from app.analysis.crops import CROPS  # noqa: E402
+from app.analysis.et0 import et0_penman_monteith, sat_vp, wind_to_2m  # noqa: E402
+from app.ml.features import bucket_rel_water  # noqa: E402
+from app.sources.soil import saxton_rawls  # noqa: E402
+from app.sources.terrain import d8_accumulation, priority_flood  # noqa: E402
+
+
+def test_et0_fao56_example18():
+    # FAO-56 Example 18 (Brussels, 6 July): ET0 = 3.9 mm/day
+    ea = (sat_vp(12.3) * 0.84 + sat_vp(21.5) * 0.63) / 2
+    e, _ = et0_penman_monteith(21.5, 12.3, 50.8, 187, 100, sunshine_h=9.25, ea=ea, u2=wind_to_2m(2.78))
+    assert abs(float(e) - 3.9) < 0.1
+
+
+def test_scs_runoff():
+    assert wbm.scs_runoff(5, 75) == 0.0  # below initial abstraction
+    q = wbm.scs_runoff(50, 85)
+    assert 10 < q < 25
+
+
+def _soil(taw_per_m=150.0):
+    return wbm.SoilInfo(taw_to=lambda z: taw_per_m * z / 100, hsg="B", slope_pct=2.0)
+
+
+def test_water_balance_mass_conservation():
+    rng = np.random.default_rng(0)
+    d0 = dt.date(2020, 1, 1)
+    dates = [d0 + dt.timedelta(days=i) for i in range(730)]
+    p = rng.gamma(0.4, 5, 730)
+    et0 = 2 + 2 * np.sin(np.arange(730) / 365 * 2 * np.pi - 1.8)
+    tx, tn = np.full(730, 20.0), np.full(730, 10.0)
+    out = wbm.run(dates, p, et0, tx, tn, CROPS["ziemniak"], _soil())
+    storage0 = wbm.BARE_SOIL_ZR * 150 + (CROPS["ziemniak"].zr[1] - wbm.BARE_SOIL_ZR) * 150
+    storage1 = out["wr"][-1] + out["wl"][-1]
+    inflow = p.sum()
+    outflow = out["runoff"].sum() + out["eta"].sum() + out["dp"].sum()
+    assert abs(storage0 + inflow - outflow - storage1) < 1.0
+
+
+def test_irrigation_keeps_ks_high():
+    d0 = dt.date(2021, 4, 1)
+    dates = [d0 + dt.timedelta(days=i) for i in range(200)]
+    p = np.zeros(200)
+    et0 = np.full(200, 4.0)
+    t = np.full(200, 18.0)
+    rain = wbm.run(dates, p, et0, t, t, CROPS["ziemniak"], _soil())
+    irr = wbm.run(dates, p, et0, t, t, CROPS["ziemniak"], _soil(), auto_irrigation=True)
+    season = rain["stage"] >= 0
+    assert rain["ks"][season].mean() < 0.6
+    assert irr["ks"][season & (irr["stage"] < 3)].mean() > 0.9
+    assert irr["irr"].max() <= 35.0  # dose capped
+
+
+def test_winter_crop_calendar_autumn_phase():
+    dates = [dt.date(2025, 9, 1) + dt.timedelta(days=i) for i in range(120)]
+    ratio = np.ones(len(dates))
+    kc, zr, stage, *_ = wbm.crop_daily(CROPS["zboza_ozime"], dates, ratio)
+    nov = dates.index(dt.date(2025, 11, 20))
+    assert stage[nov] == -2  # autumn/winter phase of the next season
+
+
+def test_kbw_periods_and_thresholds():
+    t = indices.kbw_table()
+    assert len(t["parsed"]) == 14
+    d0 = dt.date(2019, 1, 1)
+    dates = [d0 + dt.timedelta(days=i) for i in range(365)]
+    p = np.full(365, 0.5)
+    e = np.full(365, 4.0)
+    per = indices.kbw_periods(dates, p, e, 2019, "Ziemniak", 1, dt.date(2019, 12, 31))
+    assert per and all(x["kbw_mm"] < -180 for x in per)
+    assert any(x["drought"] for x in per if x["threshold_mm"] is not None)
+
+
+def test_saxton_rawls_ranges():
+    fc_s, wp_s = saxton_rawls(0.9, 0.05, 1.0)  # sand
+    fc_l, wp_l = saxton_rawls(0.4, 0.2, 2.0)  # loam
+    assert fc_s - wp_s < fc_l - wp_l
+    assert 0.05 < fc_s < 0.2 and 0.25 < fc_l < 0.4
+
+
+def test_priority_flood_fills_pit_and_routes_flow():
+    dem = np.add.outer(np.arange(20.0), np.zeros(20)) * 0.1  # plane sloping to row 0
+    dem[10, 10] -= 1.0  # pit
+    filled = priority_flood(dem)
+    assert filled[10, 10] > dem[10, 10]
+    acc, _, _ = d8_accumulation(filled, 5.0, 5.0)
+    assert acc[0].max() > acc[-1].max()
+
+
+def test_bucket_bounds():
+    r = bucket_rel_water(np.array([0, 50, 0, 0]), np.array([5, 5, 5, 5]), 100.0)
+    assert np.all((r >= 0) & (r <= 1))

@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+backend/data/raw/
+backend/data/cache/
+backend/data/reports.sqlite*
+ml/data/
+*.log
+.DS_Store
+.claude/
+.pytest_cache/
