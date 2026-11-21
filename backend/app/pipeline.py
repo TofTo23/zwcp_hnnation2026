@@ -442,9 +442,47 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
     report["advice"] = _simple_advice(crop, wb_state, plan, P, ET0, ia, parcel["area_ha"], met["horizon_kind"], D)
     if in_season and not plan["late_stage_stop"] and not irrig_obs.get(D):
         dose = round(min(35., plan["dose_net_mm"] or 10.), 1)
-        report["advice"]["comparison"] = wbm.compare_watering(common, wb, ia, dose, parcel["area_ha"])
+        comp = wbm.compare_watering(common, wb, ia, dose, parcel["area_ha"])
+        comp["rain_48h"] = _rain_48h_forecast(res.get("om"), dates, P, ia, met["horizon_kind"])
+        report["advice"]["comparison"] = comp
     cache.set(rkey, report, ttl=1800 if D >= today - dt.timedelta(days=1) else 7 * 86400)
     return report
+
+
+def _rain_48h_forecast(om: dict | None, dates: list, P: np.ndarray, ia: int, horizon_kind: str) -> dict:
+    """Summarize 48h rain probability (%) and expected sum (mm) from Open-Meteo API."""
+    om_prob = {}
+    if om and "dates" in om and "precip_prob" in om:
+        for d, pr in zip(om["dates"], om["precip_prob"]):
+            if np.isfinite(pr):
+                om_prob[d] = float(pr)
+    days_out = []
+    no_rain_prob = 1.0
+    has_prob = False
+    total_mm = 0.0
+    for offset in (1, 2):
+        idx = ia + offset
+        if idx >= len(dates):
+            continue
+        day_d = dates[idx]
+        mm = round(float(P[idx]), 1)
+        total_mm += mm
+        pr = om_prob.get(day_d)
+        if pr is not None:
+            has_prob = True
+            no_rain_prob *= (1.0 - max(0.0, min(100.0, pr)) / 100.0)
+        days_out.append({
+            "date": day_d.isoformat(),
+            "prob_pct": round(pr) if pr is not None else None,
+            "precip_mm": mm,
+        })
+    combined_prob = round((1.0 - no_rain_prob) * 100.0) if has_prob else None
+    return {
+        "prob_pct": combined_prob,
+        "precip_mm": round(total_mm, 1),
+        "source": "Open-Meteo (ECMWF/ICON)" if has_prob else horizon_kind,
+        "days": days_out,
+    }
 
 
 def _simple_advice(crop, wbs, plan, P, ET0, ia, area, horizon_kind, D) -> dict:

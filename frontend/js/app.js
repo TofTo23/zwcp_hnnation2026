@@ -199,10 +199,15 @@ function showReport(rep) {
         <div style="display:inline-block;padding:12px;background:#fff;border:1px solid #cbd5e1;border-radius:16px;box-shadow:0 4px 12px rgba(0,0,0,0.06)">
           <img src="${qrUrl}" alt="Kod QR konfiguracji" width="220" height="220" style="display:block;border-radius:8px">
         </div>
-        <div style="margin-top:1.25rem;background:#f8fafc;padding:0.85rem;border-radius:12px;font-size:0.85rem;text-align:left;border:1px solid #e2e8f0;">
+        <div style="margin-top:1.25rem;background:#f5f7f5;padding:0.9rem;border-radius:12px;font-size:0.85rem;text-align:left;border:1px solid #e4e9e5;">
           <div><b>Działka:</b> ${esc(rep.parcel.id)} (${esc(rep.parcel.region || rep.parcel.commune)})</div>
           <div><b>Uprawa:</b> ${esc(rep.crop.name)} · ${rep.parcel.area_ha} ha</div>
-          <div style="margin-top:0.4rem;color:#64748b;font-size:0.8rem">Konfiguracja automatycznie wczyta prognozę pogody i odczyty wilgotności gleby dla tego pola w aplikacji mobilnej.</div>
+          <div style="margin-top:0.4rem;color:#6b7c71;font-size:0.8rem">Konfiguracja automatycznie wczyta prognozę pogody i odczyty wilgotności gleby dla tego pola w aplikacji mobilnej.</div>
+        </div>
+        <div style="margin-top:1rem;display:flex;flex-wrap:wrap;gap:0.6rem;justify-content:center;">
+          <a class="btn primary" href="https://github.com/TofTo23/zwcp_hnnation2026/releases/latest" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;gap:0.4rem;padding:0.6rem 1.1rem;border-radius:10px;background:#146c43;color:#fff;font-weight:600;font-size:0.85rem;">
+            Pobierz aplikację Android (.apk)
+          </a>
         </div>
       </div>
     `;
