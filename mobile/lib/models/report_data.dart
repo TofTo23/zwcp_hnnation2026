@@ -42,12 +42,52 @@ class ReportData {
   }
 }
 
+class Rain48hForecast {
+  final int probPct;
+  final double precipMm;
+  final String source;
+  final int tomorrowProbPct;
+  final double tomorrowMm;
+  final int dayAfterProbPct;
+  final double dayAfterMm;
+
+  Rain48hForecast({
+    required this.probPct,
+    required this.precipMm,
+    required this.source,
+    required this.tomorrowProbPct,
+    required this.tomorrowMm,
+    required this.dayAfterProbPct,
+    required this.dayAfterMm,
+  });
+
+  factory Rain48hForecast.fromJson(Map<String, dynamic> json) {
+    final days = (json['days'] as List?) ?? [];
+    final d0 = days.isNotEmpty ? days[0] as Map<String, dynamic> : {};
+    final d1 = days.length > 1 ? days[1] as Map<String, dynamic> : {};
+    return Rain48hForecast(
+      probPct: (json['prob_pct'] as num?)?.round() ?? 0,
+      precipMm: (json['precip_mm'] as num?)?.toDouble() ?? 0.0,
+      source: json['source'] as String? ?? 'Open-Meteo API',
+      tomorrowProbPct: (d0['prob_pct'] as num?)?.round() ?? 0,
+      tomorrowMm: (d0['precip_mm'] as num?)?.toDouble() ?? 0.0,
+      dayAfterProbPct: (d1['prob_pct'] as num?)?.round() ?? 0,
+      dayAfterMm: (d1['precip_mm'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+}
+
 class ComparisonData {
   final double netMm;
   final double nowWaterM3;
   final int nowStressDays;
   final double waitWaterM3;
   final int waitStressDays;
+  final double dryNowWaterM3;
+  final int dryNowStressDays;
+  final double dryWaitWaterM3;
+  final int dryWaitStressDays;
+  final Rain48hForecast? rain48h;
 
   ComparisonData({
     required this.netMm,
@@ -55,12 +95,21 @@ class ComparisonData {
     required this.nowStressDays,
     required this.waitWaterM3,
     required this.waitStressDays,
+    required this.dryNowWaterM3,
+    required this.dryNowStressDays,
+    required this.dryWaitWaterM3,
+    required this.dryWaitStressDays,
+    this.rain48h,
   });
 
   factory ComparisonData.fromJson(Map<String, dynamic> json) {
     final exp = json['expected'] as Map<String, dynamic>? ?? {};
     final now = exp['now'] as Map<String, dynamic>? ?? {};
     final wait = exp['wait'] as Map<String, dynamic>? ?? {};
+    final dry = json['dry'] as Map<String, dynamic>? ?? exp;
+    final dryNow = dry['now'] as Map<String, dynamic>? ?? now;
+    final dryWait = dry['wait'] as Map<String, dynamic>? ?? wait;
+    final r48 = json['rain_48h'] as Map<String, dynamic>?;
 
     return ComparisonData(
       netMm: (json['net_mm'] as num?)?.toDouble() ?? 25.0,
@@ -68,6 +117,11 @@ class ComparisonData {
       nowStressDays: (now['stress_days'] as num?)?.toInt() ?? 0,
       waitWaterM3: (wait['water_m3'] as num?)?.toDouble() ?? 0.0,
       waitStressDays: (wait['stress_days'] as num?)?.toInt() ?? 0,
+      dryNowWaterM3: (dryNow['water_m3'] as num?)?.toDouble() ?? 0.0,
+      dryNowStressDays: (dryNow['stress_days'] as num?)?.toInt() ?? 0,
+      dryWaitWaterM3: (dryWait['water_m3'] as num?)?.toDouble() ?? 0.0,
+      dryWaitStressDays: (dryWait['stress_days'] as num?)?.toInt() ?? 0,
+      rain48h: r48 != null ? Rain48hForecast.fromJson(r48) : null,
     );
   }
 }
