@@ -41,6 +41,10 @@ Skrypt tworzy `.venv`, instaluje zależności i uruchamia serwer: **http://127.0
 Safari, Opera – bez instalowania czegokolwiek po stronie użytkownika). Przetworzone dane (archiwum IMGW, SoilGrids,
 progi KBW, model AI) są w repozytorium – pierwsze uruchomienie nie wymaga ich pobierania.
 
+Aplikacja mobilna (kod QR z wyniku analizy) potrzebuje serwera widocznego w sieci Wi-Fi: uruchom
+`.\run.ps1 -Lan` i otwórz stronę pod adresem komputera wypisanym w konsoli (np. `http://192.168.1.20:8000`).
+Mapa obejmuje tylko Polskę – kafle spoza kraju nie są pobierane.
+
 Ręcznie:
 ```powershell
 python -m venv .venv
@@ -296,7 +300,8 @@ pogoda = obserwowana (idealna prognoza) dla wszystkich modeli; w działaniu bł�
 niepewność jednakowo. Cel to reanaliza MERRA-2, nie pomiar in situ.
 
 **Uruchomienie benchmarku**: Google Colab Pro – [`ml/benchmark_colab.ipynb`](ml/benchmark_colab.ipynb); własna karta
-NVIDIA – `python ml/benchmark.py --profile full --device auto` (Linux) lub `mlun_benchmark_gpu.ps1` (Windows);
+NVIDIA – `python ml/benchmark.py --profile full --device auto` (Linux) lub `ml
+un_benchmark_gpu.ps1` (Windows);
 lokalnie na CPU – `python ml/benchmark.py --profile quick` (ok. 40 min). W aplikacji działa jeszcze model
 DLinear + LSTM + atencja (ONNX); wdrożenie TFT (trening produkcyjny + eksport ONNX) to następny krok.
 
@@ -315,6 +320,7 @@ DLinear + LSTM + atencja (ONNX); wdrożenie TFT (trening produkcyjny + eksport O
 | LightGBM (benchmark) | MIT |
 | XGBoost, CatBoost (benchmark) | Apache-2.0 |
 | Leaflet 1.9.4 | BSD-2 |
+| qrcode-generator 1.4.4 (K. Arase) – kod QR generowany lokalnie | MIT |
 | Chart.js 4.4.4 | MIT |
 | Dane: IMGW-PIB | dane publiczne – wymagane podanie źródła „IMGW-PIB” i informacji o przetworzeniu |
 | Dane: GUGiK (ULDK, KIEG, ortofotomapa, NMT) | dane udostępniane bezpłatnie (PZGiK, ustawa Prawo geodezyjne i kartograficzne) |
