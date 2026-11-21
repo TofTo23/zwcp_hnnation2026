@@ -1,6 +1,7 @@
 import { wateringTools } from './watering.js';
 import { renderSensors } from './sensors.js';
 import { renderTerrain3D } from './terrain3d.js';
+import { createMap3DController } from './map3d.js';
 import { api } from './api.js';
 import { createMap, showParcel, showAnalysis, setAnalysisVisible, focusFeature } from './map.js';
 import { renderReport } from './report.js';
@@ -24,6 +25,28 @@ const mapCtx = createMap($('#map'), async (ll) => {
   await pickByPoint(ll.lat, ll.lng);
 });
 
+const map3dEl = $('#map-3d');
+const map3d = map3dEl ? createMap3DController(map3dEl, (lat, lon) => pickByPoint(lat, lon)) : null;
+const btnMap2d = $('#btn-map-2d');
+const btnMap3d = $('#btn-map-3d');
+if (map3d && btnMap2d && btnMap3d) {
+  btnMap2d.addEventListener('click', () => {
+    btnMap2d.classList.add('active');
+    btnMap3d.classList.remove('active');
+    map3d.deactivate(mapCtx.map);
+  });
+  btnMap3d.addEventListener('click', async () => {
+    btnMap3d.classList.add('active');
+    btnMap2d.classList.remove('active');
+    try {
+      await map3d.activate(mapCtx.map, state.parcel);
+    } catch (e) {
+      toast(e.message);
+      btnMap2d.click();
+    }
+  });
+}
+
 function toast(msg) {
   const d = document.createElement('div'); d.textContent = msg; d.className = 'toast';
   document.body.appendChild(d); setTimeout(() => d.remove(), 3500);
@@ -45,6 +68,7 @@ async function setParcel(p) {
   state.parcel = p; state.landuse = null; showError('');
   renderSensors(p.id);
   showParcel(mapCtx, p);
+  map3d?.setParcel(p);
   $('#search-results').innerHTML = '';
   const c = $('#parcel-card'); c.classList.remove('hidden');
   c.innerHTML = parcelCard(p, null, true);
