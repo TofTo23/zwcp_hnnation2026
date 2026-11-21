@@ -1,6 +1,7 @@
 """HydroPlon – FastAPI application (REST API + static web client)."""
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import json
 import math
@@ -20,7 +21,7 @@ from pydantic import BaseModel, Field, field_validator
 from . import http, pipeline, reports
 from .analysis.crops import crop_list
 from .config import settings
-from .sources import imgw, uldk
+from .sources import imgw, landuse, uldk
 
 
 def jsonable(o):
@@ -64,6 +65,10 @@ CSP = ("default-src 'self'; img-src 'self' data: blob: https://*.tile.openstreet
        "script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
        "connect-src 'self'; font-src 'self' https://fonts.gstatic.com; "
        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+DOCS_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
+            "img-src 'self' data: https://fastapi.tiangolo.com https://cdn.redoc.ly; font-src 'self' https://fonts.gstatic.com; "
+            "worker-src blob:; frame-ancestors 'none'")
 
 
 @app.middleware("http")
@@ -73,7 +78,8 @@ async def security_headers(request: Request, call_next):
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     resp.headers["Permissions-Policy"] = "geolocation=(self), camera=(), microphone=()"
-    resp.headers["Content-Security-Policy"] = CSP
+    # Swagger UI / ReDoc (FastAPI) load their assets from jsDelivr – allowed only on these two pages
+    resp.headers["Content-Security-Policy"] = DOCS_CSP if request.url.path in ("/docs", "/redoc") else CSP
     if not request.url.path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-cache"  # always revalidate (ETag) -> fresh UI after deployments
     return resp
@@ -182,6 +188,22 @@ async def parcel_point(request: Request, lat: float = Query(..., ge=48.9, le=55.
         raise HTTPException(404, "W tym miejscu nie znaleziono działki ewidencyjnej.") from e
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, f"Usługa ULDK GUGiK niedostępna: {type(e).__name__}") from e
+
+
+@app.get("/api/parcel/neighborhood")
+async def parcel_neighborhood(request: Request, id: str = Query(..., min_length=3, max_length=120)):
+    """Permanent grassland, waters and ditches just outside the parcel (EGiB, KIEG) – fetched by the parcel card
+    in the background (the cadastral service can be slow); the same result is reused by the analysis."""
+    rate_limit(request)
+    if not uldk.PARCEL_ID_RE.match(id):
+        raise HTTPException(422, "Nieprawidłowy identyfikator działki.")
+    try:
+        parcel = await uldk.by_id(id)
+        return jresp(await asyncio.wait_for(landuse.neighborhood(parcel), 20))
+    except uldk.ParcelNotFound as e:
+        raise HTTPException(404, str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Usługa KIEG GUGiK nie odpowiedziała: {type(e).__name__}") from e
 
 
 class PrepareRequest(BaseModel):

@@ -13,7 +13,7 @@ import uuid
 
 import numpy as np
 
-from .analysis import assess, indices, recommend, s1moisture, vegetation
+from .analysis import assess, indices, recommend, rotation, s1moisture, vegetation
 from .analysis import waterbalance as wbm
 from .analysis.crops import CROPS
 from .analysis.meteo_fusion import fuse
@@ -23,7 +23,7 @@ from .ml import forecaster
 from .sources import imgw, landuse, openmeteo, power, sentinel, sentinel1, soil, terrain, uldk
 
 HORIZON = 14
-REPORT_VERSION = "report-v14"  # bump when analysis logic changes (invalidates cached reports)
+REPORT_VERSION = "report-v15"  # bump when analysis logic changes (invalidates cached reports)
 STAGE_LABEL = {-2: "okres jesienno-zimowy (uprawa ozima)", -1: "poza sezonem wegetacji uprawy"}
 
 
@@ -131,6 +131,7 @@ async def acquire(parcel: dict, D: dt.date) -> tuple[dict, dict, dict]:
         "terrain": _guard("NMT/DEM", terrain.terrain(geom, deadline_s=6), 21, errors, times),
         "s2": _guard("Sentinel-2", sentinel.collect(geom, D, deadline=t0 + 12), 14, errors, times),
         "s1": _guard("Sentinel-1", sentinel1.collect(geom, D, deadline=t0 + 10), 12, errors, times),
+        "neighbors": _guard("Sąsiedztwo działki (EGiB)", landuse.neighborhood(parcel), 14, errors, times),
     }
     if recent:
         gap = (today - arch.end).days + 3 if arch.available else 92
@@ -401,8 +402,14 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
                hydro={"warnings": res.get("hwarn") or []}, area_ha=parcel["area_ha"], runoff_mm_year=runoff_y,
                deep_percolation_mm_year=dp_y, cn2=wb["cn2"], et0_next14=float(ET0[ia + 1:ia + 15].sum()),
                analysis_date=D.isoformat(), crop_ranking=ranking, heat=heat, horizon_kind=met["horizon_kind"],
-               compaction=comp, bonitation=bon)
+               compaction=comp, bonitation=bon, neighborhood=res.get("neighbors") or {})
     recs = recommend.build(ctx)
+    rot = rotation.build(crop, iung, ranking, sat.get("latest"), terr, heat)
+    season = _irrigation_season(crop, vul, wb_irr, stage, ia, parcel["area_ha"])
+    neighborhood = {**(res.get("neighbors") or {"available": False}),
+                    "context_1km": (iung or {}).get("context_1km")}
+    diagnosis = _diagnosis(situation, causes, vul)
+    checklist = _field_checklist(parcel, terr, comp, neighborhood, sat.get("latest") or {}, wb_state)
 
     # ---------- chart series ----------
     c0 = max(ia - 90, 0)
@@ -459,11 +466,15 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
             "heat": heat,
             "ml_forecast": ml,
             "sentinel1": s1_info,
+            "neighborhood": neighborhood,
+            "diagnosis": diagnosis,
             "annual_runoff_mm": _f(runoff_y, 0), "annual_deep_percolation_mm": _f(dp_y, 0),
         },
-        "step2_recommendations": {"retencja": recs["retencja"], "agrotechnika": recs["agrotechnika"],
-                                  "monitoring": recs["monitoring"]},
-        "step3_irrigation": {"plan": plan, "recommendations": recs["nawadnianie"]},
+        "step2_recommendations": {"top": recs["top"], "retencja": recs["retencja"],
+                                  "agrotechnika": recs["agrotechnika"], "monitoring": recs["monitoring"],
+                                  "rotation": rot},
+        "step3_irrigation": {"plan": plan, "season": season, "recommendations": recs["nawadnianie"]},
+        "field_checklist": checklist,
         "chart": chart,
         "data_sources": _sources(arch, imgw_s, met, res, errors, iung, prof, terr, s2, sat, D, recent, s1_info,
                                  lu, bon),
@@ -931,3 +942,100 @@ def _s1_chart(ret, c0, c1):
         if r["valid"] and r.get("target_rel") is not None and c0 <= r["i"] < c1:
             pts[r["i"] - c0] = round(100 * r["target_rel"], 1)
     return pts if any(v is not None for v in pts) else None
+
+
+def _diagnosis(situation: dict, causes: list[str], vul: dict) -> dict:
+    """Card 1 of the simple view: one index on a 3-level colour scale, main causes, one-sentence history."""
+    score = situation.get("score")
+    level3 = None if score is None else ("ok" if score >= 60 else "watch" if score >= 40 else "alert")
+    hist = None
+    if vul.get("n_seasons"):
+        yrs = vul.get("kbw_years_considered") or []
+        nd = len(vul.get("kbw_drought_years") or [])
+        n_y = len(yrs) or vul["n_seasons"]
+        when = ("nie wystąpiła tu ani razu" if nd == 0 else "wystąpiła tu w 1 sezonie" if nd == 1 else
+                f"wystąpiła tu w {nd} sezonach")
+        hist = (f"W ostatnich {n_y} latach susza rolnicza (wg KBW) {when}"
+                + (f"; najbardziej krytyczne miesiące: {vul['risk_period_text']}." if vul.get("risk_period_text")
+                   else "."))
+    return {"score": score, "label": situation.get("label"), "level": level3,
+            "level_text": {"ok": "Woda wystarcza", "watch": "Obserwuj – zaczyna brakować",
+                           "alert": "Brakuje wody"}.get(level3, "Brak danych"),
+            "confidence": situation.get("confidence"), "causes": causes[:4], "history": hist}
+
+
+def _irrigation_season(crop, vul: dict, wb_irr: dict, stage, ia: int, area: float) -> dict | None:
+    """Seasonal water demand (median and dry year P80), source capacity and permit for card 3."""
+    med, p80 = vul.get("irrigation_need_median_mm"), vul.get("irrigation_need_p80_mm")
+    if med is None or p80 is None or vul.get("n_seasons", 0) < 3:
+        return None
+    eff = crop.irrigation_efficiency
+    etc = np.asarray(wb_irr["etc"][:ia + 1], float)
+    mask = np.asarray(stage[:ia + 1]) >= 0
+    peak = None
+    if mask.sum() > 30:
+        roll = np.convolve(np.where(mask, etc, 0.0), np.ones(7) / 7, mode="same")
+        peak = float(np.percentile(roll[mask], 95))  # design daily crop water use (7-day mean, P95)
+    out = {"median_mm": med, "p80_mm": p80, "max_mm": vul.get("irrigation_need_max_mm"),
+           "m3_ha_median": round(med * 10 / eff), "m3_ha_p80": round(p80 * 10 / eff),
+           "m3_parcel_p80": round(p80 * 10 * area / eff), "efficiency": eff, "seasons": vul.get("n_seasons")}
+    if peak:
+        m3_day = peak / eff * 10 * area
+        out.update(design_etc_mm_day=round(peak, 1), capacity_m3_day=round(m3_day, 1),
+                   capacity_m3_h_10h=round(m3_day / 10, 1), permit_required=m3_day > 5,
+                   permit_text=("Pobór powyżej 5 m³ na dobę nie jest zwykłym korzystaniem z wód – na nawadnianie "
+                                "potrzebne jest pozwolenie wodnoprawne (Wody Polskie)." if m3_day > 5 else
+                                "Pobór do 5 m³ na dobę mieści się w zwykłym korzystaniu z wód."),
+                   permit_ref="Prawo wodne (Dz.U. 2017 poz. 1566 ze zm.), art. 33 i 389")
+    out["profitability"] = (
+        "Nawadnianie zbóż, rzepaku i strączkowych w Polsce rzadko się opłaca – najpierw retencja i agrotechnika."
+        if crop.id in recommend.CEREAL_LIKE else
+        "Dla ziemniaka, warzyw, truskawek i sadów nawadnianie zwykle zwraca się w latach suchych – policz koszt "
+        "wody i energii na m³." if crop.id in recommend.POTATO | recommend.DRIP_CROPS else
+        "Opłacalność zależy od ceny plonu oraz kosztu wody i energii na m³.")
+    return out
+
+
+def _side(parcel: dict, lon: float, lat: float) -> str:
+    """Compass word for a point relative to the parcel centre (for the field checklist)."""
+    import math
+    lon0, lat0 = parcel["centroid"]
+    az = (math.degrees(math.atan2((lon - lon0) * math.cos(math.radians(lat0)), lat - lat0)) + 360) % 360
+    words = ["północnej", "północno-wschodniej", "wschodniej", "południowo-wschodniej", "południowej",
+             "południowo-zachodniej", "zachodniej", "północno-zachodniej"]
+    return words[int(((az + 22.5) % 360) // 45)]
+
+
+def _field_checklist(parcel, terr, comp, nb, sat_latest, wbs) -> list[dict]:
+    """3–4 things to check in the field (Tryb Polowy), from the analysis of this parcel."""
+    from shapely.geometry import shape as _shape
+    items = []
+    feats = ((terr or {}).get("features") or {}).get("features", [])
+    outlets = [f for f in feats if f["properties"].get("kind") == "outlet"]
+    if outlets:
+        lon, lat = outlets[0]["geometry"]["coordinates"][:2]
+        items.append({"kind": "outlet", "lat": lat, "lon": lon,
+                      "text": f"Sprawdź odpływ wody w {_side(parcel, lon, lat)} części działki (czerwony punkt na "
+                              "mapie) – miejsce na pas buforowy lub bruzdę chłonną."})
+    deps = [f for f in feats if f["properties"].get("kind") == "depression"]
+    if deps:
+        d = max(deps, key=lambda f: f["properties"].get("volume_m3", 0))
+        c = _shape(d["geometry"]).centroid
+        items.append({"kind": "depression", "lat": c.y, "lon": c.x,
+                      "text": f"Zobacz zagłębienie w {_side(parcel, c.x, c.y)} części (ok. "
+                              f"{d['properties'].get('volume_m3', 0)} m³) – czy po deszczu stoi tam woda?"})
+    if (comp or {}).get("level") not in (None, "none"):
+        items.append({"kind": "compaction", "text": "Zweryfikuj twardość gleby w koleinach i na uwrociach – "
+                                                    "szpadlem lub penetrometrem na 25–35 cm."})
+    near = [t["kind"] for t in (nb or {}).get("tuz", [])] + [w["kind"] for w in (nb or {}).get("waters", [])]
+    if near:
+        items.append({"kind": "neighborhood", "text": f"Zwróć uwagę na sąsiedztwo: {near[0]} – zostaw pas "
+                                                      "buforowy i nie odprowadzaj tam wody z pola."})
+    nd = rotation._ndmi_zone(sat_latest)
+    if nd:
+        items.append({"kind": "ndmi", "text": f"Porównaj rośliny w {nd['side_loc']} części działki – zdjęcie "
+                                              "satelitarne pokazuje tam najniższe uwodnienie łanu."})
+    if wbs.get("in_season"):
+        items.append({"kind": "moisture", "text": f"Sprawdź wilgotność gleby na 15 i 30 cm – bilans pokazuje "
+                                                  f"{wbs.get('rel_water_pct', 0):.0f}% wody dostępnej dla korzeni."})
+    return items[:4]

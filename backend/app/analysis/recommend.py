@@ -5,6 +5,12 @@ Every recommendation is generated only from the assessment computed for this par
   effect – the expected effect (quantified where the literature allows it),
   ref    – the scientific / legal basis.
 No recommendation is emitted when the data needed to justify it are missing.
+
+Cost hierarchy of the non-irrigation measures (`level`, shown in this order to the farmer):
+  1 – soil and agrotechnics (cheapest, fastest effect),
+  2 – landscape, terrain (NMT) and protection of the neighbourhood,
+  3 – investments (small retention reservoir) – only with a strong, chronic deficit.
+`benefit` is a one-line, number-based effect; `top` = 2–3 key measures ordered from the cheapest.
 """
 from __future__ import annotations
 
@@ -17,9 +23,35 @@ DRIP_CROPS = {"warzywa", "truskawki", "drzewa_owocowe", "krzewy_owocowe", "chmie
 POTATO = {"ziemniak", "ziemniak_wczesny"}
 
 
-def _r(cat, prio, title, action, why, effect=None, when=None, ref=None, feature=None):
+LEVEL_NAMES = {1: "Gleba i agrotechnika", 2: "Krajobraz, teren i sąsiedztwo", 3: "Inwestycja"}
+DEFAULT_LEVEL = {"agrotechnika": 1, "retencja": 2}
+
+
+def _r(cat, prio, title, action, why, effect=None, when=None, ref=None, feature=None, level=None, benefit=None):
+    lvl = level or DEFAULT_LEVEL.get(cat)
     return {"category": cat, "priority": prio, "title": title, "action": action, "why": why, "effect": effect,
-            "when": when, "ref": ref, "map_feature": feature}
+            "when": when, "ref": ref, "map_feature": feature, "level": lvl,
+            "level_name": LEVEL_NAMES.get(lvl), "benefit": benefit}
+
+
+def top_measures(recs: dict, n: int = 3) -> list[dict]:
+    """2–3 key non-irrigation measures: the best of each cost level first, then the next most important,
+    shown from the cheapest (level 1) to the investment (level 3)."""
+    cands = [r for k in ("agrotechnika", "retencja") for r in recs.get(k, [])]
+    if not cands:
+        return []
+    cands.sort(key=lambda r: (r["priority"], r["level"] or 9))
+    top = []
+    for lvl in (1, 2, 3):
+        best = next((r for r in cands if r["level"] == lvl), None)
+        if best and (lvl < 3 or best["priority"] <= 2):
+            top.append(best)
+    for r in cands:
+        if len(top) >= n:
+            break
+        if r not in top:
+            top.append(r)
+    return sorted(top[:n], key=lambda r: (r["level"] or 9, r["priority"]))
 
 
 def build(ctx: dict) -> dict:
@@ -58,7 +90,8 @@ def build(ctx: dict) -> dict:
             when="prace ziemne jesienią lub zimą (poza okresem wegetacji i lęgów ptaków)",
             ref="Zbiornik bez piętrzenia do 1000 m² i 3 m głębokości (min. 4 m od granicy działki) – "
                 "zgłoszenie wodnoprawne (Prawo wodne, art. 394); wsparcie: programy retencji ARiMR/WFOŚiGW.",
-            feature="depression"))
+            feature="depression", level=2,
+            benefit=f"do ok. {tot} m³ wody przy każdym napełnieniu (≈ {tot / max(area, 0.01) / 10:.0f} mm na działce)"))
     slope90 = terr.get("slope_p90_pct")
     outlets = [f for f in feats if f["properties"].get("kind") == "outlet"]
     if runoff is not None and (runoff >= 8 or (slope90 or 0) >= 4):
@@ -78,7 +111,8 @@ def build(ctx: dict) -> dict:
             when="przy najbliższej uprawie przedsiewnej; bruzdowanie zaraz po obsypaniu redlin",
             ref="USDA-NRCS TR-55 (Curve Number); Kodeks Dobrej Praktyki Rolniczej; ekoschemat 'Uprawa wzdłuż "
                 "konturów / pasy buforowe' (PS WPR 2023–2027).",
-            feature="outlet"))
+            feature="outlet", level=2,
+            benefit=f"spływ ok. {runoff:.0f} mm/rok (≈ {runoff * 10:.0f} m³/ha) – do zatrzymania na polu"))
     if cat in (3, 4, 5) or (dp is not None and dp >= 80):
         recs["retencja"].append(_r(
             "retencja", 2, "Sterowany odpływ z drenowania i rowów (zastawki)",
@@ -92,6 +126,8 @@ def build(ctx: dict) -> dict:
                    "dostępnej dla roślin wiosną.",
             when="październik–marzec", ref="Kowalewski i in. (ITP) – sterowany drenaż; program 'Retencja korytowa' "
                                           "Wód Polskich.",
+            level=2, benefit=(f"część z ok. {dp:.0f} mm/rok wody odpływającej poza korzenie zostaje w glebie"
+                              if dp is not None else "kilkadziesiąt mm wody zimowej więcej wiosną"),
         ))
     if float(shares.get("5", 0)) >= 0.2:
         recs["retencja"].insert(0, _r(
@@ -100,7 +136,8 @@ def build(ctx: dict) -> dict:
             "i orki głębokiej; preferuj trwałe użytki zielone.",
             f"{float(shares['5']) * 100:.0f}% powierzchni działki to gleby organiczne (mapa IUNG-PIB).",
             effect="Przesuszony torf mineralizuje się (murszeje) nieodwracalnie – traci retencję i emituje CO₂.",
-            ref="IUNG-PIB; Ilnicki P. 'Torfowiska i torf' (2002).",
+            ref="IUNG-PIB; Ilnicki P. 'Torfowiska i torf' (2002).", level=2,
+            benefit=f"{float(shares['5']) * 100:.0f}% działki to torf/mursz – zachowana retencja tej części",
         ))
     ctx1 = iung.get("context_1km") or {}
     if ctx1 and ctx1.get("forest", 1) < 0.10 and cat in (1, 2):
@@ -113,7 +150,32 @@ def build(ctx: dict) -> dict:
             effect="Ograniczenie prędkości wiatru i parowania w pasie do ok. 10–20 wysokości drzew; poprawa "
                    "bilansu wodnego krajobrazu.",
             ref="Ryszkowski L., Kędziora A. – zadrzewienia a bilans wodny krajobrazu rolniczego (ZBŚRiL PAN).",
+            level=2, benefit="słabszy wiatr i mniejsze parowanie w pasie do 10–20 wysokości drzew",
         ))
+    # neighbourhood: valuable wet habitats next to the parcel (EGiB ring + IUNG 1 km)
+    nb = ctx.get("neighborhood") or {}
+    near = [t["kind"] for t in nb.get("tuz", [])] + [w["kind"] for w in nb.get("waters", [])]
+    org1 = float((ctx1 or {}).get("organic_soils", 0) or 0)
+    if near or org1 >= 0.05:
+        parts = []
+        if nb.get("tuz"):
+            parts.append("trwałe użytki zielone (" + "; ".join(
+                f"{t['kind']} – {', '.join(t['directions'])}" for t in nb["tuz"]) + ")")
+        if nb.get("waters"):
+            parts.append("; ".join(f"{w['kind']} – {', '.join(w['directions'])}" for w in nb["waters"]))
+        if org1 >= 0.05:
+            parts.append(f"gleby organiczne (torfowe, murszowe) na {org1 * 100:.0f}% obszaru w promieniu 1 km")
+        recs["retencja"].append(_r(
+            "retencja", 2, "Chroń mokre siedliska w sąsiedztwie działki",
+            "Od strony łąk, oczek wodnych i rowów zostaw pas buforowy z trwałej roślinności (5–10 m), nie "
+            "pogłębiaj rowów odwadniających i nie zaorywuj trwałych użytków zielonych – to naturalne magazyny "
+            "wody dla Twojego pola i okolicy.",
+            "W sąsiedztwie działki: " + "; ".join(parts) + ".",
+            effect="Mokradła, oczka i łąki spowalniają odpływ i zasilają wody gruntowe; pas buforowy chroni je "
+                   "przed spływem nawozów.",
+            ref="Prawo wodne (zakaz pogarszania stanu wód); norma GAEC 4 (pasy buforowe wzdłuż cieków); "
+                "GAEC 2 (ochrona torfowisk i mokradeł), PS WPR 2023–2027.",
+            level=2, benefit="pas 5–10 m chroni wodę i siedliska przy " + (near[0] if near else "torfowiskach")))
 
     # ---------------- AGROTECHNICS ----------------
     soc = prof.get("soc_topsoil_pct")
@@ -128,6 +190,7 @@ def build(ctx: dict) -> dict:
             effect="+1 pkt % C org. zwiększa retencję wody użytecznej średnio o ok. 1,2 mm na każde 10 cm gleby "
                    "(efekt umiarkowany, ale trwały; dodatkowo lepsza struktura i wsiąkanie).",
             ref="Minasny & McBratney 2018, Eur. J. Soil Sci. 69:39–47.",
+            level=1, benefit="+1 pkt % C org. ≈ +1,2 mm wody na każde 10 cm gleby",
         ))
     comp = ctx.get("compaction") or {}
     compacted = comp.get("level") not in (None, "none")
@@ -167,6 +230,8 @@ def build(ctx: dict) -> dict:
                    "działki to różnica pokazana powyżej (wartości przybliżone).",
             when="głęboszowanie: po zbiorze, latem lub wczesną jesienią przy suchej glebie; ograniczenie przejazdów i "
                  "ciśnienia – przy każdym zabiegu",
+            level=1, benefit=(f"+{loss_root:.0f} mm wody dla korzeni po rozluźnieniu gleby" if loss_root
+                              else "lepsze wsiąkanie i głębsze korzenie"),
             ref="Blanchy G. i in. 2023, SOIL 9:1–20 (synteza metaanaliz: ruch maszyn zwiększa gęstość gleby i "
                 "pogarsza regulację wody); da Silva A.P., Kay B.D., Perfect E. 1994, SSSAJ 58:1775 (LLWR, opór "
                 "penetracji ok. 2 MPa); Saxton & Rawls 2006, SSSAJ 70:1569 (DF); USDA-NRCS NEH-630 rozdz. 7.",
@@ -183,6 +248,7 @@ def build(ctx: dict) -> dict:
            "; teraz parowanie jest małe – zabiegi zaplanuj przed wiosną."),
         effect="Każde 10% pokrycia gleby mulczem organicznym zmniejsza parowanie z powierzchni gleby o ok. 5%.",
         ref="FAO-56 (Allen i in. 1998), rozdz. 11 – mulcze organiczne.",
+        level=1, benefit="−5% parowania z gleby na każde 10% pokrycia mulczem",
     ))
     if crop.id in POTATO:
         recs["agrotechnika"].append(_r(
@@ -197,6 +263,7 @@ def build(ctx: dict) -> dict:
                    "tuberyzacji zmniejsza liczbę bulw, później – ich masę i jakość.",
             ref="Zinta i in. 2022, Front. Plant Sci. 13:926214; Boguszewska-Mańkowska i in. 2020, Am. J. Potato "
                 "Res. 97:54–62; FAO-33 (Ky).",
+            level=1, benefit=f"zapas wody łatwo dostępnej ok. {wbs.get('raw_mid_mm', 0):.0f} mm – chroń go w tuberyzacji",
         ))
     if crop.id == "zboza_jare" or crop.id == "straczkowe":
         recs["agrotechnika"].append(_r(
@@ -205,6 +272,7 @@ def build(ctx: dict) -> dict:
             f"Największe ryzyko niedoboru na działce: {vul.get('risk_period_text') or 'maj–lipiec'}; wcześniejszy "
             "siew przesuwa krytyczne fazy przed szczyt niedoborów.",
             ref="IUNG-PIB, zalecenia agrotechniczne dla zbóż jarych.",
+            level=1, benefit="fazy krytyczne przed szczytem niedoborów wody",
         ))
     if crop.id in ("kukurydza_ziarno", "kukurydza_kiszonka") and cat in (1, 2):
         recs["agrotechnika"].append(_r(
@@ -213,6 +281,7 @@ def build(ctx: dict) -> dict:
             "(uprawa pasowa ogranicza przesuszenie).",
             f"Gleba kat. {iung.get('category_roman')}; krytyczny okres kukurydzy (wiechowanie) przypada na lipiec.",
             ref="COBORU – Lista Odmian Zalecanych; FAO-33 (Ky=1,5 w okresie kwitnienia).",
+            level=1, benefit="mniejsze zużycie wody w krytycznym lipcu",
         ))
     if crop.id in DRIP_CROPS:
         recs["agrotechnika"].append(_r(
@@ -222,6 +291,7 @@ def build(ctx: dict) -> dict:
             "Uprawy wieloletnie i warzywa mają wysoką wartość plonu i płytki system korzeniowy.",
             effect="Ściółka organiczna ogranicza parowanie z gleby (FAO-56: ok. 5% na każde 10% pokrycia).",
             ref="FAO-56, rozdz. 11.",
+            level=1, benefit="−5% parowania z gleby na każde 10% pokrycia",
         ))
     ranking = ctx.get("crop_ranking") or []
     if vul.get("level") == "wysoka" and ranking:
@@ -234,7 +304,25 @@ def build(ctx: dict) -> dict:
                 f"Dla wybranej uprawy susza wg progów KBW wystąpiła w {vul.get('share_years_kbw_drought', 0) * 100:.0f}% "
                 f"z ostatnich {len(vul.get('kbw_years_considered', []))} lat.",
                 ref="Progi KBW – Rozporządzenie MRiRW z 11.04.2019 (IUNG-PIB SMSR).",
+                level=1, benefit=f"susza w {better[0]['share'] * 100:.0f}% lat zamiast "
+                                 f"{vul.get('share_years_kbw_drought', 0) * 100:.0f}%",
             ))
+
+    p80 = vul.get("irrigation_need_p80_mm")
+    if vul.get("level") == "wysoka" and p80 and p80 >= 80 and vul.get("n_seasons", 0) >= 5:
+        vol = p80 * 10 * area / max(crop.irrigation_efficiency, 0.5)
+        recs["retencja"].append(_r(
+            "retencja", 3, "Mały zbiornik retencyjny – krok ostateczny",
+            "Jeśli zabiegi glebowe i zatrzymanie wody w terenie nie wystarczą, rozważ zbiornik retencyjny "
+            "(np. w najniższym miejscu działki lub przy punkcie odpływu) zbierający wodę z roztopów i ulew.",
+            f"Na tej działce niedobór wody jest chroniczny: susza wystąpiła w "
+            f"{vul.get('share_years_kbw_drought', 0) * 100:.0f}% lat, a w roku suchym (80. percentyl) uprawa "
+            f"potrzebowałaby ok. {p80:.0f} mm wody z nawadniania.",
+            effect=f"Zbiornik ok. {vol:.0f} m³ pokryłby potrzeby nawadniania roku suchego na całej działce.",
+            when="projekt i zgłoszenie/pozwolenie wodnoprawne przed sezonem; budowa poza okresem wegetacji",
+            ref="Prawo wodne (zgłoszenie do 1000 m² i 3 m głębokości; większe – pozwolenie); dofinansowanie: "
+                "programy retencji ARiMR/WFOŚiGW.",
+            level=3, benefit=f"ok. {vol:.0f} m³ wody na rok suchy"))
 
     # ---------------- IRRIGATION (optional step 3) ----------------
     if plan:
@@ -347,5 +435,6 @@ def build(ctx: dict) -> dict:
             heat["advice"], heat["why"], ref=heat.get("ref"),
         ))
     for k in recs:
-        recs[k].sort(key=lambda r: r["priority"])
+        recs[k].sort(key=lambda r: (r["priority"], r.get("level") or 9))
+    recs["top"] = top_measures(recs)
     return recs

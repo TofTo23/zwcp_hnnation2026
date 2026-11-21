@@ -163,7 +163,7 @@ async def _egib_point(lon: float, lat: float) -> tuple[list[str], list[str]]:
 
 
 async def classify(parcel: dict) -> dict:
-    key = cache.key("landuse-v2", parcel["id"])
+    key = cache.key("landuse-v3", parcel["id"])
     hit = cache.get(key)
     if hit is not None:
         return hit
@@ -210,5 +210,79 @@ async def classify(parcel: dict) -> dict:
             out["detail"] = f"na mapie użytkowania działka to głównie: {dom} ({out['label']})"
     if out["is_agricultural"] is None:
         out["detail"] = "nie udało się jednoznacznie ustalić użytku – analiza możliwa, sprawdź czy to grunt rolny"
+    if not isinstance(iung, Exception) and iung and iung.get("context_1km"):
+        # organic (peat/muck) soils, waters, forest within 1 km – shown on the parcel card (neighbourhood)
+        out["context_1km"] = iung["context_1km"]
     cache.set(key, out, ttl=30 * 86400)
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Neighbourhood of the parcel: objects valuable for water retention that the farmer should protect
+# ---------------------------------------------------------------------------------------------------------------
+TUZ = {"Ł": "łąki trwałe", "Ps": "pastwiska trwałe"}
+WATERS = {"Ws": "wody stojące (oczka, stawy, jeziora)", "Wp": "wody płynące (cieki)", "W": "rowy melioracyjne",
+          "Wsr": "stawy (grunty pod stawami)"}
+DIRS = ["północ", "północny wschód", "wschód", "południowy wschód", "południe", "południowy zachód", "zachód",
+        "północny zachód"]
+_nb_inflight: dict[str, asyncio.Task] = {}
+
+
+def ring_points(geom: dict, dist_m: float = 50.0, n: int = 8) -> list[tuple[float, float, str]]:
+    """n points on a ring `dist_m` outside the parcel boundary (EPSG:2180), with the compass direction from
+    the parcel centre."""
+    import math
+
+    from pyproj import Transformer
+    from shapely.ops import transform as shp_transform
+
+    to2180 = Transformer.from_crs(4326, 2180, always_xy=True).transform
+    to4326 = Transformer.from_crs(2180, 4326, always_xy=True).transform
+    g = shp_transform(to2180, shape(geom))
+    ring = g.buffer(dist_m).exterior
+    c = g.centroid
+    out = []
+    for k in range(n):
+        p = ring.interpolate(k / n, normalized=True)
+        az = (math.degrees(math.atan2(p.x - c.x, p.y - c.y)) + 360) % 360  # 0 = north, clockwise
+        lon, lat = to4326(p.x, p.y)
+        out.append((lon, lat, DIRS[int(((az + 22.5) % 360) // 45)]))
+    return out
+
+
+async def _neighborhood(parcel: dict) -> dict:
+    pts = ring_points(parcel["geometry"])
+    res = await asyncio.gather(*[_egib_point(x, y) for x, y, _ in pts], return_exceptions=True)
+    tuz, waters, ok = {}, {}, 0
+    for (_, _, d), r in zip(pts, res):
+        if isinstance(r, Exception):
+            continue
+        ok += 1
+        for code in r[0]:
+            if code in TUZ:
+                tuz.setdefault(TUZ[code], set()).add(d)
+            if code in WATERS:
+                waters.setdefault(WATERS[code], set()).add(d)
+    return {
+        "sampled_points": ok, "ring_m": 50,
+        "tuz": [{"kind": k, "directions": sorted(v, key=DIRS.index)} for k, v in tuz.items()],
+        "waters": [{"kind": k, "directions": sorted(v, key=DIRS.index)} for k, v in waters.items()],
+        "source": "EGiB – użytki gruntowe wokół działki (KIEG GUGiK), 8 punktów ok. 50 m od granicy",
+    }
+
+
+async def neighborhood(parcel: dict) -> dict:
+    """Permanent grassland (TUZ), waters and ditches just outside the parcel (EGiB). Concurrent calls for the
+    same parcel share one request set."""
+    key = cache.key("neighbors-v1", parcel["id"])
+    hit = cache.get(key)
+    if hit is not None:
+        return hit
+    task = _nb_inflight.get(parcel["id"])
+    if task is None or task.done():
+        task = asyncio.ensure_future(_neighborhood(parcel))
+        _nb_inflight[parcel["id"]] = task
+    out = await asyncio.shield(task)
+    if out["sampled_points"]:
+        cache.set(key, out, ttl=30 * 86400)
     return out
