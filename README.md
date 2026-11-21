@@ -180,8 +180,9 @@ dekoder z **uwagą czasową**, którego zapytaniami są **znane przyszłe zmienn
 i fizyczna projekcja bilansu wodnego), warunkowanie cechami statycznymi (kategoria gleby, położenie), wyjście
 **kwantylowe** P10/P50/P90 (strata pinball, monotoniczne kwantyle). Dlaczego hybryda:
 DLinear nie potrafi użyć prognozy pogody (a wilgotność gleby jest wymuszana pogodą), czysty LSTM-attention słabo
-wykorzystuje silną persystencję; cecha fizyczna (bilans FAO-56) czyni model *physics-guided*. Lżejsze alternatywy
-rozważane: TiDE, TSMixer; cięższe (TFT, PatchTST) nie dają przewagi przy tej wielkości danych.
+wykorzystuje silną persystencję; cecha fizyczna (bilans FAO-56) czyni model *physics-guided*. Porównanie z
+gradient boostingiem, hybrydą „bilans wodny + GBM” i Temporal Fusion Transformerem na tych samych danych –
+podrozdział [7a](#7a-porównanie-podejść-predykcyjnych-benchmark).
 
 - Rozmiar: **40 623 parametry**, eksport ONNX (~200 kB) → wnioskowanie w ms na CPU, także na telefonie
   (ONNX Runtime Mobile) – gotowe pod aplikację mobilną.
@@ -202,6 +203,85 @@ rozważane: TiDE, TSMixer; cięższe (TFT, PatchTST) nie dają przewagi przy tej
 Model AI **uzupełnia** fizyczny bilans FAO-56 (zgodność kierunku zmian obu modeli jest raportowana jako miara
 wiarygodności); decyzje o dawkach liczy model fizyczny – jest interpretowalny i działa dla każdej uprawy.
 
+### 7a. Porównanie podejść predykcyjnych (benchmark)
+
+Wszystkie podejścia liczone na **identycznych** danych, podziale, wejściach i horyzoncie: 120 punktów rolniczych,
+prognoza GWETROOT na 1–14 dni, trening 2005–2019, walidacja 2020–2022 (wczesne zatrzymanie, kalibracja
+przedziałów), test 2023–2025 = **129 840 prognoz × 14 dni** (każdy dzień wydania, każdy punkt).
+Kod: [`ml/benchmark.py`](ml/benchmark.py), TFT: [`ml/tft.py`](ml/tft.py), wyniki:
+[`ml/results/benchmark_quick.md`](ml/results/benchmark_quick.md) (+ `.json` z RMSE wg horyzontu i lokalizacji).
+
+| Podejście | Co dokładnie |
+|---|---|
+| Hybryda: bilans wodny + LightGBM / CatBoost | prognoza bilansu wodnego FAO-56 startującego z bieżącego stanu wilgotności (asymilacja), kalibracja liniowa na punkt; GBM uczy się **reszty** bilansu (cechy: meteo, opóźnienia, klimatologia, stan i projekcja bilansu); kwantyle 0,1/0,5/0,9 |
+| Samodzielny GBM (LightGBM / XGBoost / CatBoost) | te same cechy meteo/opóźnień/klimatologii **bez fizyki**; cel: zmiana wilgotności względem dnia wydania; kwantyle 0,1/0,5/0,9 (XGBoost i CatBoost: jeden model wielokwantylowy) |
+| Temporal Fusion Transformer | pełna architektura Lim i in. (2021): sieci selekcji zmiennych, enkoder statyczny, LSTM enkoder-dekoder, interpretowalna atencja wielogłowicowa, wyjście kwantylowe; wejścia jak model produkcyjny |
+| DLinear + LSTM + atencja | obecny model aplikacji (wagi produkcyjne) i ten sam model trenowany w benchmarku |
+| Bazowe | persystencja („bez zmian”) i sam bilans wodny FAO-56 |
+
+**Metryki** (skala GWETROOT 0–1, wszystkie horyzonty łącznie): RMSE; MAPE z mianownikiem `max(|y|, 0,01)`
+(zabezpieczenie przed dzieleniem przez zero); MASE (skala: błąd prognozy naiwnej 1-dniowej w okresie uczącym,
+osobno dla punktu); NSE i KGE (Gupta i in. 2009) liczone per punkt, podana mediana; Pinball (średnia z kwantyli
+0,1/0,5/0,9); PICP i MPIW przedziału 80 % – surowe i po kalibracji konforemnej CQR na walidacji (Romano i in. 2019,
+ta sama procedura dla każdego modelu); Recall i F1 klasy **„wysokie ryzyko suszy”** = wilgotność poniżej
+20. percentyla wieloletniego (2005–2019) dla danego dnia roku ±15 dni w tym punkcie (≈ USDM D1+; 16,7 % przypadków
+w teście), decyzja z mediany prognozy; czas treningu i inferencji jednej prognozy działki na CPU.
+
+Wyniki – profil `quick` (CPU, 8 rdzeni; GBM na co 6. oknie × 3 losowe horyzonty, sieci 4 epoki na co 6. oknie):
+
+| Model | RMSE | MAPE [%] | MASE | NSE | KGE | Pinball | PICP (80 %) | MPIW | PICP po CQR | MPIW po CQR | Recall susza | F1 susza | Skill RMSE vs pers. | Trening [s] | Inferencja [ms/działkę] |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **Hybryda: bilans wodny + LightGBM** | **0,0080** | **1,21** | **1,47** | **0,995** | **0,993** | **0,00183** | 0,697 | 0,0144 | 0,805 | 0,0179 | 0,978 | 0,904 | **65,7 %** | 52 | 3,5 |
+| Hybryda: bilans wodny + CatBoost | 0,0081 | 1,22 | 1,49 | 0,994 | 0,992 | 0,00186 | 0,678 | 0,0137 | **0,799** | 0,0178 | 0,978 | 0,904 | 65,3 % | 141 | 4,6 |
+| CatBoost (samodzielny) | 0,0081 | 1,23 | 1,49 | 0,994 | 0,993 | 0,00187 | 0,687 | 0,0141 | 0,796 | 0,0178 | 0,978 | 0,907 | 65,2 % | 116 | 2,8 |
+| LightGBM (samodzielny) | 0,0082 | 1,24 | 1,51 | 0,995 | 0,992 | 0,00185 | 0,707 | 0,0149 | 0,802 | 0,0180 | 0,976 | 0,904 | 64,6 % | 35 | 1,6 |
+| XGBoost (samodzielny) | 0,0084 | 1,26 | 1,53 | 0,994 | 0,992 | 0,00188 | 0,676 | **0,0135** | 0,803 | **0,0177** | 0,977 | 0,901 | 64,1 % | 111 | 5,2 |
+| Temporal Fusion Transformer | 0,0088 | 1,33 | 1,63 | 0,993 | 0,990 | 0,00207 | 0,727 | 0,0161 | 0,794 | 0,0192 | **0,979** | 0,898 | 62,2 % | 1447 | 21,6 |
+| DLinear + LSTM + atencja (wagi produkcyjne) | 0,0092 | 1,37 | 1,71 | 0,991 | 0,986 | 0,00208 | 0,713 | 0,0174 | 0,810 | 0,0210 | 0,973 | **0,925** | 60,4 % | GPU T4¹ | 5,9 |
+| DLinear + LSTM + atencja (trening w profilu quick) | 0,0142 | 2,16 | 2,72 | 0,983 | 0,980 | 0,00354 | 0,599 | 0,0213 | 0,806 | 0,0334 | 0,964 | 0,844 | 39,0 % | 235 | 4,3 |
+| Bilans wodny FAO-56 (sam) | 0,0215 | 3,19 | 3,81 | 0,951 | 0,971 | 0,00482 | 0,829 | 0,0479 | 0,829 | 0,0479 | 0,817 | 0,801 | 7,6 % | 1 | 0,7 |
+| Persystencja | 0,0233 | 3,53 | 4,21 | 0,942 | 0,971 | 0,00523 | 0,836 | 0,0536 | 0,836 | 0,0536 | 0,783 | 0,779 | 0 % | 0 | 0,0 |
+
+¹ trening poza benchmarkiem (`ml/train.py`, 10 epok na pełnych danych, Colab T4).
+
+RMSE wg horyzontu (dzień 1 / 7 / 14): hybryda + LightGBM 0,0049 / 0,0078 / **0,0102**; LightGBM 0,0050 / 0,0079 /
+0,0108; CatBoost 0,0052 / 0,0078 / 0,0105; TFT 0,0051 / 0,0084 / 0,0117; model produkcyjny 0,0053 / 0,0090 / 0,0119;
+persystencja 0,0076 / 0,0223 / 0,0328. **Test znaków po 120 punktach**: hybryda + LightGBM ma niższe RMSE niż
+samodzielny LightGBM w 95/120 punktów (p = 8·10⁻¹¹), niż hybryda + CatBoost w 80/120 (p = 3·10⁻⁴), niż model
+produkcyjny w 95/120 (p = 8·10⁻¹¹).
+
+**Wybór: hybryda „bilans wodny FAO-56 + LightGBM”.** Uzasadnienie:
+1. **Dokładność** – najlepsza w RMSE, MAPE, MASE, NSE, KGE i Pinball; poprawa RMSE o 66 % względem persystencji;
+   przewaga jest mała, ale systematyczna (test znaków po punktach: p < 0,001 względem każdego GBM i modelu
+   produkcyjnego).
+2. **Fizyka tam, gdzie ma znaczenie** – baza z bilansu wodnego daje największy zysk na dalszych horyzontach (dzień 14:
+   0,0102 vs 0,0108 bez fizyki), a model uczy się tylko poprawki do bilansu. Poza zakresem danych uczących
+   (rekordowa susza, ulewa) prognoza zachowuje się jak bilans wodny. Czyste drzewa decyzyjne nie ekstrapolują,
+   tylko „przycinają” prognozę do znanych wartości.
+3. **Lekkość i douczanie** – trening 35–52 s na zwykłym CPU, bez GPU; douczanie na pomiarach gospodarstwa to
+   dobudowanie kilkudziesięciu drzew na resztach (`init_model`) albo kalibracja liniowa – w sekundach, na serwerze;
+   inferencja 2–4 ms na działkę (wymóg < 30 s z dużym zapasem).
+4. **Niepewność** – po kalibracji CQR przedział 80 % ma pokrycie 0,805 (nominalnie 0,80) przy szerokości 0,018,
+   węższej niż TFT (0,019) i model produkcyjny (0,021).
+5. **Alternatywy** – hybryda z CatBoost ma praktycznie tę samą dokładność przy 2,7× dłuższym treningu; samodzielne
+   GBM są nieco gorsze i bez interpretacji fizycznej; **TFT** jest gorszy, ma 28× dłuższy trening, 6× wolniejszą
+   inferencję i 188 tys. parametrów, a do pełnego treningu potrzebuje GPU – przy 120 szeregach jego pojemność nie
+   daje przewagi. Obecna sieć DLinear + LSTM + atencja ma **najwyższe F1 dla suszy (0,925; precyzja 0,88 vs 0,84)**,
+   dlatego pozostaje jako drugi, niezależny model (zgodność prognoz jako miara wiarygodności).
+
+Jak czytać metryki: MASE > 1 jest oczekiwane, bo skalą jest błąd prognozy naiwnej na **1 dzień**, a horyzont
+sięga 14 dni (persystencja: 4,21). NSE i KGE są wysokie dla wszystkich modeli, bo wilgotność gleby ma silną
+sezonowość i bezwładność, więc słabo różnicują modele – lepiej różnicuje RMSE/skill. Recall ≈ 0,97 wynika z tego,
+że susza glebowa trwa tygodniami, a stan bieżący jest znany; modele różnią się głównie precyzją. W teście przyszła
+pogoda = obserwowana (idealna prognoza) dla wszystkich modeli; w działaniu błąd prognozy Open-Meteo zwiększa
+niepewność jednakowo. Cel to reanaliza MERRA-2, nie pomiar in situ.
+
+**Profil pełny na GPU (Google Colab Pro)** – [`ml/benchmark_colab.ipynb`](ml/benchmark_colab.ipynb): GBM na
+co 2. oknie × 4 horyzonty (1,3 mln wierszy), sieci do 25 epok na wszystkich oknach, TFT z d = 64; wyniki trafiają do
+`ml/results/benchmark_full.md` i potwierdzają (lub korygują) wybór z profilu skróconego. Lokalnie:
+`python ml/benchmark.py --profile quick` (ok. 40 min na 8 rdzeniach, z czego TFT 24 min).
+W aplikacji nadal działa model DLinear + LSTM + atencja (ONNX); wdrożenie hybrydy w backendzie to następny krok.
+
 ## 8. Biblioteki, komponenty, usługi i narzędzia AI (licencje)
 
 | Komponent | Licencja |
@@ -214,6 +294,8 @@ wiarygodności); decyzje o dawkach liczy model fizyczny – jest interpretowalny
 | Shapely (GEOS) | BSD-3 (GEOS: LGPL-2.1, biblioteka dynamiczna) |
 | ONNX Runtime, ONNX | MIT / Apache-2.0 |
 | PyTorch (tylko trening) | BSD-3 |
+| LightGBM (benchmark) | MIT |
+| XGBoost, CatBoost (benchmark) | Apache-2.0 |
 | Leaflet 1.9.4 | BSD-2 |
 | Chart.js 4.4.4 | MIT |
 | Dane: IMGW-PIB | dane publiczne – wymagane podanie źródła „IMGW-PIB” i informacji o przetworzeniu |
@@ -253,7 +335,8 @@ przejrzany i przetestowany przez zespół. Aplikacja nie wysyła danych do zewn�
   i okresy 1:1 z tabeli SMSR.
 - **Porównanie z danymi referencyjnymi**: KBW i ocena suszy vs komunikaty SMSR IUNG-PIB dla gminy; kategoria
   gleby vs mapa IUNG; NDVI/NDMI vs przeglądarka Copernicus Browser; stan wody vs hydro.imgw.pl.
-- **Model AI**: metryki testowe 2023–2025 w `model_meta.json` i w raporcie (vs persystencja, pokrycie przedziału).
+- **Model AI**: metryki testowe 2023–2025 w `model_meta.json` i w raporcie (vs persystencja, pokrycie przedziału);
+  porównanie 9 podejść na identycznym teście – pkt 7a, `ml/results/benchmark_*.md`.
 - **Użytkownik**: pomiary z czujnika w sekcji „Douczaj model” – raport pokazuje błąd LOO prognozy.
 - Każdy raport zawiera czasy obliczeń, status każdego źródła i listę ograniczeń.
 
@@ -300,4 +383,8 @@ Barnes R. i in. 2014, Comput. Geosci. 62:117 · Beven K., Kirkby M. 1979 · McKe
 (2012) · Gao B.-C. 1996, RSE 58:257 · Allen R.G., Pereira L.S. 2009, Irrig. Sci. 28:17 · Minasny B., McBratney A.
 2018, EJSS 69:39 · Zinta R. i in. 2022, Front. Plant Sci. 13:926214 · Boguszewska-Mańkowska D. i in. 2020,
 Am. J. Potato Res. 97:54 · Zeng A. i in. 2023 (DLinear), AAAI · Rozporządzenie MRiRW z 11.04.2019 (progi KBW) ·
-Ślusarczyk E. 1979 (WOD) · Poggio L. i in. 2021, SOIL 7:217 (SoilGrids 2.0).
+Ślusarczyk E. 1979 (WOD) · Poggio L. i in. 2021, SOIL 7:217 (SoilGrids 2.0) · Lim B. i in. 2021, Int. J.
+Forecast. 37:1748 (TFT) · Ke G. i in. 2017, NeurIPS (LightGBM) · Chen T., Guestrin C. 2016, KDD (XGBoost) ·
+Prokhorenkova L. i in. 2018, NeurIPS (CatBoost) · Romano Y. i in. 2019, NeurIPS (CQR) · Gupta H.V. i in. 2009,
+J. Hydrol. 377:80 (KGE) · Nash J.E., Sutcliffe J.V. 1970, J. Hydrol. 10:282 (NSE) · Hyndman R.J., Koehler A.B.
+2006, Int. J. Forecast. 22:679 (MASE) · Svoboda M. i in. 2002, BAMS 83:1181 (USDM).

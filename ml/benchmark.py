@@ -236,14 +236,16 @@ def metrics(q, Y, W, D: Data):
         "MAPE_%": float(np.mean(np.abs(e) / np.maximum(np.abs(Y), MAPE_EPS)) * 100),
         "MASE": float(np.mean(np.abs(e) / D.mase_scale[loc][:, None])),
     }
-    nse, kge = [], []
+    nse, kge, rl = [], [], []
     for i in np.unique(loc):
         m = loc == i
         o, s = Y[m].ravel(), med[m].ravel()
+        rl.append(round(float(np.sqrt(np.mean((s - o) ** 2))), 6))
         nse.append(1 - np.sum((s - o) ** 2) / np.sum((o - o.mean()) ** 2))
         r = np.corrcoef(o, s)[0, 1]
         kge.append(1 - np.sqrt((r - 1) ** 2 + (s.std() / o.std() - 1) ** 2 + (s.mean() / o.mean() - 1) ** 2))
     out["NSE"], out["KGE"] = float(np.median(nse)), float(np.median(kge))
+    out["RMSE_by_loc"] = rl
     pin = 0.0
     for j, a in enumerate(QS):
         d = Y - q[..., j]
@@ -517,6 +519,16 @@ def add_ranks(results):
         results[k]["mean_rank"] = float(np.mean(list(results[k]["ranks"].values())))
 
 
+def sign_test(wins, n):
+    """Two-sided exact binomial sign test, H0: p = 0.5."""
+    from math import comb
+
+    if n == 0:
+        return 1.0
+    k = min(wins, n - wins)
+    return min(1.0, 2 * sum(comb(n, i) for i in range(k + 1)) / 2 ** n)
+
+
 def markdown(results, env, profile):
     keys = [k for k in results if "metrics" in results[k]]
     best = {}
@@ -543,6 +555,18 @@ def markdown(results, env, profile):
         cells.append(f"{r['infer_ms']:.2f}" if r.get("infer_ms") is not None else "–")
         cells.append(f"{r['mean_rank']:.1f}")
         lines.append("| " + " | ".join(cells) + " |")
+    top = min(keys, key=lambda k: results[k]["mean_rank"])
+    if "RMSE_by_loc" in results[top]["metrics"]:
+        a = np.array(results[top]["metrics"]["RMSE_by_loc"])
+        tests = []
+        for k in sorted(keys, key=lambda k: results[k]["mean_rank"]):
+            if k == top or "RMSE_by_loc" not in results[k]["metrics"]:
+                continue
+            b = np.array(results[k]["metrics"]["RMSE_by_loc"])
+            wins, n = int(np.sum(a < b)), int(np.sum(a != b))
+            tests.append(f"{NAMES[k]}: {wins}/{n} (p = {sign_test(wins, n):.2g})")
+        lines += ["", f"**Test znaków po lokalizacjach** – na ilu z {len(a)} punktów „{NAMES[top]}” ma niższe RMSE "
+                      "(p: dwustronny test znaków): " + "; ".join(tests) + "."]
     lines += ["", "Pogrubienie = najlepsza wartość w kolumnie (PICP: najbliżej nominalnych 0,80). "
               "Śr. ranga liczona z RMSE, MAPE, MASE, NSE, KGE, Pinball, |PICP−0,8|, Recall i F1. "
               "PICP/MPIW po CQR: przedział 80 % po kalibracji konforemnej na walidacji 2020–2022 "
