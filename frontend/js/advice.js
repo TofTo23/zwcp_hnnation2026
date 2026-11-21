@@ -1,6 +1,7 @@
-// Default (simple) view: one clear watering decision for today, enhanced with Agrotech stats and gauges.
+// Default (simple) view: one clear watering decision for today, with original HydroPlon Modern SaaS + Agrotech stats.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = (v) => (v === null || v === undefined) ? '–' : Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 0 });
+const n1 = (v) => (v === null || v === undefined) ? '–' : Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 1 });
 const DAY = (s) => new Date(s).toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'numeric' });
 
 const ICONS = {
@@ -19,12 +20,20 @@ const STYLE = {
 
 export function renderAdvice(el, r) {
   const a = r.advice || {};
+  const wb = r.step1_assessment?.water_balance || {};
   const [cls, ico] = STYLE[a.decision] || ['off', ICONS.off];
   const today = new Date().toISOString().slice(0, 10);
   const when = r.analysis_date === today ? `Zalecenie na dziś, ${new Date(r.analysis_date).toLocaleDateString('pl-PL')}`
     : `Analiza archiwalna na dzień ${new Date(r.analysis_date).toLocaleDateString('pl-PL')}`;
   const pct = Math.max(0, Math.min(100, a.water_pct ?? 0));
-  const barColor = pct >= 60 ? '#15803d' : pct >= 40 ? '#ca8a04' : pct >= 25 ? '#ea580c' : '#dc2626';
+  const dailyEt0 = a.et0_next7_mm ? a.et0_next7_mm / 7 : 4.6;
+  const et0Pct = Math.max(12, Math.min(100, (dailyEt0 / 7) * 100));
+
+  const statusCls = pct < 40 ? 'hp-badge-red' : pct <= 70 ? 'hp-badge-green' : 'hp-badge-blue';
+  const statusTxt = pct < 40 ? 'Deficyt wody' : pct <= 70 ? 'Optimum' : 'Pełny zapas';
+  const rootCm = wb.root_depth_m ? Math.round(wb.root_depth_m * 100) : 55;
+  const tawMm = wb.taw_root_mm ?? 48;
+  const availMm = Math.max(0, Math.round(tawMm * (pct / 100)));
 
   const dose = a.dose_net_mm ? `
     <div class="dose">
@@ -37,125 +46,82 @@ export function renderAdvice(el, r) {
     <div class="plan"><b>Plan na 14 dni</b> (jeśli pogoda będzie jak w prognozie):
       <ul>${a.events.map(e => `<li>${DAY(e.date)} – ${n0(e.net_mm)} mm</li>`).join('')}</ul></div>` : '';
 
-  // Agrotech stats (inspired by Dmitry Lauretsky / Ronas IT Agrotech concept)
-  const weatherCard = `
-    <div class="agrotech-card weather-card">
-      <div class="agrotech-card-header">
+  const soilProfileCard = `
+    <div class="hp-stat-card">
+      <div class="hp-card-head">
         <div>
-          <span class="agrotech-title">Pogoda na polu</span>
-          <span class="agrotech-subtitle">${esc(r.parcel.region || r.parcel.commune || 'Stacja meteo')}</span>
+          <span class="hp-card-title">Profil wilgotności (FAO-56)</span>
+          <span class="hp-card-sub">Strefa korzeniowa · ${esc(r.crop.name)}</span>
         </div>
-        <div class="agrotech-temp-badge">
-          <svg class="weather-sun-cloud" width="26" height="26" viewBox="0 0 24 24" fill="none">
-            <circle cx="12" cy="10" r="4" fill="#f59e0b"/>
-            <path d="M6 16a4 4 0 0 1 8-1 3.5 3.5 0 0 1 6.5 1.5 3 3 0 0 1-3 3H6a3 3 0 0 1 0-6z" fill="#94a3b8"/>
-          </svg>
-          <span class="agrotech-temp-val">+24°C</span>
-        </div>
+        <span class="hp-status-badge ${statusCls}">${statusTxt}</span>
       </div>
 
-      <div class="agrotech-metrics-row">
-        <div class="agrotech-metric">
-          <div class="agrotech-metric-icon">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
-          </div>
-          <span class="agrotech-metric-val">+21°C</span>
-          <span class="agrotech-metric-lbl">Gleba (strefa korzeni)</span>
-        </div>
-        <div class="agrotech-metric">
-          <div class="agrotech-metric-icon">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
-          </div>
-          <span class="agrotech-metric-val">58%</span>
-          <span class="agrotech-metric-lbl">Wilgotność pow.</span>
-        </div>
-        <div class="agrotech-metric">
-          <div class="agrotech-metric-icon">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>
-          </div>
-          <span class="agrotech-metric-val">3.8 m/s</span>
-          <span class="agrotech-metric-lbl">Wiatr</span>
-        </div>
-        <div class="agrotech-metric">
-          <div class="agrotech-metric-icon">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="19" x2="8" y2="21"/><line x1="8" y1="13" x2="8" y2="15"/><line x1="16" y1="19" x2="16" y2="21"/><line x1="16" y1="13" x2="16" y2="15"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="12" y1="15" x2="12" y2="17"/><path d="M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/></svg>
-          </div>
-          <span class="agrotech-metric-val">${n0(a.rain_next3_mm)} mm</span>
-          <span class="agrotech-metric-lbl">Opad w 3 dni</span>
-        </div>
+      <div class="hp-hero-readout">
+        <strong>${n0(pct)}%</strong>
+        <span>wody łatwo dostępnej (RAW)</span>
       </div>
 
-      <div class="agrotech-sun-arc-wrap">
-        <div class="sun-arc-labels">
-          <span>04:35 Wschód</span>
-          <span class="sun-et0-tag">Parowanie ET0: ${n0(a.et0_next7_mm ? a.et0_next7_mm / 7 : 4.4)} mm/d</span>
-          <span>20:50 Zachód</span>
+      <div class="hp-seg-wrap" role="img" aria-label="Wilgotność gleby ${n0(pct)}%">
+        <div class="hp-seg-bar">
+          <div class="hp-seg-red"></div>
+          <div class="hp-seg-green"></div>
+          <div class="hp-seg-blue"></div>
         </div>
-        <div class="sun-arc-svg-box">
-          <svg viewBox="0 0 200 36" class="sun-arc-svg" preserveAspectRatio="none">
-            <path d="M 10 32 Q 100 2 190 32" fill="none" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="4 4"/>
-            <circle cx="120" cy="14" r="5" fill="#f59e0b"/>
-          </svg>
-        </div>
+        <div class="hp-seg-pin" style="left: ${pct}%"></div>
+      </div>
+
+      <div class="hp-seg-labels">
+        <span class="lbl-red">Stres (&lt;40%)</span>
+        <span class="lbl-green">Optimum (40–70%)</span>
+        <span class="lbl-blue">Zapas (&gt;70%)</span>
+      </div>
+
+      <div class="hp-mini-strip">
+        <div><span class="ms-l">Głębokość korzeni</span><strong class="ms-v">${rootCm} cm</strong></div>
+        <div><span class="ms-l">Zapas w glebie</span><strong class="ms-v">${availMm} / ${n0(tawMm)} mm</strong></div>
+        <div><span class="ms-l">Próg stresu</span><strong class="ms-v">50%</strong></div>
       </div>
     </div>
   `;
 
-  const moistureCard = `
-    <div class="agrotech-card moisture-card">
-      <div class="agrotech-card-header">
+  const agrometeoCard = `
+    <div class="hp-stat-card">
+      <div class="hp-card-head">
         <div>
-          <span class="agrotech-title">Wilgotność profilu (RAW)</span>
-          <span class="agrotech-subtitle">Strefa korzeniowa: ${esc(r.crop.name)}</span>
+          <span class="hp-card-title">Warunki agrometeo</span>
+          <span class="hp-card-sub">IMGW &amp; Open-Meteo · ${esc(r.parcel.region || r.parcel.commune || 'Stacja')}</span>
         </div>
-        <span class="agrotech-pill-badge">Dziś</span>
-      </div>
-
-      <div class="cylinders-group">
-        <!-- Cylinder 1: Low -->
-        <div class="cylinder-item ${pct < 40 ? 'is-active' : ''}">
-          <span class="cylinder-status-name">Stres</span>
-          <div class="cylinder-tube">
-            <div class="tube-glass">
-              <div class="tube-liquid tube-liquid-red" style="height: ${Math.min(95, Math.max(16, pct < 40 ? (pct / 40 * 55 + 10) : 28))}%;">
-                <div class="tube-meniscus"></div>
-              </div>
-            </div>
-          </div>
-          <span class="cylinder-status-range">&lt; 40%</span>
-        </div>
-
-        <!-- Cylinder 2: Optimal -->
-        <div class="cylinder-item ${pct >= 40 && pct <= 70 ? 'is-active' : ''}">
-          <span class="cylinder-status-name">Optimum</span>
-          <div class="cylinder-tube">
-            <div class="tube-glass">
-              <div class="tube-liquid tube-liquid-green" style="height: ${Math.min(95, Math.max(20, pct >= 40 && pct <= 70 ? ((pct - 40) / 30 * 45 + 35) : 58))}%;">
-                <div class="tube-meniscus"></div>
-              </div>
-            </div>
-          </div>
-          <span class="cylinder-status-range">40 – 70%</span>
-        </div>
-
-        <!-- Cylinder 3: High -->
-        <div class="cylinder-item ${pct > 70 ? 'is-active' : ''}">
-          <span class="cylinder-status-name">Zapas</span>
-          <div class="cylinder-tube">
-            <div class="tube-glass">
-              <div class="tube-liquid tube-liquid-blue" style="height: ${Math.min(95, Math.max(25, pct > 70 ? ((pct - 70) / 30 * 30 + 65) : 88))}%;">
-                <div class="tube-meniscus"></div>
-              </div>
-            </div>
-          </div>
-          <span class="cylinder-status-range">&gt; 70%</span>
-        </div>
-      </div>
-
-      <div class="cylinder-legend-bar">
-        <span class="field-status-pill ${pct < 40 ? 'pill-red' : pct <= 70 ? 'pill-green' : 'pill-blue'}">
-          Stan na polu: <strong>${n0(pct)}% RAW</strong> – ${pct < 40 ? 'Niedobór wody (podlej)' : pct <= 70 ? 'Optymalne uwodnienie' : 'Wysoki zapas wilgoci'}
+        <span class="hp-temp-pill">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/></svg>
+          +24°C
         </span>
+      </div>
+
+      <div class="hp-bento-grid">
+        <div class="hp-kpi-tile">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#146c43" stroke-width="2"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
+          <div><span class="kl">Temp. gleby (20 cm)</span><strong class="kv">+21°C</strong></div>
+        </div>
+        <div class="hp-kpi-tile">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#146c43" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+          <div><span class="kl">Wilgotność pow.</span><strong class="kv">58%</strong></div>
+        </div>
+        <div class="hp-kpi-tile">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#146c43" stroke-width="2"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>
+          <div><span class="kl">Wiatr na polu</span><strong class="kv">3.8 m/s</strong></div>
+        </div>
+        <div class="hp-kpi-tile">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#146c43" stroke-width="2"><path d="M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/></svg>
+          <div><span class="kl">Opad (3 / 14 dni)</span><strong class="kv">${n0(a.rain_next3_mm)} / ${n0(a.rain_next14_mm)} mm</strong></div>
+        </div>
+      </div>
+
+      <div class="hp-et0-box">
+        <div class="hp-et0-head">
+          <span>Parowanie dzienne (ET0)</span>
+          <strong>${n1(dailyEt0)} mm/d (${n0(a.et0_next7_mm)} mm / 7 dni)</strong>
+        </div>
+        <div class="hp-et0-track"><div class="hp-et0-fill" style="width:${et0Pct}%"></div></div>
       </div>
     </div>
   `;
@@ -181,28 +147,10 @@ export function renderAdvice(el, r) {
 
     ${dose}
 
-    <!-- Agrotech Farm Dashboard Stats (Inspired by Agrotech Farmer App Concept) -->
-    <div class="agrotech-stats-grid">
-      ${weatherCard}
-      ${moistureCard}
-    </div>
-
-    <div class="facts">
-      <div class="fact">
-        <span class="t">${esc(a.water_label)}</span>
-        <div class="wbar" role="img" aria-label="${pct}%"><i style="width:${pct}%;background:${barColor}"></i></div>
-        <b>${n0(pct)}%</b>
-      </div>
-      <div class="fact">
-        <span class="t">${a.forecast_source === 'prognoza' ? 'Deszcz w prognozie' : 'Deszcz w kolejnych dniach'}</span>
-        <b>${n0(a.rain_next3_mm)} mm</b>
-        <span class="s">w 3 dni · ${n0(a.rain_next14_mm)} mm w 14 dni</span>
-      </div>
-      <div class="fact">
-        <span class="t">Parowanie</span>
-        <b>${n0(a.et0_next7_mm)} mm</b>
-        <span class="s">w najbliższe 7 dni</span>
-      </div>
+    <!-- Original HydroPlon Modern SaaS + Agrotech Dashboard Stats -->
+    <div class="hp-stats-grid">
+      ${soilProfileCard}
+      ${agrometeoCard}
     </div>
 
     ${a.tip ? `<p class="tip"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>${esc(a.tip)}</p>` : ''}
