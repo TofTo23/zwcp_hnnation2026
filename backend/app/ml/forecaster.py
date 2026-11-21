@@ -5,6 +5,9 @@
 2. Conversion to percentiles of the local 10-year climatology -> farmer-readable anomaly.
 3. Compare parcel-specific output mappings and simple baselines on later sensor dates.
    Selection uses one-day retrospective errors in volumetric percentage points.
+   With the TFT model one more candidate is fine-tuned per parcel: the frozen network + its quantile head
+   re-trained on the farm's readings mixed with base-training data (headtune.py – protection against
+   catastrophic forgetting). It is used only when it beats the other methods on the later readings.
 """
 from __future__ import annotations
 
@@ -16,6 +19,10 @@ import numpy as np
 
 from ..config import settings
 from .features import FUT_CH, H, L, PAST_CH, build_window, make_series, static_vec
+from .headtune import finetune_head, head_quantiles, replay_sample
+
+TFT_METHOD = "Douczona sieć TFT"
+TFT_MIN_READINGS = 10
 
 
 @lru_cache(maxsize=1)
@@ -31,6 +38,12 @@ def _load():
     sess = ort.InferenceSession(str(path), sess_options=so, providers=["CPUExecutionProvider"])
     meta = json.loads(meta_path.read_text(encoding="utf-8-sig"))  # tolerate BOM (files edited on Windows)
     meta["norm"] = {k: tuple(v) for k, v in meta["norm"].items()}
+    rb = settings.model_dir / "replay_buffer.npz"
+    if meta.get("arch") == "tft" and rb.exists():
+        z = np.load(rb)
+        buf = {k: z[k] for k in z.files}
+        meta["_replay"] = {"sample": replay_sample(buf), "W0": buf["head_w"].astype(float),
+                           "b0": buf["head_b"].astype(float)}
     return sess, meta
 
 
@@ -45,20 +58,39 @@ def _ridge(X, y, lam):
     return np.linalg.solve(A, X.T @ y)
 
 
-def _parcel_forecast(y, q50, embeddings, future_q50, future_embeddings):
-    """Rows are distinct sensor days in chronological order. Score each before learning its label."""
+def _parcel_forecast(y, q50, embeddings, future_q50, future_embeddings, tft=None):
+    """Rows are distinct sensor days in chronological order. Score each before learning its label.
+    `tft` (TFT model only): {"base", "base_now", "mu", "sd", "replay"} for the fine-tuned-head candidate."""
     n = len(y)
     test_days = min(14, max(3, n // 5)) if n >= 6 else 0
     first_test = n - test_days
     heads = {"Kalibracja liniowa": (q50[:, None], future_q50[:, None], 0.001)}
     if first_test >= 30:
         heads["Lokalna warstwa sieci"] = (embeddings, future_embeddings, 1.0)
+    extra = [TFT_METHOD] if tft is not None and test_days and first_test >= TFT_MIN_READINGS else []
+
+    def tft_estimate(stop, historical):
+        # sensor (% vol) ↔ model scale (GWETROOT) from the readings seen so far, then fine-tune the head of the
+        # frozen TFT on these readings mixed with base data, then map the forecast back to % vol
+        a, b = _ridge(np.column_stack((np.ones(stop), q50[:stop])), y[:stop], 0.001)
+        if abs(b) < 1e-3:
+            return y[stop - 1]
+        mu, sd, rp = tft["mu"], tft["sd"], tft["replay"]
+        y_norm = ((y[:stop] - a) / b - mu) / sd
+        W, bb = finetune_head(embeddings[:stop], tft["base"][:stop], y_norm, rp["W0"], rp["b0"], rp["sample"])
+        if historical:
+            q = head_quantiles(embeddings[stop:stop + 1], tft["base"][stop:stop + 1], W, bb)[0, 1]
+        else:
+            q = head_quantiles(future_embeddings, np.full(len(future_embeddings), tft["base_now"]), W, bb)[:, 1]
+        return np.clip(a + b * (q * sd + mu), 0, 100)
 
     def estimate(method, stop, historical):
         if method == "Ostatni pomiar":
             return y[stop - 1]
         if method == "Średnia z działki":
             return y[:stop].mean()
+        if method == TFT_METHOD:
+            return tft_estimate(stop, historical)
         features, future, penalty = heads[method]
         design = np.column_stack((np.ones(stop), features[:stop]))
         weights = _ridge(design, y[:stop], penalty)
@@ -68,7 +100,7 @@ def _parcel_forecast(y, q50, embeddings, future_q50, future_embeddings):
     scores = {}
     winner = "Kalibracja liniowa"
     if test_days:
-        for method in ("Ostatni pomiar", "Średnia z działki", *heads):
+        for method in ("Ostatni pomiar", "Średnia z działki", *heads, *extra):
             errors = [estimate(method, i, True) - y[i] for i in range(first_test, n)]
             scores[method] = float(np.sqrt(np.mean(np.square(errors))))
         winner = min(scores, key=scores.get)
@@ -170,6 +202,10 @@ def predict(dates, ia, precip, et0, tmax, tmin, gwet_root, gwet_top, wb, lat, lo
             rows.append((pp, ff, float(o["value"])))
         if len(rows) >= 3:
             Pb = np.stack([r[0] for r in rows])
+            tft = None
+            if meta.get("_replay"):
+                tft = {"base": Pb[:, -1, 0].astype(float), "base_now": float(past[-1, 0]), "mu": mu, "sd": sd,
+                       "replay": meta["_replay"]}
             Fb = np.stack([r[1] for r in rows])
             yb = np.array([r[2] for r in rows])
             # Bound ONNX activation memory for parcels with a long sensor history.
@@ -180,7 +216,7 @@ def predict(dates, ia, precip, et0, tmax, tmin, gwet_root, gwet_top, wb, lat, lo
                 medians.append(qb[:, 0, 1] * sd + mu)
                 embeddings.append(eb[:, 0, :])
             method, scores, test_days, values = _parcel_forecast(
-                yb, np.concatenate(medians), np.concatenate(embeddings), qv[:, 1], emb[0])
+                yb, np.concatenate(medians), np.concatenate(embeddings), qv[:, 1], emb[0], tft)
             res["personalized"] = {
                 "n_observations": len(rows), "method": method, "validation_days": test_days,
                 "scores_rmse": {name: round(score, 3) for name, score in scores.items()},

@@ -326,3 +326,48 @@ def test_water_balance_assimilation_nudges_storage_and_is_recorded():
     assert nudged["rel_water"][i] > base["rel_water"][i]
     # the added water is exactly the recorded increment
     assert abs((nudged["wr"][i] - base["wr"][i]) - nudged["assim"][i]) < 1e-6
+
+
+def _head_data(n, d=16, shift=0.0, seed=0):
+    rng = np.random.default_rng(seed)
+    z = rng.normal(size=(n, d))
+    base = rng.normal(size=n)
+    y = base + 0.3 * z[:, 0] + shift + rng.normal(0, 0.05, n)
+    return z, base, y
+
+
+def test_tft_head_finetune_learns_farm_and_replay_limits_forgetting():
+    from app.ml.headtune import finetune_head, head_quantiles, pinball
+    d = 16
+    W0 = np.zeros((3, d)); W0[1, 0] = 0.3; b0 = np.array([-1.0, 0.0, -1.0])  # "pretrained" head
+    zr, br, yr = _head_data(1024, d, seed=1)                                  # base data (replay buffer)
+    zf, bf, yf = _head_data(30, d, shift=0.4, seed=2)                         # farm: systematic offset
+    before_farm = pinball(head_quantiles(zf, bf, W0, b0), yf)
+    W_no, b_no = finetune_head(zf, bf, yf, W0, b0, replay=None, l2sp=0.0)
+    W_mix, b_mix = finetune_head(zf, bf, yf, W0, b0, replay=(zr, br, yr))
+    assert pinball(head_quantiles(zf, bf, W_mix, b_mix), yf) < before_farm      # adapts to the farm
+    base_no = pinball(head_quantiles(zr, br, W_no, b_no), yr)
+    base_mix = pinball(head_quantiles(zr, br, W_mix, b_mix), yr)
+    base_0 = pinball(head_quantiles(zr, br, W0, b0), yr)
+    assert base_mix < base_no                     # mixing base data reduces forgetting
+    assert base_mix - base_0 < 0.5 * (base_no - base_0)
+    W_same, b_same = finetune_head(zf, bf, yf, W0, b0, steps=0)
+    assert np.allclose(W_same, W0) and np.allclose(b_same, b0)
+
+
+def test_parcel_forecast_offers_finetuned_tft_candidate():
+    from app.ml import forecaster as fc
+    from app.ml.headtune import replay_sample
+    rng = np.random.default_rng(5)
+    n, d = 40, 16
+    emb = rng.normal(size=(n, d))
+    q50 = 0.4 + 0.05 * rng.normal(size=n)
+    y = 10 + 50 * q50 + rng.normal(0, 0.5, n)          # sensor % vol linearly related to the model scale
+    buf = {"emb": rng.normal(size=(50, 14, d)).astype(np.float16), "base": rng.normal(size=50).astype(np.float32),
+           "y": rng.normal(size=(50, 14)).astype(np.float32)}
+    W0 = np.zeros((3, d)); b0 = np.array([-1.0, 0.0, -1.0])
+    tft = {"base": (q50 - 0.49) / 0.135, "base_now": 0.0, "mu": 0.49, "sd": 0.135,
+           "replay": {"sample": replay_sample(buf, 64), "W0": W0, "b0": b0}}
+    method, scores, test_days, values = fc._parcel_forecast(y, q50, emb, np.full(14, 0.45), rng.normal(size=(14, d)), tft)
+    assert fc.TFT_METHOD in scores and test_days > 0
+    assert np.all(np.isfinite(values)) and values.shape == (14,)

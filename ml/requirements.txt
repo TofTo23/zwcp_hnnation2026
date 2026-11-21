@@ -1,6 +1,7 @@
 # Training environment (local GPU/CPU or Google Colab)
 torch>=2.2
 onnx>=1.16
+onnxruntime>=1.17
 numpy>=1.26
 httpx>=0.27
 # benchmark of alternatives (ml/benchmark.py)
