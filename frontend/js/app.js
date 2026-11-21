@@ -81,17 +81,35 @@ $('#btn-locate').addEventListener('click', () => {
     () => showError('Nie udało się pobrać lokalizacji – wpisz numer działki lub kliknij na mapie.'), { enableHighAccuracy: true, timeout: 10000 });
 });
 
+const DEFAULT_CROPS = [
+  { id: 'ziemniak', name: 'Ziemniak (średniopóźny)' },
+  { id: 'ziemniak_wczesny', name: 'Ziemniak wczesny' },
+  { id: 'zboza_ozime', name: 'Zboża ozime' },
+  { id: 'zboza_jare', name: 'Zboża jare' },
+  { id: 'kukurydza_ziarno', name: 'Kukurydza (ziarno)' },
+  { id: 'kukurydza_kiszonka', name: 'Kukurydza (kiszonka)' },
+  { id: 'rzepak_ozimy', name: 'Rzepak ozimy' },
+  { id: 'burak_cukrowy', name: 'Burak cukrowy' },
+  { id: 'truskawka', name: 'Truskawka' },
+  { id: 'jablka', name: 'Sad (drzewa owocowe)' },
+  { id: 'trawy_laka', name: 'Użytki zielone (łąka)' }
+];
+
 (async () => {
+  let crops;
   try {
-    const crops = await api.crops();
-    const grid = $('#crop-grid');
-    crops.forEach(c => {
-      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false');
-      b.textContent = c.name; b.dataset.id = c.id;
-      b.addEventListener('click', () => { grid.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', 'false')); b.setAttribute('aria-checked', 'true'); state.crop = c.id; updateButton(); });
-      grid.appendChild(b);
-    });
-  } catch (e) { showError('Nie udało się pobrać listy upraw: ' + e.message); }
+    crops = await api.crops();
+  } catch (e) {
+    crops = DEFAULT_CROPS;
+  }
+  const grid = $('#crop-grid');
+  grid.innerHTML = '';
+  crops.forEach(c => {
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false');
+    b.textContent = c.name; b.dataset.id = c.id;
+    b.addEventListener('click', () => { grid.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', 'false')); b.setAttribute('aria-checked', 'true'); state.crop = c.id; updateButton(); });
+    grid.appendChild(b);
+  });
 })();
 
 const today = new Date(); const iso = (d) => d.toISOString().slice(0, 10);

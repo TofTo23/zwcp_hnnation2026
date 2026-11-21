@@ -3,96 +3,233 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>HydroPlon – czy dziś podlewać?</title>
-  <meta name="description" content="Prosty asystent podlewania dla działki rolnej: wskaż działkę, wybierz uprawę, sprawdź czy i ile podlać. Dane IMGW, Sentinel-2, IUNG, GUGiK.">
-  <meta name="theme-color" content="#1f6f4a">
+  <title>HydroPlon – Asystent wody i nawadniania na Twojej działce</title>
+  <meta name="description" content="Nowoczesny asystent nawadniania i retencji wody dla działki rolnej: wskaż działkę, wybierz uprawę, sprawdź bilans wodny, suszę i zalecenia. Dane IMGW, Sentinel-2, IUNG, GUGiK.">
+  <meta name="theme-color" content="#15803d">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<header class="topbar">
-  <div class="brand">
-    <img src="icons/icon.svg" alt="" width="32" height="32">
-    <div>
-      <strong>HydroPlon</strong>
-      <span>czy dziś podlewać Twoje pole?</span>
+<div class="app-shell">
+  <!-- Topbar Header -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon-wrap">
+        <img src="icons/icon.svg" alt="HydroPlon" width="34" height="34">
+      </div>
+      <div class="brand-text">
+        <strong>HydroPlon</strong>
+        <span>asystent wody na Twojej działce</span>
+      </div>
     </div>
-  </div>
-  <nav class="topnav">
-    <button class="link" id="btn-saved" type="button">Zapisane</button>
-    <button class="link" id="btn-help" type="button">Pomoc</button>
-  </nav>
-</header>
 
-<main class="layout">
-  <section class="panel" id="wizard" aria-label="Kreator">
-    <ol class="steps">
-      <li class="step" id="step-parcel">
-        <h2><span class="num">1</span> Wskaż swoją działkę</h2>
-        <p class="hint">Kliknij działkę na mapie albo wpisz jej numer.</p>
-        <form id="search-form" class="row" autocomplete="off">
-          <label class="sr-only" for="q">Numer działki</label>
-          <input id="q" name="q" type="search" placeholder="np. Zielonka 273/12" required minlength="3" maxlength="120">
-          <button class="btn" type="submit">Szukaj</button>
-        </form>
-        <p class="hint"><button class="link" type="button" id="btn-locate">📍 Jestem na polu – użyj mojej lokalizacji</button></p>
-        <div id="search-results" class="results"></div>
-        <div id="parcel-card" class="card hidden" aria-live="polite"></div>
-      </li>
-      <li class="step" id="step-crop">
-        <h2><span class="num">2</span> Co rośnie na działce?</h2>
-        <div id="crop-grid" class="crop-grid" role="radiogroup" aria-label="Uprawa"></div>
-      </li>
-    </ol>
-    <button class="btn primary big" id="btn-analyze" type="button" disabled>Sprawdź, czy podlewać</button>
-    <div id="progress" class="progress hidden" aria-live="polite"></div>
-    <div id="error" class="error hidden" role="alert"></div>
-    <details class="adv-opts" id="adv-opts">
-      <summary>Zaawansowane ustawienia</summary>
-      <label for="planting">Data siewu / sadzenia (jeśli znasz)</label>
-      <input type="date" id="planting">
-      <p class="hint">Bez niej przyjmujemy typowy termin dla Polski, skorygowany temperaturą.</p>
-      <label for="adate">Data analizy</label>
-      <div class="row"><input type="date" id="adate"><button class="btn ghost small" type="button" id="btn-today">Dziś</button></div>
-      <p class="hint">Domyślnie dzisiaj. Inna data = analiza archiwalna z ostatnich 10 lat (np. do porównań).</p>
+    <!-- Center Navigation Tabs (inspired by modern SaaS filter bar) -->
+    <nav class="head-tabs" aria-label="Nawigacja">
+      <button class="head-tab active" type="button" id="tab-filters">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></svg>
+        <span>Filtry & Działka</span>
+      </button>
+      <button class="head-tab" type="button" id="tab-result" disabled>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+        <span>Zalecenie</span>
+      </button>
+      <button class="head-tab" type="button" id="tab-report" disabled>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span>Raport</span>
+      </button>
+    </nav>
+
+    <!-- Right Actions -->
+    <div class="topnav">
+      <button class="btn-top-action" id="btn-saved" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+        <span>Zapisane</span>
+      </button>
+      <button class="btn-top-action" id="btn-help" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <span>Pomoc</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Grid Layout (Sidebar + Map) -->
+  <main class="layout">
+    <!-- Left Filter / Wizard Sidebar -->
+    <aside class="panel" id="wizard" aria-label="Panel wyboru działki i parametrów">
+      <div class="panel-inner">
+        <div class="panel-header">
+          <h1 class="panel-title">Wybierz parametry</h1>
+          <p class="panel-subtitle">Wskaż pole i sprawdź, czy dziś nawadniać</p>
+        </div>
+
+        <ol class="steps">
+          <!-- Step 1: Parcel -->
+          <li class="step" id="step-parcel">
+            <div class="step-header">
+              <span class="step-badge">1</span>
+              <div>
+                <h2>Wskaż działkę ewidencyjną</h2>
+                <p class="hint">Wpisz numer, kliknij na mapie lub wybierz przykład</p>
+              </div>
+            </div>
+
+            <!-- Search Bar with Search Icon -->
+            <form id="search-form" class="search-wrap" autocomplete="off">
+              <div class="search-input-box">
+                <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input id="q" name="q" type="search" placeholder="np. Zielonka 273/12 lub Grójec 15/4" required minlength="3" maxlength="120">
+              </div>
+              <button class="btn-search" type="submit">Szukaj</button>
+            </form>
+
+            <!-- Quick sample chips (matching Dribbble's Region chips) -->
+            <div class="sample-chips">
+              <span class="sample-chips-label">Przykłady (kliknij, aby przetestować):</span>
+              <div class="chips-row">
+                <button type="button" class="chip-sample" data-q="Zielonka 273/12">Zielonka 273/12 <span class="chip-add">+</span></button>
+                <button type="button" class="chip-sample" data-q="Grójec 15/4">Grójec 15/4 <span class="chip-add">+</span></button>
+                <button type="button" class="chip-sample" data-q="Płońsk 82/1">Płońsk 82/1 <span class="chip-add">+</span></button>
+                <button type="button" class="chip-sample" data-q="Kórnik 45/2">Kórnik 45/2 <span class="chip-add">+</span></button>
+              </div>
+            </div>
+
+            <!-- Geolocation Action -->
+            <div class="locate-wrap">
+              <button class="btn-locate" type="button" id="btn-locate">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
+                <span>Jestem na polu – moja lokalizacja</span>
+              </button>
+            </div>
+
+            <div id="search-results" class="results"></div>
+            <div id="parcel-card" class="card hidden" aria-live="polite"></div>
+          </li>
+
+          <!-- Step 2: Crop -->
+          <li class="step" id="step-crop">
+            <div class="step-header">
+              <span class="step-badge">2</span>
+              <div>
+                <h2>Co rośnie na działce?</h2>
+                <p class="hint">Wybierz uprawę, by dostosować współczynniki wodne FAO</p>
+              </div>
+            </div>
+            <!-- Pill / Chip radio group for crops (inspired by Dribbble filter tags) -->
+            <div id="crop-grid" class="crop-grid" role="radiogroup" aria-label="Uprawa"></div>
+          </li>
+        </ol>
+
+        <!-- CTA Analyze Button -->
+        <div class="cta-wrap">
+          <button class="btn primary big" id="btn-analyze" type="button" disabled>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+            <span>Sprawdź, czy podlewać</span>
+          </button>
+        </div>
+
+        <div id="progress" class="progress hidden" aria-live="polite"></div>
+        <div id="error" class="error hidden" role="alert"></div>
+
+        <!-- Advanced Options Collapsible -->
+        <details class="adv-opts" id="adv-opts">
+          <summary>
+            <span>Zaawansowane opcje analizy</span>
+            <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+          </summary>
+          <div class="adv-opts-body">
+            <div class="form-group">
+              <label for="planting">Data siewu / sadzenia (opcjonalnie)</label>
+              <input type="date" id="planting">
+              <p class="hint">Bez podania przyjmujemy typowy termin dla Polski, skorygowany temperaturą.</p>
+            </div>
+            <div class="form-group">
+              <label for="adate">Data analizy</label>
+              <div class="row">
+                <input type="date" id="adate">
+                <button class="btn ghost small" type="button" id="btn-today">Dziś</button>
+              </div>
+              <p class="hint">Domyślnie dzisiaj. Inna data = analiza archiwalna z ostatnich 10 lat.</p>
+            </div>
+          </div>
+        </details>
+      </div>
+    </aside>
+
+    <!-- Right Map Viewport -->
+    <section class="mapwrap" aria-label="Interaktywna mapa działki i warstw">
+      <div id="map"></div>
+      <div class="legend" id="map-legend" hidden></div>
+    </section>
+
+    <!-- Recommendation / Advice Section -->
+    <section class="result hidden" id="result" aria-live="polite"></section>
+
+    <!-- Advanced Detailed Report Section -->
+    <details class="advanced hidden" id="advanced">
+      <summary>
+        <div class="summary-left">
+          <span>Szczegółowy raport agronomiczny i bilans wody</span>
+          <small>Ocena wilgotności, historia 10 lat suszy, retencja i spływ terenu, prognoza AI</small>
+        </div>
+        <span class="btn-expand-badge">Rozwiń raport</span>
+      </summary>
+      <div id="report" class="report"></div>
     </details>
-  </section>
+  </main>
+</div>
 
-  <section class="mapwrap" aria-label="Mapa">
-    <div id="map"></div>
-    <div class="legend" id="map-legend" hidden></div>
-  </section>
-
-  <section class="result hidden" id="result" aria-live="polite"></section>
-
-  <details class="advanced hidden" id="advanced">
-    <summary><span>Zaawansowane</span> – ocena wody w glebie, historia 10 lat, zatrzymanie wody na polu, mapa terenu, źródła danych i raport do druku</summary>
-    <div id="report" class="report"></div>
-  </details>
-</main>
-
+<!-- Modal Dialog -->
 <dialog id="dlg">
   <form method="dialog"><button class="close" aria-label="Zamknij">×</button></form>
   <div id="dlg-body"></div>
 </dialog>
 
+<!-- Help Template -->
 <template id="tpl-help">
-  <h2>Jak korzystać?</h2>
+  <h2>Jak korzystać z HydroPlon?</h2>
   <ol>
-    <li><b>Wskaż działkę</b> – kliknij ją na mapie (przybliż, aż pojawią się granice działek) albo wpisz numer, np. „Zielonka 273/12”.</li>
-    <li><b>Wybierz uprawę</b>.</li>
-    <li><b>Sprawdź, czy podlewać</b> – dostaniesz jedną jasną odpowiedź: czy dziś podlać, ile milimetrów i ile to m³ wody.</li>
+    <li><b>Wskaż działkę</b> – kliknij ją bezpośrednio na mapie (przybliż, aż pojawią się żółte granice działek) albo wpisz numer, np. „Zielonka 273/12”.</li>
+    <li><b>Wybierz uprawę</b> – kliknij na chip z uprawą (np. Ziemniak, Pszenica ozima, Kukurydza).</li>
+    <li><b>Sprawdź, czy podlewać</b> – kliknij główny przycisk. Aplikacja przeanalizuje bilans wodny FAO-56, zdjęcia satelitarne Sentinel-2, glebę i prognozę pogody.</li>
   </ol>
-  <p>Analizujemy tylko <b>działki rolne</b> (grunty orne, łąki, pastwiska, sady) – sprawdzamy to w ewidencji gruntów.</p>
-  <p>W panelu <b>Zaawansowane</b> znajdziesz pełną ocenę: wodę w glebie, suszę wg metodyki IUNG, historię 10 lat,
-    miejsca na polu, gdzie można zatrzymać wodę, prognozę AI, źródła danych i raport do druku/PDF.</p>
-  <p class="hint">Dane: IMGW-PIB, NASA POWER, Open-Meteo, Sentinel-2 (Copernicus), IUNG-PIB, SoilGrids, GUGiK. Nie zbieramy danych osobowych.</p>
+  <p>Analizujemy tylko <b>działki rolne</b> (grunty orne, łąki, pastwiska, sady) – sprawdzamy użytek w ewidencji gruntów GUGiK.</p>
+  <p>W panelu <b>Szczegółowy raport</b> znajdziesz pełną analizę: suszę wg metodyki IUNG SMSR, historię ostatnich 10 lat, model terenu z miejscami na retencję (zagłębienia, linie spływu) oraz prognozę AI wilgotności gleby.</p>
+  <p class="hint">Dane źródłowe: IMGW-PIB, NASA POWER, Open-Meteo, Sentinel-2 (Copernicus), IUNG-PIB, SoilGrids, GUGiK. Aplikacja nie zbiera danych osobowych.</p>
 </template>
 
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="vendor/chartjs/chart.umd.min.js"></script>
 <script type="module" src="js/app.js"></script>
+<script>
+  // Wire quick sample parcel chips
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.chip-sample').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const qInput = document.getElementById('q');
+        if (qInput) {
+          qInput.value = btn.dataset.q;
+          document.getElementById('search-form')?.dispatchEvent(new Event('submit'));
+        }
+      });
+    });
+
+    // Topbar tabs smooth scroll
+    document.getElementById('tab-filters')?.addEventListener('click', () => {
+      document.getElementById('wizard')?.scrollIntoView({ behavior: 'smooth' });
+    });
+    document.getElementById('tab-result')?.addEventListener('click', () => {
+      document.getElementById('result')?.scrollIntoView({ behavior: 'smooth' });
+    });
+    document.getElementById('tab-report')?.addEventListener('click', () => {
+      const adv = document.getElementById('advanced');
+      if (adv) {
+        adv.open = true;
+        adv.scrollIntoView({ behavior: 'smooth' });
+      }
+    });
+  });
+</script>
 </body>
 </html>

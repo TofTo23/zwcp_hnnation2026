@@ -58,9 +58,10 @@ if settings.allowed_origins:
     app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins, allow_methods=["GET", "POST", "DELETE"],
                        allow_headers=["Content-Type", "X-Client-Key"])
 
-CSP = ("default-src 'self'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://mapy.geoportal.gov.pl "
+CSP = ("default-src 'self'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://server.arcgisonline.com https://mapy.geoportal.gov.pl "
        "https://*.gugik.gov.pl https://sgeo.iung.pl; "
-       "script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; "
+       "script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+       "connect-src 'self'; font-src 'self' https://fonts.gstatic.com; "
        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 
 
