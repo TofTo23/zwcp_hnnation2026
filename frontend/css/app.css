@@ -1603,3 +1603,159 @@ dialog .close {
   font-size: 0.78rem;
   color: #47574d;
 }
+
+/* ========================================================
+   INTERACTIVE 3D TERRAIN & RETENTION PREVIEW (NMT 1m)
+   ======================================================== */
+.hp-terrain3d-card {
+  margin-top: 1.5rem;
+  background: #ffffff;
+  border: 1px solid #e4e9e5;
+  border-radius: 20px;
+  padding: 1.5rem;
+  box-shadow: 0 2px 8px rgba(20, 33, 26, 0.03);
+}
+
+.t3d-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.t3d-controls {
+  display: inline-flex;
+  background: #f5f7f5;
+  border: 1px solid #e4e9e5;
+  border-radius: 10px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.t3d-btn {
+  border: none;
+  background: transparent;
+  color: #47574d;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.35rem 0.75rem;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.t3d-btn.active {
+  background: #ffffff;
+  color: #146c43;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.t3d-body {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+.t3d-canvas-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.t3d-canvas {
+  width: 100%;
+  height: 300px;
+  border-radius: 14px;
+  border: 1px solid #e4e9e5;
+  cursor: grab;
+  touch-action: none;
+  display: block;
+}
+
+.t3d-canvas:active {
+  cursor: grabbing;
+}
+
+.t3d-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  font-size: 0.76rem;
+  color: #47574d;
+}
+
+.t3d-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.t3d-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.t3d-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.t3d-stat {
+  background: #f5f7f5;
+  border: 1px solid #e4e9e5;
+  border-radius: 14px;
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.t3d-sl {
+  font-size: 0.74rem;
+  color: #6b7c71;
+  font-weight: 500;
+}
+
+.t3d-sv {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: #14211a;
+  margin: 0.3rem 0;
+  line-height: 1.2;
+}
+
+.t3d-sv small {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #6b7c71;
+}
+
+.t3d-ss {
+  font-size: 0.74rem;
+  color: #47574d;
+}
+
+.t3d-badge {
+  display: inline-block;
+  align-self: flex-start;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+}
+
+.t3d-badge-green { background: #e8f5ee; color: #146c43; }
+.t3d-badge-amber { background: #fef3c7; color: #b45309; }
+.t3d-badge-red { background: #fef2f2; color: #dc2626; }
+
+@media (max-width: 1024px) {
+  .t3d-body {
+    grid-template-columns: 1fr;
+  }
+}

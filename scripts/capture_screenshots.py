@@ -414,6 +414,15 @@ def capture():
         page.screenshot(path=ss_stats, full_page=False)
         print("Captured:", ss_stats)
 
+        # 3a-2. Focused view of 3D Terrain & Retention Preview
+        t3d = page.locator(".hp-terrain3d-card")
+        if t3d.count() > 0:
+            t3d.scroll_into_view_if_needed()
+            page.wait_for_timeout(800)
+            ss_t3d = os.path.join(ss_dir, "06_gui_terrain_3d_preview.png")
+            t3d.screenshot(path=ss_t3d)
+            print("Captured:", ss_t3d)
+
         # 3b. Open advanced section and take full page analysis
         page.locator("#advanced summary").click()
         page.wait_for_timeout(1000)

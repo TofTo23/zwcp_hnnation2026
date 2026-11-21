@@ -1,5 +1,6 @@
 import { wateringTools } from './watering.js';
 import { renderSensors } from './sensors.js';
+import { renderTerrain3D } from './terrain3d.js';
 import { api } from './api.js';
 import { createMap, showParcel, showAnalysis, setAnalysisVisible, focusFeature } from './map.js';
 import { renderReport } from './report.js';
@@ -179,6 +180,7 @@ function showReport(rep) {
   const res = $('#result'); res.classList.remove('hidden');
   renderAdvice(res, rep);
   wateringTools(res, rep);
+  renderTerrain3D(res, rep);
   res.querySelector('#btn-print-simple').addEventListener('click', () => { openAdvanced(); setTimeout(() => window.print(), 150); });
   res.querySelector('#btn-mobile-qr')?.addEventListener('click', () => {
     const config = {

@@ -1,6 +1,6 @@
 // Service worker: offline shell for the PWA (API responses are never cached here – always fresh data).
-const CACHE = 'hydroplon-v5';
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/api.js', 'js/map.js', 'js/report.js', 'js/advice.js', 'js/sensors.js', 'js/watering.js',
+const CACHE = 'hydroplon-v6';
+const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/api.js', 'js/map.js', 'js/report.js', 'js/advice.js', 'js/sensors.js', 'js/watering.js', 'js/terrain3d.js',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'vendor/chartjs/chart.umd.min.js', 'icons/icon.svg',
   'manifest.webmanifest'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
