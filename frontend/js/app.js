@@ -180,6 +180,34 @@ function showReport(rep) {
   renderAdvice(res, rep);
   wateringTools(res, rep);
   res.querySelector('#btn-print-simple').addEventListener('click', () => { openAdvanced(); setTimeout(() => window.print(), 150); });
+  res.querySelector('#btn-mobile-qr')?.addEventListener('click', () => {
+    const config = {
+      api: window.location.origin,
+      parcel: rep.parcel.id,
+      crop: rep.crop.id,
+      crop_name: rep.crop.name,
+      region: rep.parcel.region || rep.parcel.commune,
+      area_ha: rep.parcel.area_ha
+    };
+    const qrData = encodeURIComponent(JSON.stringify(config));
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${qrData}`;
+    const dlg = $('#dlg');
+    $('#dlg-body').innerHTML = `
+      <div style="text-align:center;padding:1rem 0;">
+        <h2 style="font-size:1.3rem;margin-bottom:0.5rem">Połącz z aplikacją mobilną HydroPlon</h2>
+        <p class="hint" style="margin-bottom:1.25rem">Zeskanuj kod QR aparatem w aplikacji mobilnej Flutter, aby przenieść tę działkę na swój telefon.</p>
+        <div style="display:inline-block;padding:12px;background:#fff;border:1px solid #cbd5e1;border-radius:16px;box-shadow:0 4px 12px rgba(0,0,0,0.06)">
+          <img src="${qrUrl}" alt="Kod QR konfiguracji" width="220" height="220" style="display:block;border-radius:8px">
+        </div>
+        <div style="margin-top:1.25rem;background:#f8fafc;padding:0.85rem;border-radius:12px;font-size:0.85rem;text-align:left;border:1px solid #e2e8f0;">
+          <div><b>Działka:</b> ${esc(rep.parcel.id)} (${esc(rep.parcel.region || rep.parcel.commune)})</div>
+          <div><b>Uprawa:</b> ${esc(rep.crop.name)} · ${rep.parcel.area_ha} ha</div>
+          <div style="margin-top:0.4rem;color:#64748b;font-size:0.8rem">Konfiguracja automatycznie wczyta prognozę pogody i odczyty wilgotności gleby dla tego pola w aplikacji mobilnej.</div>
+        </div>
+      </div>
+    `;
+    dlg.showModal();
+  });
   showAnalysis(mapCtx, rep);
   const adv = $('#advanced'); adv.classList.remove('hidden');
   if (adv.open) { renderAdvanced(); setAnalysisVisible(mapCtx, true); } else { $('#report').innerHTML = ''; setAnalysisVisible(mapCtx, false); }

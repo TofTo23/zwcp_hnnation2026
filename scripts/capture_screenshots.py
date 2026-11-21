@@ -74,7 +74,18 @@ DEMO_REPORT = {
         "events": [
             {"date": "2026-06-18", "net_mm": 25, "gross_mm": 33},
             {"date": "2026-06-25", "net_mm": 20, "gross_mm": 27}
-        ]
+        ],
+        "comparison": {
+            "net_mm": 25,
+            "expected": {
+                "now": {"water_m3": 4900, "stress_days": 0},
+                "wait": {"water_m3": 5400, "stress_days": 2}
+            },
+            "dry": {
+                "now": {"water_m3": 4900, "stress_days": 0},
+                "wait": {"water_m3": 6200, "stress_days": 3}
+            }
+        }
     },
     "step1_assessment": {
         "situation": {
@@ -245,6 +256,7 @@ DEMO_REPORT = {
             "irrigate_now": True,
             "dose_net_mm": 25,
             "dose_gross_mm": 33,
+            "efficiency": 0.75,
             "method": "deszczownia szpulowa",
             "events": [
                 {"date": "2026-06-18", "net_mm": 25, "gross_mm": 33},
@@ -301,6 +313,12 @@ class MockHandler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(json.dumps([DEMO_PARCEL], ensure_ascii=False).encode("utf-8"))
             return
+        elif "/observations" in self.path:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(json.dumps([], ensure_ascii=False).encode("utf-8"))
+            return
         elif self.path.startswith("/api/reports/"):
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -324,6 +342,12 @@ class MockHandler(http.server.SimpleHTTPRequestHandler):
                 "message": "Działka rolna przygotowana do analizy"
             }
             self.wfile.write(json.dumps(resp, ensure_ascii=False).encode("utf-8"))
+            return
+        elif "/observations" in self.path:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(json.dumps({"ok": True}, ensure_ascii=False).encode("utf-8"))
             return
         elif self.path == "/api/analyze":
             self.send_response(200)
@@ -373,21 +397,34 @@ def capture():
         # 3. Click analyze and show full report
         page.click("#btn-analyze")
         page.wait_for_timeout(3000)
-        # Open advanced section as well
+
+        # 3a. Focused view of Advice, Agrotech Stats and Watering Tools
+        page.locator("#result").scroll_into_view_if_needed()
+        page.wait_for_timeout(1000)
+        ss_stats = os.path.join(ss_dir, "03_gui_agrotech_stats_and_watering.png")
+        page.screenshot(path=ss_stats, full_page=False)
+        print("Captured:", ss_stats)
+
+        # 3b. Open advanced section and take full page analysis
         page.locator("#advanced summary").click()
         page.wait_for_timeout(1000)
-
-        ss3 = os.path.join(ss_dir, "03_gui_full_report_analysis.png")
+        ss3 = os.path.join(ss_dir, "04_gui_full_report_analysis.png")
         page.screenshot(path=ss3, full_page=True)
         print("Captured:", ss3)
 
-        # 4. Mobile responsive layout (390x844)
+        # 4. Mobile responsive layout with result (390x844 - iPhone style)
         page_mobile = browser.new_page(viewport={"width": 390, "height": 844})
         page_mobile.goto(f"http://localhost:{PORT}")
         page_mobile.wait_for_timeout(2000)
-        ss4 = os.path.join(ss_dir, "04_gui_mobile_responsive.png")
-        page_mobile.screenshot(path=ss4, full_page=False)
-        print("Captured:", ss4)
+        page_mobile.click(".chip-sample")
+        page_mobile.wait_for_timeout(1000)
+        page_mobile.click("#btn-analyze")
+        page_mobile.wait_for_timeout(3000)
+        page_mobile.locator("#result").scroll_into_view_if_needed()
+        page_mobile.wait_for_timeout(1000)
+        ss5 = os.path.join(ss_dir, "05_gui_mobile_responsive.png")
+        page_mobile.screenshot(path=ss5, full_page=False)
+        print("Captured:", ss5)
 
         browser.close()
 
