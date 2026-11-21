@@ -1,4 +1,5 @@
 // Default (simple) view: one clear watering decision for today, with original HydroPlon Modern SaaS + Agrotech stats.
+import { ICONS as LI } from './icons.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = (v) => (v === null || v === undefined) ? '–' : Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 0 });
 const n1 = (v) => (v === null || v === undefined) ? '–' : Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 1 });
@@ -149,62 +150,87 @@ export function renderAdvice(el, r) {
     </div>
   `;
 
-  const tipIco = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>';
-  const warnIco = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+  const ic = (k) => LI[k];
   const landWarn = r.landuse && r.landuse.warning ? r.landuse.warning : r.landuse && r.landuse.is_agricultural === null ? r.landuse.detail : '';
-  const simpleDose = a.dose_net_mm ? `
-    <div class="fm-dose">
-      <div><span class="t">Ustaw na urządzeniu</span><b>${n0(a.dose_gross_mm)} mm</b><span class="s">${esc(a.method || '')}</span></div>
-      <div><span class="t">Woda na całą działkę</span><b>${n0(a.m3_parcel)} m³</b><span class="s">${(r.parcel.area_ha).toLocaleString('pl-PL', { maximumFractionDigits: 2 })} ha</span></div>
-    </div>` : '';
-  const waterTile = `
-    <div class="fm-tile">
-      <span class="fm-ico blue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg></span>
-      <span class="t">Woda w glebie</span>
-      <b>${n0(pct)}%</b>
-      <div class="fm-bar"><i class="${statusCls}" style="width:${pct}%"></i></div>
-      <span class="s">${esc(statusTxt)}</span>
-    </div>`;
-  const rainTile = `
-    <div class="fm-tile">
-      <span class="fm-ico sky"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/><line x1="8" y1="19" x2="8" y2="21"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="16" y1="19" x2="16" y2="21"/></svg></span>
-      <span class="t">Deszcz w prognozie</span>
-      <b>${n0(a.rain_next3_mm)} mm</b>
-      <span class="s">w 3 dni · ${n0(a.rain_next14_mm)} mm w 14 dni</span>
-    </div>`;
+  const decIcon = { now: 'drop', later: 'clock', none: 'check', off: 'pause' }[a.decision] || 'info';
+  const statusColor = statusCls === 'hp-badge-red' ? 'var(--red)' : statusCls === 'hp-badge-blue' ? 'var(--blue)' : 'var(--g)';
+
+  // next 14 days from the analysis date; a day shows a dose only if the plan has an event on it
+  const ev = new Map((a.events || []).map(e => [e.date, e.net_mm]));
+  const start = new Date(r.analysis_date + 'T12:00:00Z');
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(start); d.setUTCDate(d.getUTCDate() + i);
+    const iso = d.toISOString().slice(0, 10);
+    const mm = ev.get(iso);
+    return `<div class="day${mm ? ' w' : ''}">${d.toLocaleDateString('pl-PL', { weekday: 'short', timeZone: 'UTC' })}
+      <b>${d.toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit', timeZone: 'UTC' })}</b><div class="mm">${mm ? n0(mm) + ' mm' : '–'}</div></div>`;
+  }).join('');
+  // first planned irrigation beyond the 7 visible days
+  const end = new Date(start); end.setUTCDate(end.getUTCDate() + 7);
+  const nxt = (a.events || []).find(e => e.date >= end.toISOString().slice(0, 10));
+  const later = nxt ? `<p class="small-note">Kolejne podlewanie: ${new Date(nxt.date + 'T12:00:00Z').toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', timeZone: 'UTC' })} – ${n0(nxt.net_mm)} mm</p>` : '';
 
   el.innerHTML = `
-    <div class="fm-head">
-      <div>
-        <div class="fm-title">${esc(r.crop.name)}</div>
-        <div class="small-note">Działka ${esc(r.parcel.id)} · ${esc(when)}</div>
+    <div class="small-note">${esc(when)}</div>
+    <div class="dec ${cls}"><span class="ico">${ic(decIcon)}</span><div><h2>${esc(a.headline)}</h2><p>${esc(a.reason)}</p></div></div>
+    <div class="ringrow">
+      <div class="ring" style="--p:${pct}%" role="img" aria-label="Woda dostępna dla korzeni ${n0(pct)}%"><div><b>${n0(pct)}%</b><small>woda dla korzeni</small></div></div>
+      <div class="kv">
+        <div>Uprawa <b>${esc(r.crop.name.replace(/\s*\(.*\)\s*$/, ''))}</b></div>
+        ${a.stage ? `<div>Faza <b>${esc(a.stage)}</b></div>` : ''}
+        <div>Stan <b style="color:${statusColor}">${esc(statusTxt)}</b></div>
       </div>
     </div>
-    <div class="decision big ${cls}">
-      <span class="ico">${ico}</span>
-      <div>
-        <h3>${esc(a.headline)}</h3>
-        <div>${esc(a.reason)}</div>
-      </div>
-    </div>
-    ${simpleDose}
-    <div class="fm-tiles">${waterTile}${rainTile}</div>
-    ${plan}
-    ${a.tip ? `<p class="tip">${tipIco}${esc(a.tip)}</p>` : ''}
-    ${landWarn ? `<p class="tip">${warnIco}${esc(landWarn)}</p>` : ''}
+    ${a.dose_net_mm ? `<div class="dose2">
+      <div><small>Ustaw na urządzeniu${a.method ? ` (${esc(a.method)})` : ''}</small><b>${n0(a.dose_gross_mm)} mm</b></div>
+      <div><small>Na całą działkę</small><b>${n0(a.m3_parcel)} m³</b></div></div>` : ''}
+    <div class="plan2"><h3>Plan podlewania – 7 dni</h3><div class="days">${days}</div>
+      ${later}</div>
+    ${landWarn ? `<p class="tip2"><span class="ico i-orange">${ic('warn')}</span>${esc(landWarn)}</p>` : ''}
     <div class="fm-actions">
-      <button class="btn ghost small" type="button" id="btn-mobile-qr">Na telefon (QR)</button>
-      <button class="btn ghost small" type="button" id="btn-print-simple">Drukuj / PDF</button>
+      <button class="hp-btn ghost small" type="button" id="btn-mobile-qr">Na telefon (QR)</button>
+      <button class="hp-btn ghost small" type="button" id="btn-print-simple">Drukuj / PDF</button>
     </div>
-    <details class="fm-more" id="fm-log"><summary>Zapisz podlewanie / porównaj z czekaniem</summary><div class="fm-more-body" id="fm-log-body"></div></details>
-    <details class="fm-more" id="fm-more"><summary>Więcej szczegółów (dla doradcy)</summary>
-      <div class="fm-more-body" id="fm-more-body">
+    <details class="hp-more" id="fm-log"><summary>Zapisz podlewanie / porównaj z czekaniem</summary><div class="hp-more-body" id="fm-log-body"></div></details>
+    <details class="hp-more" id="fm-more"><summary>Więcej szczegółów</summary>
+      <div class="hp-more-body" id="fm-more-body">
+        ${a.tip ? `<p class="tip2"><span class="ico i-blue">${ic('info')}</span>${esc(a.tip)}</p>` : ''}
+        <p class="small-note">Plan zakłada pogodę jak w prognozie${a.forecast_source ? ` (${esc(a.forecast_source)})` : ''}.</p>
         ${dose}
         <div class="hp-stats-grid">${soilProfileCard}${agrometeoCard}</div>
-        ${(a.notes || []).map(n => `<p class="tip">${tipIco}${esc(n)}</p>`).join('')}
-        ${a.radar ? `<p class="tip">${tipIco}${esc(a.radar)}</p>` : ''}
-        <p class="small-note">Faza uprawy: ${esc(a.stage)}. Obliczono z danych IMGW, NASA POWER (prognoza: ${esc(a.forecast_source)}), gleby IUNG/SoilGrids, Sentinel-2 i Sentinel-1.</p>
+        ${(a.notes || []).map(n => `<p class="tip2"><span class="ico i-blue">${ic('info')}</span>${esc(n)}</p>`).join('')}
+        ${a.radar ? `<p class="tip2"><span class="ico i-blue">${ic('info')}</span>${esc(a.radar)}</p>` : ''}
+        <p class="small-note">Obliczono z danych IMGW, NASA POWER (prognoza: ${esc(a.forecast_source)}), gleby IUNG/SoilGrids, Sentinel-2 i Sentinel-1.</p>
       </div>
     </details>
   `;
+}
+
+// Weather card: big temperature + simple line icons in a 3-column grid. Only values present in the report are shown.
+export function renderBubbles(el, r) {
+  const a = r.advice || {};
+  const synop = r.step1_assessment?.hydrology?.synop || null;
+  const has = (v) => v !== null && v !== undefined;
+  const temp = synop && has(synop.temperature_c) ? synop.temperature_c : null;
+  const rain3 = has(a.rain_next3_mm) ? a.rain_next3_mm : null;
+  const items = [];
+  if (synop && has(synop.wind_ms)) items.push(['wind', `${n1(synop.wind_ms)} m/s`, 'Wiatr']);
+  if (has(a.water_pct)) items.push(['drop', `${n0(a.water_pct)}%`, 'Wilgotność gleby']);
+  if (rain3 !== null) items.push(['rain', `${n0(rain3)} mm`, 'Deszcz 3 dni']);
+  if (has(a.rain_next14_mm)) items.push(['rain', `${n0(a.rain_next14_mm)} mm`, 'Deszcz 14 dni']);
+  if (has(a.et0_next7_mm)) items.push(['sun', `${n1(a.et0_next7_mm / 7)} mm`, 'Parowanie / dzień']);
+  if (temp === null && !items.length) { el.innerHTML = ''; el.classList.add('hidden'); return; }
+  // picture follows the rain forecast only (no cloud-cover data is claimed)
+  const rainy = rain3 !== null && rain3 >= 1;
+  const src = synop ? `IMGW ${esc(synop.station)}` : 'prognoza i bilans wody';
+  el.innerHTML = `<div class="wx hp-card">
+      <div class="wx-top">
+        <div><span class="wx-title">Pogoda dziś</span>
+          ${temp !== null ? `<div class="wx-temp">${n0(temp)}°</div>` : `<div class="wx-sub">${rainy ? 'Deszcz w prognozie' : 'Bez deszczu w 3 dni'}</div>`}
+          <small class="wx-src">${src}</small></div>
+        <span class="wx-art" aria-hidden="true">${rainy ? LI.cloudRain : LI.cloudSun}</span>
+      </div>
+      <div class="wx-grid">${items.map(([k, v, t]) => `<div class="wx-it">${LI[k]}<b>${v}</b><small>${t}</small></div>`).join('')}</div>
+    </div>`;
+  el.classList.remove('hidden');
 }

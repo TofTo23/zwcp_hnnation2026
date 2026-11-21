@@ -42,10 +42,9 @@ export function createMap(el, onClick) {
   });
 
   // 3. Polish Orthophotomapa (GUGiK satellite)
-  const orto = L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution', {
-    layers: 'Raster',
-    format: 'image/jpeg',
-    maxZoom: 19, bounds: PL_BOUNDS,
+  // Pre-rendered WMTS tiles in Web Mercator (much faster than WMS, which renders every tile on request)
+  const orto = L.tileLayer('https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMTS/StandardResolution?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTOFOTOMAPA&STYLE=default&FORMAT=image/jpeg&TILEMATRIXSET=EPSG:3857&TILEMATRIX=EPSG:3857:{z}&TILEROW={y}&TILECOL={x}', {
+    maxZoom: 20, maxNativeZoom: 19, bounds: PL_BOUNDS, keepBuffer: 4,
     attribution: 'Ortofotomapa © GUGiK'
   });
 
@@ -54,6 +53,10 @@ export function createMap(el, onClick) {
     layers: 'dzialki,numery_dzialek',
     format: 'image/png',
     transparent: true,
+    // a failing municipal server returns a white error picture – ask for an empty tile instead
+    exceptions: 'application/vnd.ogc.se_blank',
+    // fewer, larger requests: faster on the slow KIEG service
+    tileSize: 512,
     minZoom: 14,
     maxZoom: 19, bounds: PL_BOUNDS,
     attribution: 'Działki © GUGiK (KIEG)'
@@ -83,7 +86,7 @@ export function createMap(el, onClick) {
   };
 
   // Floating modern layers control
-  L.control.layers(baseLayers, overlayLayers, { collapsed: true, position: 'topright' }).addTo(map);
+  L.control.layers(baseLayers, overlayLayers, { collapsed: true, position: 'bottomright' }).addTo(map);
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
 
   // Markers of the example parcels on the start view (real, verified parcels)
@@ -150,15 +153,34 @@ export function createMap(el, onClick) {
   return { map, layers: { soils, orto, lightGroup, parcels, clusterGroup } };
 }
 
+// Fit the selected parcel into the map area left free by the floating panels.
+export function refitParcel(ctx) {
+  if (!parcelLayer) return;
+  // both views have a ~340–390 px column on each side
+  const wide = window.innerWidth > 900;
+  ctx.map.invalidateSize();
+  ctx.map.fitBounds(parcelLayer.getBounds(), wide
+    ? { maxZoom: 17, paddingTopLeft: [380, 90], paddingBottomRight: [430, 30] }
+    : { maxZoom: 17, padding: [30, 30] });
+}
+
 let parcelLayer = null, analysisLayer = null, ndmiLayer = null, gaugeLayer = null;
 
 export function showParcel(ctx, parcel) {
   const { map, layers } = ctx;
   if (parcelLayer) map.removeLayer(parcelLayer);
-  parcelLayer = L.geoJSON(parcel.geometry, {
-    style: { color: '#15803d', weight: 3, fillColor: '#22c55e', fillOpacity: 0.18 }
-  }).addTo(map);
-  map.fitBounds(parcelLayer.getBounds(), { maxZoom: 17, padding: [40, 40] });
+  // outline: dark halo under a bright yellow line, readable on aerial photo and on the light map
+  const halo = L.geoJSON(parcel.geometry, { interactive: false, style: { color: '#0f172a', weight: 7, opacity: 0.45, fill: false } });
+  const line = L.geoJSON(parcel.geometry, { style: { color: '#fde047', weight: 3.5, fillColor: '#fde047', fillOpacity: 0.16 } });
+  const area = Number(parcel.area_ha).toLocaleString('pl-PL', { maximumFractionDigits: 2 });
+  line.bindTooltip(`Działka ${String(parcel.parcel || parcel.id).replace(/[<>&]/g, '')} · ${area} ha`,
+    { permanent: true, direction: 'center', className: 'parcel-label' });
+  parcelLayer = L.featureGroup([halo, line]).addTo(map);
+  refitParcel(ctx);
+
+  // the selected parcel has its own outline; the KIEG boundaries layer (slow, sometimes returns white
+  // error pictures) is switched off – it can be turned back on in the layers control
+  if (layers && layers.parcels && map.hasLayer(layers.parcels)) map.removeLayer(layers.parcels);
 
   // When zooming close to a parcel, automatically switch to satellite orthophoto for rich visual detail if desired
   if (layers && layers.orto && !map.hasLayer(layers.orto)) {

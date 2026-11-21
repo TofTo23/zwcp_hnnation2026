@@ -1,9 +1,9 @@
-import { wateringTools } from './watering.js';
-import { renderTerrain3D } from './terrain3d.js';
 import { api } from './api.js';
-import { createMap, showParcel, showAnalysis, setAnalysisVisible, focusFeature } from './map.js';
+import { createMap, refitParcel, showParcel, showAnalysis, setAnalysisVisible, focusFeature } from './map.js';
 import { renderReport } from './report.js';
-import { renderAdvice } from './advice.js';
+import { renderBubbles } from './advice.js';
+import { renderAdvice, renderInsights } from './simple.js';
+import { ICONS, cropIcon, groupClass } from './icons.js';
 
 /* global Chart */
 if (window.Chart) Chart.defaults.animation = false; // reliable printing, faster on phones
@@ -28,23 +28,22 @@ function toast(msg) {
 function showError(msg) { const e = $('#error'); e.textContent = msg; e.classList.toggle('hidden', !msg); }
 
 // Soil valuation class from EGiB (POST /api/prepare -> landuse.soil_classes), e.g. "RIVb – średnia retencja"
-function soilClassLine(lu) {
-  const cls = Object.keys(lu?.soil_classes || {});
-  if (!cls.length) return '';
-  const many = cls.length > 1;
-  return `<div class="small-note" style="margin-top:.35rem"><b>Klas${many ? 'y' : 'a'} bonitacyjn${many ? 'e' : 'a'} (EGiB):</b> ${esc(lu.soil_class_text || cls.join(', '))}</div>`;
-}
-
 function parcelCard(p, lu, checking) {
-  const badge = checking ? '<span class="badge wait">sprawdzam w ewidencji gruntów…</span>'
-    : !lu ? '' : lu.is_agricultural === true ? `<span class="badge ok">✓ działka rolna – ${esc(lu.label || '')}</span>`
-      : lu.is_agricultural === false ? `<span class="badge warn">⚠ prawdopodobnie nie jest to działka rolna</span>`
-        : '<span class="badge warn">? nie udało się potwierdzić użytku</span>';
-  return `<div class="pc-head"><b>Działka ${esc(p.parcel)}</b> · ${esc(p.region)}, gm. ${esc(p.commune)} · ${p.area_ha.toLocaleString('pl-PL', { maximumFractionDigits: 2 })} ha</div>
-    <div>${badge}</div>
-    ${soilClassLine(lu)}
-    ${lu && lu.is_agricultural === false ? `<p class="tip" style="margin:.5rem 0 0">${esc(lu.detail)}. Analizę można wykonać – wynik będzie orientacyjny.</p>` : ''}
-    ${lu && lu.source ? `<div class="small-note">źródło: ${esc(lu.source)} · id: ${esc(p.id)}</div>` : ''}`;
+  const status = checking ? '<span class="pc-chip wait">Sprawdzam w ewidencji gruntów…</span>'
+    : !lu ? '' : lu.is_agricultural === true ? `<span class="pc-chip ok">${ICONS.check}Działka rolna${lu.label ? ` – ${esc(lu.label)}` : ''}</span>`
+      : lu.is_agricultural === false ? `<span class="pc-chip warn">${ICONS.warn}Prawdopodobnie nie jest to działka rolna</span>`
+        : `<span class="pc-chip warn">${ICONS.warn}Nie udało się potwierdzić użytku</span>`;
+  const cls = Object.keys(lu?.soil_classes || {});
+  const soil = cls.length ? `<span class="pc-chip soil">Klasa gleby: ${esc(lu.soil_class_text || cls.join(', '))}</span>` : '';
+  return `<div class="pc-top">
+      <span class="ico i-green">${ICONS.pin}</span>
+      <div class="pc-name"><b>Działka ${esc(p.parcel)}</b><small>${esc(p.region)} · gm. ${esc(p.commune)}</small></div>
+      <div class="pc-area"><small>Powierzchnia</small><b>${p.area_ha.toLocaleString('pl-PL', { maximumFractionDigits: 2 })} ha</b></div>
+    </div>
+    <button type="button" class="hp-btn ghost small pc-edit" data-edit-parcel>Zmień działkę lub uprawę</button>
+    <div class="pc-chips">${status}${soil}</div>
+    ${lu && lu.is_agricultural === false ? `<p class="pc-note">${esc(lu.detail)}. Analizę można wykonać – wynik będzie orientacyjny.</p>` : ''}
+    ${lu && lu.source ? `<p class="pc-src">Źródło: ${esc(lu.source)} · ${esc(p.id)}</p>` : ''}`;
 }
 
 async function setParcel(p) {
@@ -64,6 +63,8 @@ async function setParcel(p) {
   }
   c.innerHTML = parcelCard(p, state.landuse, false);
   updateButton();
+  // go straight to the advice – no extra click needed
+  if (state.crop) runAnalysis();
 }
 
 async function pickByPoint(lat, lon) {
@@ -111,6 +112,7 @@ const DEFAULT_CROPS = [
   { id: 'tyton', name: 'Tytoń', group: 'Uprawy specjalne' }
 ];
 // chip label = name without the examples in brackets (full name stays in the tooltip and the hint line)
+let selectCrop = () => {};
 const shortName = (n) => n.replace(/\s*\(.*\)\s*$/, '');
 
 (async () => {
@@ -120,14 +122,9 @@ const shortName = (n) => n.replace(/\s*\(.*\)\s*$/, '');
   } catch (e) {
     crops = DEFAULT_CROPS;
   }
+  // Crop picker: one dropdown, options grouped by crop type with an icon and group colour
   const grid = $('#crop-grid');
-  const hint = $('#crop-hint');
-  grid.innerHTML = '';
-  // Default to the potato (main irrigated field crop) to keep the flow at 2 clicks
-  if (!state.crop && crops.length > 0) {
-    state.crop = (crops.find(c => c.id === 'ziemniak') || crops[0]).id;
-  }
-  const showHint = (c) => { if (hint) hint.textContent = c ? `Wybrano: ${c.name}` : ''; };
+  if (!state.crop && crops.length > 0) state.crop = (crops.find(c => c.id === 'ziemniak') || crops[0]).id;
   const groups = [];
   crops.forEach(c => {
     const g = c.group || 'Inne';
@@ -135,39 +132,26 @@ const shortName = (n) => n.replace(/\s*\(.*\)\s*$/, '');
     if (!grp) { grp = { name: g, items: [] }; groups.push(grp); }
     grp.items.push(c);
   });
-  groups.forEach(grp => {
-    const box = document.createElement('div');
-    box.className = 'crop-group';
-    box.setAttribute('role', 'group');
-    box.setAttribute('aria-label', grp.name);
-    const title = document.createElement('div');
-    title.className = 'crop-group-title';
-    title.textContent = grp.name;
-    const chips = document.createElement('div');
-    chips.className = 'crop-chips';
-    grp.items.forEach(c => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', state.crop === c.id ? 'true' : 'false');
-      b.setAttribute('aria-label', c.name);
-      b.title = c.name;
-      b.textContent = shortName(c.name);
-      b.dataset.id = c.id;
-      b.addEventListener('click', () => {
-        grid.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', 'false'));
-        b.setAttribute('aria-checked', 'true');
-        state.crop = c.id;
-        showHint(c);
-        updateButton();
-      });
-      chips.appendChild(b);
-    });
-    box.append(title, chips);
-    grid.appendChild(box);
-  });
-  showHint(crops.find(c => c.id === state.crop));
-  updateButton();
+  const label = (c) => `<span class="ci ${groupClass(c.group)}">${cropIcon(c.id)}</span><span class="dd-name">${esc(shortName(c.name))}</span>`;
+  grid.innerHTML = `<details class="dd" id="crop-dd">
+      <summary aria-label="Wybierz uprawę"><span class="dd-sel"></span><span class="dd-chev">${ICONS.chev}</span></summary>
+      <div class="dd-list" role="listbox" aria-label="Uprawa">${groups.map(g => `
+        <div class="${groupClass(g.name)}" role="group" aria-label="${esc(g.name)}"><div class="dd-g">${esc(g.name)}</div>
+        ${g.items.map(c => `<button type="button" class="opt" role="option" data-id="${esc(c.id)}" title="${esc(c.name)}">${label(c)}</button>`).join('')}</div>`).join('')}
+      </div></details>`;
+  const dd = grid.querySelector('#crop-dd');
+  selectCrop = (id, rerun = false) => {
+    const c = crops.find(x => x.id === id); if (!c) return;
+    state.crop = id;
+    dd.querySelector('.dd-sel').innerHTML = label(c);
+    dd.querySelectorAll('.opt').forEach(o => { const on = o.dataset.id === id; o.classList.toggle('on', on); o.setAttribute('aria-selected', String(on)); });
+    $('#crop-hint').textContent = `Wybrano: ${c.name}`;
+    updateButton();
+    if (rerun && state.parcel) runAnalysis();
+  };
+  dd.querySelectorAll('.opt').forEach(o => o.addEventListener('click', () => { const changed = o.dataset.id !== state.crop; dd.open = false; selectCrop(o.dataset.id, changed); }));
+  document.addEventListener('click', (e) => { if (dd.open && !dd.contains(e.target)) dd.open = false; });
+  selectCrop(state.crop);
 })();
 
 const today = new Date(); const iso = (d) => d.toISOString().slice(0, 10);
@@ -217,9 +201,8 @@ function showReport(rep) {
   state.report = rep; state.reportRendered = false;
   const res = $('#result'); res.classList.remove('hidden');
   renderAdvice(res, rep);
-  wateringTools(res.querySelector('#fm-log-body'), rep);
-  renderTerrain3D(res.querySelector('#fm-more-body'), rep);
-  res.querySelector('#btn-print-simple').addEventListener('click', () => { openAdvanced(); setTimeout(() => window.print(), 150); });
+  renderBubbles($('#bubbles'), rep);
+  renderInsights($('#insights'), rep);
   res.querySelector('#btn-mobile-qr')?.addEventListener('click', () => {
     const config = {
       api: window.location.origin,
@@ -275,10 +258,8 @@ function showReport(rep) {
   if (tabRes) tabRes.disabled = false;
   const tabRep = document.getElementById('tab-report');
   if (tabRep) tabRep.disabled = false;
-  document.querySelectorAll('.head-tab').forEach(t => t.classList.remove('active'));
-  tabRes?.classList.add('active');
-
-  res.scrollTop = 0; if (window.innerWidth <= 1024) res.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  window.hpView?.('result');
+  refitParcel(mapCtx);
   history.replaceState(null, '', `?report=${rep.id}`);
 }
 
@@ -329,7 +310,7 @@ async function openReport(id) {
     $('#q').value = rep.parcel.id;
     state.crop = rep.crop.id;
     const comp = $('#compaction'); if (comp) comp.value = rep.step1_assessment?.soil?.compaction?.level || 'none';
-    document.querySelectorAll('#crop-grid button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.id === rep.crop.id)));
+    selectCrop(rep.crop.id);
     updateButton();
     showReport(rep);
   } catch (e) { showError('Nie udało się otworzyć zapisanej analizy: ' + e.message); }
@@ -339,3 +320,6 @@ const rid = new URLSearchParams(location.search).get('report');
 if (rid && /^[a-f0-9]{6,32}$/.test(rid)) openReport(rid);
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// re-fit the parcel when the user switches views (panels change sides)
+document.addEventListener('hp:view', () => refitParcel(mapCtx));
