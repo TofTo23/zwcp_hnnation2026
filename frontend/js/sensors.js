@@ -17,6 +17,9 @@ const catalog = [
   },
 ];
 
+// Botland gross prices checked on 21.11.2026 (see hint in index.html); they change – the links are authoritative
+const GATEWAY_PRICE = 489;
+
 function element(tag, text) {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -36,11 +39,11 @@ export async function renderSensors(parcelId) {
     link.rel = 'noopener noreferrer';
     card.append(element('h3', sensor.name), element('p', sensor.reason), link, element('p', sensor.setup));
     if (sensor.type === 'soil_moisture_pct') {
-      const gateway = element('a', 'Bramka wewnętrzna SenseCAP M2 EU868 · 489 zł');
+      const gateway = element('a', 'Bramka wewnętrzna SenseCAP M2 EU868 · ' + GATEWAY_PRICE + ' zł');
       gateway.href = 'https://botland.com.pl/sensecap-moduly-lorawan/22110-sensecap-m2-multi-platform-bramka-wewnetrzna-lorawan-sx1302-eu868-seeedstudio-114992981.html';
       gateway.target = '_blank';
       gateway.rel = 'noopener noreferrer';
-      card.append(gateway, element('p', 'Koszt sondy z własną bramką: 988 zł. Przed zakupem sprawdź zasięg z budynku do pola.'));
+      card.append(gateway, element('p', 'Koszt sondy z własną bramką: ' + (sensor.price + GATEWAY_PRICE) + ' zł. Przed zakupem sprawdź zasięg z budynku do pola.'));
     }
     root.append(card);
     if (!parcelId) continue;

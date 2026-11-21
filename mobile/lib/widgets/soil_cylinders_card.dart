@@ -1,20 +1,35 @@
 import 'package:flutter/material.dart';
 
 class SoilCylindersCard extends StatelessWidget {
-  final double waterPct;
+  final double? waterPct;
   final String cropName;
+  final String waterLabel;
+  final bool inSeason;
+  final int? rootDepthCm;
+  final double? tawRootMm;
+  final int? stressPct;
 
   const SoilCylindersCard({
     super.key,
     required this.waterPct,
     required this.cropName,
+    required this.waterLabel,
+    required this.inSeason,
+    this.rootDepthCm,
+    this.tawRootMm,
+    this.stressPct,
   });
+
+  // "full" above 90 % – the refill target of the irrigation plan (backend water balance)
+  static const int full = 90;
 
   @override
   Widget build(BuildContext context) {
-    final pct = waterPct.clamp(0.0, 100.0);
-    final isLow = pct < 40;
-    final isOptimal = pct >= 40 && pct <= 70;
+    final pct = (waterPct ?? 0).clamp(0.0, 100.0);
+    // stress zone from the FAO-56 balance of this crop and stage: below (1 − p)·100 %
+    final int? thr = (inSeason && stressPct != null) ? (stressPct! < full - 5 ? stressPct! : full - 5) : null;
+    final isLow = thr != null && pct < thr;
+    final isOptimal = !isLow && pct < full;
     final statusColor = isLow
         ? const Color(0xFFDC2626)
         : isOptimal
@@ -25,11 +40,14 @@ class SoilCylindersCard extends StatelessWidget {
         : isOptimal
             ? const Color(0xFFE8F5EE)
             : const Color(0xFFF0F9FF);
-    final statusText = isLow
-        ? 'Deficyt wody'
-        : isOptimal
-            ? 'Optimum'
-            : 'Pełny zapas';
+    final statusText = waterPct == null
+        ? 'Brak danych'
+        : isLow
+            ? 'Stres wodny'
+            : isOptimal
+                ? (thr == null ? 'Poza sezonem uprawy' : 'Bez stresu')
+                : 'Pełny zapas';
+    final availMm = (tawRootMm != null && waterPct != null) ? (tawRootMm! * pct / 100).round() : null;
 
     return Container(
       decoration: BoxDecoration(
@@ -95,9 +113,11 @@ class SoilCylindersCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              const Text(
-                'wody łatwo dostępnej (RAW)',
-                style: TextStyle(fontSize: 12.5, color: Color(0xFF6B7C71)),
+              Flexible(
+                child: Text(
+                  waterLabel,
+                  style: const TextStyle(fontSize: 12.5, color: Color(0xFF6B7C71)),
+                ),
               ),
             ],
           ),
@@ -118,8 +138,8 @@ class SoilCylindersCard extends StatelessWidget {
                       right: 0,
                       child: Row(
                         children: [
-                          Expanded(
-                            flex: 40,
+                          if (thr != null && thr > 0) Expanded(
+                            flex: thr,
                             child: Container(
                               height: 10,
                               decoration: const BoxDecoration(
@@ -130,7 +150,7 @@ class SoilCylindersCard extends StatelessWidget {
                           ),
                           const SizedBox(width: 3),
                           Expanded(
-                            flex: 30,
+                            flex: thr == null ? full : full - thr,
                             child: Container(
                               height: 10,
                               color: const Color(0xFF6EE7B7),
@@ -138,7 +158,7 @@ class SoilCylindersCard extends StatelessWidget {
                           ),
                           const SizedBox(width: 3),
                           Expanded(
-                            flex: 30,
+                            flex: 100 - full,
                             child: Container(
                               height: 10,
                               decoration: const BoxDecoration(
@@ -172,12 +192,12 @@ class SoilCylindersCard extends StatelessWidget {
               );
             },
           ),
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Stres (<40%)', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFFDC2626))),
-              Text('Optimum (40–70%)', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF146C43))),
-              Text('Zapas (>70%)', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF0284C7))),
+              Text(thr == null ? '' : 'Stres (<$thr%)', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFFDC2626))),
+              Text(thr == null ? 'Zapas w profilu glebowym' : 'Bez stresu ($thr–$full%)', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF146C43))),
+              const Text('Pełny (>$full%)', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF0284C7))),
             ],
           ),
           const SizedBox(height: 14),
@@ -189,12 +209,12 @@ class SoilCylindersCard extends StatelessWidget {
               color: const Color(0xFFF5F7F5),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Row(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                _MiniStat('Głębokość korzeni', '55 cm'),
-                _MiniStat('Zapas w glebie', '16 / 48 mm'),
-                _MiniStat('Próg stresu', '50%'),
+                _MiniStat('Głębokość korzeni', rootDepthCm != null ? '$rootDepthCm cm' : '–'),
+                _MiniStat('Zapas w glebie', (availMm != null && tawRootMm != null) ? '$availMm / ${tawRootMm!.round()} mm' : '–'),
+                _MiniStat('Próg stresu', thr != null ? '$thr%' : '–'),
               ],
             ),
           ),

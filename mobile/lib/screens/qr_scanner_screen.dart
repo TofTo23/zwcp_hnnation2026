@@ -38,12 +38,11 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
     if (text.isEmpty) return;
     final config = ParcelConfig.tryParse(text) ??
         ParcelConfig(
-          apiBaseUrl: 'https://hydroplon.pl',
+          apiBaseUrl: '', // unknown without the QR code of the web app – the report screen explains it
           parcelId: text,
           cropId: 'ziemniak',
           cropName: 'Ziemniak',
           region: 'Działka $text',
-          areaHa: 10.0,
         );
     await StorageService.saveConfig(config);
     if (mounted) {

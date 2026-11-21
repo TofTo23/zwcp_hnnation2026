@@ -3,52 +3,30 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const n1 = (v) => (v === null || v === undefined) ? '–' : Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 1 });
 const n0 = (v) => (v === null || v === undefined) ? '–' : Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 0 });
 
-const DIR_ANGLE = {
-  'północ': -Math.PI / 2,
-  'północny wschód': -Math.PI / 4,
-  'wschód': 0,
-  'południowy wschód': Math.PI / 4,
-  'południe': Math.PI / 2,
-  'południowy zachód': (3 * Math.PI) / 4,
-  'zachód': Math.PI,
-  'północny zachód': (-3 * Math.PI) / 4,
-};
+const DIR_PL = { N: 'północ', NE: 'północny wschód', E: 'wschód', SE: 'południowy wschód', S: 'południe',
+  SW: 'południowy zachód', W: 'zachód', NW: 'północny zachód' };
 
-function buildElevationGrid(terrain, N = 22) {
-  const emin = Number(terrain.elevation_min ?? 100);
-  const emax = Number(terrain.elevation_max ?? 105);
-  const span = Math.max(0.5, emax - emin);
-  const dirKey = String(terrain.downslope_direction || 'południowy wschód').toLowerCase();
-  const ang = DIR_ANGLE[dirKey] ?? Math.PI / 4;
-  const dx = Math.cos(ang);
-  const dy = Math.sin(ang);
-  const depShare = Number(terrain.depression_share ?? 0.04);
-  const depRadius = Math.max(0.18, Math.min(0.38, Math.sqrt(depShare) * 1.35));
-
-  const grid = [];
-  for (let iy = 0; iy < N; iy++) {
-    const row = [];
-    const ny = (iy / (N - 1)) * 2 - 1; // -1..1
-    for (let ix = 0; ix < N; ix++) {
-      const nx = (ix / (N - 1)) * 2 - 1; // -1..1
-      // Base slope along downslope direction (higher upstream, lower downstream)
-      const slopeTerm = -(nx * dx + ny * dy) * 0.48 + 0.52;
-      // Gentle natural terrain undulation
-      const wave = 0.10 * Math.sin(nx * 2.4 + 0.6) * Math.cos(ny * 2.1 - 0.3)
-        + 0.05 * Math.cos((nx - ny) * 3.1);
-      // Natural retention depression basin offset slightly toward downstream side
-      const bx = dx * 0.25;
-      const by = dy * 0.25;
-      const dist = Math.hypot(nx - bx, ny - by);
-      const basin = Math.exp(-(dist * dist) / (2 * depRadius * depRadius)) * 0.42;
-
-      const hNorm = Math.max(0, Math.min(1, slopeTerm + wave - basin));
-      const isBasin = basin > 0.16 && hNorm < 0.36;
-      row.push({ h: hNorm, elev: emin + hNorm * span, isBasin });
-    }
-    grid.push(row);
-  }
-  return { grid, N, emin, emax, span, dx, dy };
+// Real elevation of the parcel (backend: terrain.relief_grid = DEM cropped to the parcel, block-averaged, north up).
+// Heights are normalised to 0–1 and exaggerated for readability; horizontal proportions are kept.
+function buildElevationGrid(t) {
+  const g = t.relief_grid;
+  if (!g || !Array.isArray(g.elev) || g.rows < 2 || g.cols < 2) return null;
+  const vals = g.elev.flat().filter(v => v !== null && v !== undefined);
+  if (vals.length < 4) return null;
+  const emin = Math.min(...vals);
+  const emax = Math.max(...vals);
+  const span = Math.max(emax - emin, 0.01);
+  const wM = g.cols * g.cell_x_m;
+  const hM = g.rows * g.cell_y_m;
+  const sx = wM >= hM ? 1 : wM / hM;
+  const sy = hM >= wM ? 1 : hM / wM;
+  const grid = g.elev.map((row, i) => row.map((v, k) => (v === null || v === undefined) ? null
+    : { h: (v - emin) / span, elev: v, isBasin: g.depression?.[i]?.[k] === 1 }));
+  const az = t.downslope_azimuth_deg;
+  const hasDir = az !== null && az !== undefined;
+  return { grid, rows: g.rows, cols: g.cols, sx, sy, emin, emax, span,
+    dx: hasDir ? Math.sin(az * Math.PI / 180) : null, dy: hasDir ? -Math.cos(az * Math.PI / 180) : null,
+    cell: Math.round((g.cell_x_m + g.cell_y_m) / 2) };
 }
 
 function elevColor(h, isBasin, shade) {
@@ -77,21 +55,24 @@ export function renderTerrain3D(container, rep) {
   const t = rep.step1_assessment?.terrain;
   if (!t) return;
 
-  const span = (t.elevation_max ?? 108) - (t.elevation_min ?? 102);
-  const slopeMean = Number(t.slope_mean_pct ?? 2.4);
-  const slopeRisk = slopeMean >= 5 ? { txt: 'Wysokie ryzyko spływu', cls: 't3d-badge-red' }
+  const has = (v) => v !== null && v !== undefined && !Number.isNaN(Number(v));
+  const span = has(t.elevation_max) && has(t.elevation_min) ? t.elevation_max - t.elevation_min : null;
+  const slopeMean = has(t.slope_mean_pct) ? Number(t.slope_mean_pct) : null;
+  const slopeRisk = slopeMean === null ? null : slopeMean >= 5 ? { txt: 'Wysokie ryzyko spływu', cls: 't3d-badge-red' }
     : slopeMean >= 2 ? { txt: 'Umiarkowany spływ', cls: 't3d-badge-amber' }
       : { txt: 'Teren płaski', cls: 't3d-badge-green' };
-  const depVol = Number(t.depression_volume_m3 ?? 0);
-  const depPct = Number(t.depression_share ?? 0) * 100;
+  const depVol = has(t.depression_volume_m3) ? Number(t.depression_volume_m3) : null;
+  const depPct = has(t.depression_share) ? Number(t.depression_share) * 100 : null;
+  const model = buildElevationGrid(t);
+  const dirTxt = DIR_PL[t.downslope_direction] || '–';
 
   const section = document.createElement('section');
   section.className = 'hp-terrain3d-card';
   section.innerHTML = `
     <div class="t3d-head">
       <div>
-        <span class="hp-card-title">Model 3D terenu działki i retencji (NMT 1 m)</span>
-        <span class="hp-card-sub">${esc(t.source || 'Numeryczny Model Terenu GUGiK')} · Przeciągnij, aby obrócić rzeźbę pola</span>
+        <span class="hp-card-title">Model 3D terenu działki i retencji</span>
+        <span class="hp-card-sub">${esc(t.source || 'model terenu')}${model ? ` · siatka ok. ${model.cell} m, wysokości przewyższone dla czytelności` : ''} · Przeciągnij, aby obrócić</span>
       </div>
       <div class="t3d-controls">
         <button type="button" class="t3d-btn active" data-view="iso">Izometria</button>
@@ -102,7 +83,8 @@ export function renderTerrain3D(container, rep) {
 
     <div class="t3d-body">
       <div class="t3d-canvas-wrap">
-        <canvas class="t3d-canvas" width="560" height="310" aria-label="Interaktywny podgląd 3D terenu działki"></canvas>
+        ${model ? '<canvas class="t3d-canvas" width="560" height="310" aria-label="Interaktywny podgląd 3D terenu działki"></canvas>'
+    : '<p class="small-note">Brak siatki wysokości dla tej działki – podgląd 3D niedostępny.</p>'}
         <div class="t3d-legend">
           <span><i style="background:#0e91d7"></i>Strefa gromadzenia wody (retencja)</span>
           <span><i style="background:#38a25e"></i>Stok uprawny</span>
@@ -119,17 +101,17 @@ export function renderTerrain3D(container, rep) {
         <div class="t3d-stat">
           <span class="t3d-sl">Średni spadek / 90. percentyl</span>
           <strong class="t3d-sv">${n1(t.slope_mean_pct)}% <small>/ ${n1(t.slope_p90_pct)}%</small></strong>
-          <span class="t3d-badge ${slopeRisk.cls}">${slopeRisk.txt}</span>
+          ${slopeRisk ? `<span class="t3d-badge ${slopeRisk.cls}">${slopeRisk.txt}</span>` : ''}
         </div>
         <div class="t3d-stat">
           <span class="t3d-sl">Główny kierunek spływu wód</span>
-          <strong class="t3d-sv">${esc(t.downslope_direction || 'południowy wschód')}</strong>
+          <strong class="t3d-sv">${esc(dirTxt)}</strong>
           <span class="t3d-ss">Kierunek odpływu powierzchniowego</span>
         </div>
         <div class="t3d-stat">
           <span class="t3d-sl">Pojemność naturalnych zagłębień</span>
           <strong class="t3d-sv">${n0(depVol)} m³</strong>
-          <span class="t3d-ss">${n1(depPct)}% powierzchni pola pod mikroretencję</span>
+          <span class="t3d-ss">${depPct === null ? '–' : n1(depPct) + '% powierzchni pola'} w zagłębieniach terenu</span>
         </div>
       </div>
     </div>
@@ -137,8 +119,8 @@ export function renderTerrain3D(container, rep) {
   container.append(section);
 
   const canvas = section.querySelector('canvas');
+  if (!model || !canvas) return;
   const ctx = canvas.getContext('2d');
-  const model = buildElevationGrid(t, 22);
 
   let yaw = 0.68;
   let pitch = 0.56;
@@ -178,21 +160,22 @@ export function renderTerrain3D(container, rep) {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
-    const { grid, N, dx, dy } = model;
+    const { grid, rows, cols, sx, sy, dx, dy } = model;
     const quads = [];
     const baseZ = -0.18;
 
-    for (let iy = 0; iy < N - 1; iy++) {
-      for (let ix = 0; ix < N - 1; ix++) {
+    for (let iy = 0; iy < rows - 1; iy++) {
+      for (let ix = 0; ix < cols - 1; ix++) {
         const c00 = grid[iy][ix];
         const c10 = grid[iy][ix + 1];
         const c11 = grid[iy + 1][ix + 1];
         const c01 = grid[iy + 1][ix];
+        if (!c00 || !c10 || !c11 || !c01) continue; // outside the parcel
 
-        const x0 = (ix / (N - 1)) * 2 - 1;
-        const x1 = ((ix + 1) / (N - 1)) * 2 - 1;
-        const y0 = (iy / (N - 1)) * 2 - 1;
-        const y1 = ((iy + 1) / (N - 1)) * 2 - 1;
+        const x0 = ((ix / (cols - 1)) * 2 - 1) * sx;
+        const x1 = (((ix + 1) / (cols - 1)) * 2 - 1) * sx;
+        const y0 = ((iy / (rows - 1)) * 2 - 1) * sy;
+        const y1 = (((iy + 1) / (rows - 1)) * 2 - 1) * sy;
 
         const p00 = project(x0, y0, baseZ + c00.h * 0.45 * exag, w, h);
         const p10 = project(x1, y0, baseZ + c10.h * 0.45 * exag, w, h);
@@ -226,7 +209,8 @@ export function renderTerrain3D(container, rep) {
       ctx.stroke();
     }
 
-    // Draw runoff flow arrow across the slope
+    // Runoff arrow along the measured mean downslope direction
+    if (dx === null) return;
     const aStart = project(-dx * 0.55, -dy * 0.55, baseZ + 0.48 * exag, w, h);
     const aEnd = project(dx * 0.55, dy * 0.55, baseZ + 0.14 * exag, w, h);
     ctx.save();

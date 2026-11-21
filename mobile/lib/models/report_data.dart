@@ -1,13 +1,31 @@
+double? _num(dynamic v) => (v as num?)?.toDouble();
+
 class ReportData {
   final String headline;
   final String reason;
   final String decision;
-  final double waterPct;
+  final double? waterPct;
+  final String waterLabel;
+  final bool inSeason;
   final double? doseNetMm;
   final double? doseGrossMm;
   final double? m3Parcel;
-  final double rainNext3Mm;
-  final double et0Next7Mm;
+  final double? rainNext3Mm;
+  final double? et0Next7Mm;
+  // water balance of this crop and stage (FAO-56)
+  final int? rootDepthCm;
+  final double? tawRootMm;
+  final int? stressPct; // (1 − p)·100: below this share of available water the crop is stressed
+  final double? etcMmDay;
+  // nearest IMGW synoptic station (live, only for today's analysis)
+  final double? airTempC;
+  final double? windMs;
+  final String? synopStation;
+  final double? synopDistanceKm;
+  // Sentinel-1 radar: surface soil moisture on this parcel's dry–wet scale
+  final int? radarSsmPct;
+  final String? radarDate;
+  final double? parcelAreaHa;
   final ComparisonData? comparison;
 
   ReportData({
@@ -15,40 +33,74 @@ class ReportData {
     required this.reason,
     required this.decision,
     required this.waterPct,
+    required this.waterLabel,
+    required this.inSeason,
     this.doseNetMm,
     this.doseGrossMm,
     this.m3Parcel,
-    required this.rainNext3Mm,
-    required this.et0Next7Mm,
+    this.rainNext3Mm,
+    this.et0Next7Mm,
+    this.rootDepthCm,
+    this.tawRootMm,
+    this.stressPct,
+    this.etcMmDay,
+    this.airTempC,
+    this.windMs,
+    this.synopStation,
+    this.synopDistanceKm,
+    this.radarSsmPct,
+    this.radarDate,
+    this.parcelAreaHa,
     this.comparison,
   });
 
   factory ReportData.fromJson(Map<String, dynamic> json) {
     final advice = json['advice'] as Map<String, dynamic>? ?? {};
     final sim = advice['comparison'] as Map<String, dynamic>?;
+    final s1 = json['step1_assessment'] as Map<String, dynamic>? ?? {};
+    final wb = s1['water_balance'] as Map<String, dynamic>? ?? {};
+    final plan = (json['step3_irrigation'] as Map<String, dynamic>?)?['plan'] as Map<String, dynamic>?;
+    final synop = (s1['hydrology'] as Map<String, dynamic>?)?['synop'] as Map<String, dynamic>?;
+    final radar = (s1['sentinel1'] as Map<String, dynamic>?)?['latest'] as Map<String, dynamic>?;
+    final inSeason = wb['in_season'] == true;
+    final p = _num(plan?['p']);
+    final root = _num(wb['root_depth_m']);
 
     return ReportData(
       headline: advice['headline'] as String? ?? 'Brak zalecenia',
       reason: advice['reason'] as String? ?? '',
       decision: advice['decision'] as String? ?? 'none',
-      waterPct: (advice['water_pct'] as num?)?.toDouble() ?? 50.0,
-      doseNetMm: (advice['dose_net_mm'] as num?)?.toDouble(),
-      doseGrossMm: (advice['dose_gross_mm'] as num?)?.toDouble(),
-      m3Parcel: (advice['m3_parcel'] as num?)?.toDouble(),
-      rainNext3Mm: (advice['rain_next3_mm'] as num?)?.toDouble() ?? 0.0,
-      et0Next7Mm: (advice['et0_next7_mm'] as num?)?.toDouble() ?? 30.0,
+      waterPct: _num(advice['water_pct']),
+      waterLabel: advice['water_label'] as String? ?? 'woda dostępna dla korzeni',
+      inSeason: inSeason,
+      doseNetMm: _num(advice['dose_net_mm']),
+      doseGrossMm: _num(advice['dose_gross_mm']),
+      m3Parcel: _num(advice['m3_parcel']),
+      rainNext3Mm: _num(advice['rain_next3_mm']),
+      et0Next7Mm: _num(advice['et0_next7_mm']),
+      rootDepthCm: root != null ? (root * 100).round() : null,
+      tawRootMm: _num(wb['taw_root_mm']),
+      stressPct: (inSeason && p != null) ? ((1 - p) * 100).round() : null,
+      etcMmDay: inSeason ? _num(wb['etc_mm_day']) : null,
+      airTempC: _num(synop?['temperature_c']),
+      windMs: _num(synop?['wind_ms']),
+      synopStation: synop?['station'] as String?,
+      synopDistanceKm: _num(synop?['distance_km']),
+      radarSsmPct: (radar?['ssm_pct'] as num?)?.round(),
+      radarDate: radar?['date'] as String?,
+      parcelAreaHa: _num((json['parcel'] as Map<String, dynamic>?)?['area_ha']),
       comparison: sim != null ? ComparisonData.fromJson(sim) : null,
     );
   }
 }
 
 class Rain48hForecast {
-  final int probPct;
+  final int? probPct;
   final double precipMm;
   final String source;
-  final int tomorrowProbPct;
+  final int? tomorrowProbPct;
   final double tomorrowMm;
-  final int dayAfterProbPct;
+  final int? dayAfterProbPct;
   final double dayAfterMm;
 
   Rain48hForecast({
@@ -66,19 +118,19 @@ class Rain48hForecast {
     final d0 = days.isNotEmpty ? days[0] as Map<String, dynamic> : {};
     final d1 = days.length > 1 ? days[1] as Map<String, dynamic> : {};
     return Rain48hForecast(
-      probPct: (json['prob_pct'] as num?)?.round() ?? 0,
+      probPct: (json['prob_pct'] as num?)?.round(),
       precipMm: (json['precip_mm'] as num?)?.toDouble() ?? 0.0,
       source: json['source'] as String? ?? 'Open-Meteo API',
-      tomorrowProbPct: (d0['prob_pct'] as num?)?.round() ?? 0,
+      tomorrowProbPct: (d0['prob_pct'] as num?)?.round(),
       tomorrowMm: (d0['precip_mm'] as num?)?.toDouble() ?? 0.0,
-      dayAfterProbPct: (d1['prob_pct'] as num?)?.round() ?? 0,
+      dayAfterProbPct: (d1['prob_pct'] as num?)?.round(),
       dayAfterMm: (d1['precip_mm'] as num?)?.toDouble() ?? 0.0,
     );
   }
 }
 
 class ComparisonData {
-  final double netMm;
+  final double? netMm;
   final double nowWaterM3;
   final int nowStressDays;
   final double waitWaterM3;
@@ -112,7 +164,7 @@ class ComparisonData {
     final r48 = json['rain_48h'] as Map<String, dynamic>?;
 
     return ComparisonData(
-      netMm: (json['net_mm'] as num?)?.toDouble() ?? 25.0,
+      netMm: (json['net_mm'] as num?)?.toDouble(),
       nowWaterM3: (now['water_m3'] as num?)?.toDouble() ?? 0.0,
       nowStressDays: (now['stress_days'] as num?)?.toInt() ?? 0,
       waitWaterM3: (wait['water_m3'] as num?)?.toDouble() ?? 0.0,

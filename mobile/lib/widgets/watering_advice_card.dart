@@ -3,7 +3,7 @@ import '../models/report_data.dart';
 
 class WateringAdviceCard extends StatefulWidget {
   final ReportData report;
-  final Function(double grossMm) onLogWatering;
+  final Future<bool> Function(double netMm) onLogWatering;
 
   const WateringAdviceCard({
     super.key,
@@ -95,11 +95,11 @@ class _WateringAdviceCardState extends State<WateringAdviceCard> {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: _buildDoseBox('Urządzenie', '${a.doseGrossMm?.toStringAsFixed(0) ?? 33} mm', 'brutto'),
+                  child: _buildDoseBox('Urządzenie', a.doseGrossMm != null ? '${a.doseGrossMm!.toStringAsFixed(0)} mm' : '–', 'brutto'),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: _buildDoseBox('Całe pole', '${a.m3Parcel?.toStringAsFixed(0) ?? 4900} m³', 'łącznie'),
+                  child: _buildDoseBox('Całe pole', a.m3Parcel != null ? '${a.m3Parcel!.toStringAsFixed(0)} m³' : '–', 'łącznie'),
                 ),
               ],
             ),
@@ -145,7 +145,7 @@ class _WateringAdviceCardState extends State<WateringAdviceCard> {
                             border: Border.all(color: const Color(0xFFC2E5D2)),
                           ),
                           child: Text(
-                            'Szansa: ${rain48.probPct}% · ${rain48.precipMm.toStringAsFixed(1)} mm',
+                            'Szansa: ${rain48.probPct != null ? '${rain48.probPct}%' : 'brak danych'} · ${rain48.precipMm.toStringAsFixed(1)} mm',
                             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF146C43)),
                           ),
                         ),
@@ -153,7 +153,7 @@ class _WateringAdviceCardState extends State<WateringAdviceCard> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Jutro: ${rain48.tomorrowProbPct}% (${rain48.tomorrowMm.toStringAsFixed(1)} mm) · Pojutrze: ${rain48.dayAfterProbPct}% (${rain48.dayAfterMm.toStringAsFixed(1)} mm)',
+                      'Jutro: ${rain48.tomorrowProbPct != null ? '${rain48.tomorrowProbPct}%' : '–'} (${rain48.tomorrowMm.toStringAsFixed(1)} mm) · Pojutrze: ${rain48.dayAfterProbPct != null ? '${rain48.dayAfterProbPct}%' : '–'} (${rain48.dayAfterMm.toStringAsFixed(1)} mm)',
                       style: const TextStyle(fontSize: 11, color: Color(0xFF47574D)),
                     ),
                   ],
@@ -246,20 +246,22 @@ class _WateringAdviceCardState extends State<WateringAdviceCard> {
             width: double.infinity,
             height: 48,
             child: ElevatedButton.icon(
-              onPressed: _isSaving
+              onPressed: (_isSaving || a.doseNetMm == null)
                   ? null
                   : () async {
                       setState(() => _isSaving = true);
-                      await widget.onLogWatering(a.doseGrossMm ?? 33.0);
+                      final ok = await widget.onLogWatering(a.doseNetMm!);
                       setState(() {
                         _isSaving = false;
-                        _statusMsg = 'Zapisano wykonanie podlewania na działce.';
+                        _statusMsg = ok
+                            ? 'Zapisano podlewanie (${a.doseNetMm!.toStringAsFixed(0)} mm do gleby).'
+                            : 'Nie udało się zapisać podlewania – brak połączenia z serwerem.';
                       });
                     },
               icon: _isSaving
                   ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                   : const Icon(Icons.check_rounded, size: 18),
-              label: Text(_isSaving ? 'Zapisuję...' : 'Zapisz podlewanie (${(a.doseGrossMm ?? 33).toStringAsFixed(0)} mm)'),
+              label: Text(_isSaving ? 'Zapisuję...' : a.doseGrossMm != null ? 'Zapisz podlewanie (${a.doseGrossMm!.toStringAsFixed(0)} mm)' : 'Brak zaleconej dawki'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF146C43),
                 foregroundColor: Colors.white,

@@ -1,23 +1,29 @@
 import 'package:flutter/material.dart';
 
 class WeatherCard extends StatelessWidget {
-  final double rain3Mm;
-  final double et0Mm;
+  final double? rain3Mm;
+  final double? et0Mm;
   final String region;
-  final double airTempC;
-  final double soilTempC;
-  final int humidityPct;
-  final double windMs;
+  final double? airTempC;
+  final double? windMs;
+  final String? station;
+  final double? stationKm;
+  final double? etcMmDay;
+  final int? radarSsmPct;
+  final String? radarDate;
 
   const WeatherCard({
     super.key,
     required this.rain3Mm,
     required this.et0Mm,
     required this.region,
-    this.airTempC = 24.0,
-    this.soilTempC = 21.0,
-    this.humidityPct = 58,
-    this.windMs = 3.8,
+    this.airTempC,
+    this.windMs,
+    this.station,
+    this.stationKm,
+    this.etcMmDay,
+    this.radarSsmPct,
+    this.radarDate,
   });
 
   Color _tempColor(double c) {
@@ -35,9 +41,13 @@ class WeatherCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dailyEt0 = et0Mm / 7.0;
-    final et0Ratio = (dailyEt0 / 7.0).clamp(0.1, 1.0);
-    final hasRain = rain3Mm > 0.1;
+    final double? dailyEt0 = et0Mm != null ? et0Mm! / 7.0 : null;
+    // bar scale: 7 mm/day ≈ upper range of daily reference evapotranspiration in Poland
+    final et0Ratio = dailyEt0 != null ? (dailyEt0 / 7.0).clamp(0.03, 1.0) : 0.0;
+    final hasRain = (rain3Mm ?? 0) > 0.1;
+    final radarDay = (radarDate != null && radarDate!.length >= 10)
+        ? '${radarDate!.substring(8, 10)}.${radarDate!.substring(5, 7)}'
+        : null;
 
     return Container(
       decoration: BoxDecoration(
@@ -64,11 +74,14 @@ class WeatherCard extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    'IMGW & Open-Meteo · $region',
+                    station != null
+                        ? 'IMGW $station${stationKm != null ? ' (${stationKm!.round()} km)' : ''}'
+                        : 'IMGW & NASA POWER · $region',
                     style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7C71)),
                   ),
                 ],
               ),
+              if (airTempC != null)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
@@ -78,10 +91,10 @@ class WeatherCard extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.wb_sunny_outlined, size: 16, color: _tempColor(airTempC)),
+                    Icon(Icons.wb_sunny_outlined, size: 16, color: _tempColor(airTempC!)),
                     const SizedBox(width: 5),
                     Text(
-                      '+${airTempC.toStringAsFixed(0)}°C',
+                      '${airTempC! > 0 ? '+' : ''}${airTempC!.toStringAsFixed(1)}°C',
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -99,19 +112,19 @@ class WeatherCard extends StatelessWidget {
             children: [
               Expanded(
                 child: _kpiTile(
-                  'Temp. gleby (20 cm)',
-                  '+${soilTempC.toStringAsFixed(0)}°C',
-                  Icons.thermostat_outlined,
-                  _tempColor(soilTempC),
+                  'Zużycie wody przez uprawę',
+                  etcMmDay != null ? '${etcMmDay!.toStringAsFixed(1)} mm/d' : '–',
+                  Icons.grass_outlined,
+                  const Color(0xFF16A34A),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: _kpiTile(
-                  'Wilgotność pow.',
-                  '$humidityPct%',
+                  radarDay != null ? 'Wierzchnia gleba (radar, $radarDay)' : 'Wierzchnia gleba (radar)',
+                  radarSsmPct != null ? '$radarSsmPct%' : '–',
                   Icons.water_drop_outlined,
-                  _humidityColor(humidityPct),
+                  radarSsmPct != null ? _humidityColor(radarSsmPct!) : const Color(0xFF64748B),
                 ),
               ),
             ],
@@ -121,8 +134,8 @@ class WeatherCard extends StatelessWidget {
             children: [
               Expanded(
                 child: _kpiTile(
-                  'Wiatr na polu',
-                  '${windMs.toStringAsFixed(1)} m/s',
+                  'Wiatr (IMGW)',
+                  windMs != null ? '${windMs!.toStringAsFixed(1)} m/s' : '–',
                   Icons.air_rounded,
                   const Color(0xFF0284C7), // blue wind icon
                 ),
@@ -131,7 +144,7 @@ class WeatherCard extends StatelessWidget {
               Expanded(
                 child: _kpiTile(
                   'Opad (3 dni)',
-                  '${rain3Mm.toStringAsFixed(1)} mm',
+                  rain3Mm != null ? '${rain3Mm!.toStringAsFixed(1)} mm' : '–',
                   hasRain ? Icons.umbrella_rounded : Icons.cloud_outlined,
                   hasRain ? const Color(0xFF2563EB) : const Color(0xFF64748B),
                 ),
@@ -156,7 +169,10 @@ class WeatherCard extends StatelessWidget {
                       style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF47574D)),
                     ),
                     Text(
-                      '${dailyEt0.toStringAsFixed(1)} mm/d · wysokie',
+                      dailyEt0 == null
+                          ? '–'
+                          // classes for Polish conditions (summer peak ≈ 5–6 mm/d)
+                          : '${dailyEt0.toStringAsFixed(1)} mm/d · ${dailyEt0 < 2 ? 'niskie' : dailyEt0 < 4 ? 'umiarkowane' : 'wysokie'}',
                       style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFFD97706)),
                     ),
                   ],

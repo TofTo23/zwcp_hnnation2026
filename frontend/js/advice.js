@@ -26,16 +26,22 @@ export function renderAdvice(el, r) {
   const when = r.analysis_date === today ? `Zalecenie na dziś, ${new Date(r.analysis_date).toLocaleDateString('pl-PL')}`
     : `Analiza archiwalna na dzień ${new Date(r.analysis_date).toLocaleDateString('pl-PL')}`;
   const pct = Math.max(0, Math.min(100, a.water_pct ?? 0));
-  const dailyEt0 = a.et0_next7_mm ? a.et0_next7_mm / 7 : 4.6;
-  const et0Pct = Math.max(12, Math.min(100, (dailyEt0 / 7) * 100));
-
-  const statusCls = pct < 40 ? 'hp-badge-red' : pct <= 70 ? 'hp-badge-green' : 'hp-badge-blue';
-  const statusTxt = pct < 40 ? 'Deficyt wody' : pct <= 70 ? 'Optimum' : 'Pełny zapas';
+  const dailyEt0 = (a.et0_next7_mm !== null && a.et0_next7_mm !== undefined) ? a.et0_next7_mm / 7 : null;
+  // bar scale: 7 mm/day ≈ upper range of daily reference evapotranspiration in Poland
+  const et0Pct = dailyEt0 === null ? 0 : Math.max(3, Math.min(100, (dailyEt0 / 7) * 100));
   const rootCm = wb.root_depth_m ? Math.round(wb.root_depth_m * 100) : null;
   const tawMm = wb.taw_root_mm ?? null;
   const availMm = tawMm === null ? null : Math.max(0, Math.round(tawMm * (pct / 100)));
   const pFrac = r.step3_irrigation?.plan?.p;
   const stressPct = (pFrac !== undefined && pFrac !== null) ? Math.round((1 - pFrac) * 100) : null;
+  // Gauge zones from the water balance of this crop and stage: stress below (1 − p)·100 % of available water
+  // (FAO-56 Ks < 1); "full" above 90 % – the refill target of the irrigation plan.
+  const FULL = 90;
+  const thr = wb.in_season && stressPct !== null ? Math.min(stressPct, FULL - 5) : null;
+  const statusCls = thr === null ? (pct >= FULL ? 'hp-badge-blue' : 'hp-badge-green')
+    : pct < thr ? 'hp-badge-red' : pct < FULL ? 'hp-badge-green' : 'hp-badge-blue';
+  const statusTxt = thr === null ? (pct >= FULL ? 'Pełny zapas' : 'Poza sezonem uprawy')
+    : pct < thr ? 'Stres wodny' : pct < FULL ? 'Bez stresu' : 'Pełny zapas';
   const synop = r.step1_assessment?.hydrology?.synop || null;
   const s1 = r.step1_assessment?.sentinel1 || {};
   const s1l = s1.latest || null;
@@ -64,22 +70,22 @@ export function renderAdvice(el, r) {
 
       <div class="hp-hero-readout">
         <strong>${n0(pct)}%</strong>
-        <span>wody łatwo dostępnej (RAW)</span>
+        <span>${esc(a.water_label || 'woda dostępna dla korzeni')}</span>
       </div>
 
       <div class="hp-seg-wrap" role="img" aria-label="Wilgotność gleby ${n0(pct)}%">
         <div class="hp-seg-bar">
-          <div class="hp-seg-red"></div>
-          <div class="hp-seg-green"></div>
-          <div class="hp-seg-blue"></div>
+          <div class="hp-seg-red" style="flex:${thr === null ? 0 : thr}"></div>
+          <div class="hp-seg-green" style="flex:${thr === null ? FULL : FULL - thr}"></div>
+          <div class="hp-seg-blue" style="flex:${100 - FULL}"></div>
         </div>
         <div class="hp-seg-pin" style="left: ${pct}%"></div>
       </div>
 
       <div class="hp-seg-labels">
-        <span class="lbl-red">Stres (&lt;40%)</span>
-        <span class="lbl-green">Optimum (40–70%)</span>
-        <span class="lbl-blue">Zapas (&gt;70%)</span>
+        <span class="lbl-red">${thr === null ? '' : `Stres (&lt;${thr}%)`}</span>
+        <span class="lbl-green">${thr === null ? 'Zapas w profilu glebowym' : `Bez stresu (${thr}–${FULL}%)`}</span>
+        <span class="lbl-blue">Pełny (&gt;${FULL}%)</span>
       </div>
 
       <div class="hp-mini-strip">
@@ -136,7 +142,7 @@ export function renderAdvice(el, r) {
       <div class="hp-et0-box">
         <div class="hp-et0-head">
           <span>Parowanie dzienne (ET0)</span>
-          <strong>${n1(dailyEt0)} mm/d (${n0(a.et0_next7_mm)} mm / 7 dni)</strong>
+          <strong>${dailyEt0 === null ? '–' : `${n1(dailyEt0)} mm/d (${n0(a.et0_next7_mm)} mm / 7 dni)`}</strong>
         </div>
         <div class="hp-et0-track"><div class="hp-et0-fill" style="width:${et0Pct}%"></div></div>
       </div>

@@ -18,6 +18,7 @@ import asyncio
 import concurrent.futures as cf
 import heapq
 import math
+import warnings
 
 import numpy as np
 import rasterio
@@ -239,6 +240,7 @@ def analyse(dem: np.ndarray, transform, crs_metric: bool, parcel_geom: dict, src
     else:
         mean_dir = None
     dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+    grid = _relief_grid(dem, inside, dep_mask, dx, dy)
     return {
         "source": src_name,
         "resolution_m": round(res_m, 1),
@@ -253,8 +255,35 @@ def analyse(dem: np.ndarray, transform, crs_metric: bool, parcel_geom: dict, src
         "depression_share": round(float(dep_mask.sum() / max(inside.sum(), 1)), 3),
         "depression_volume_m3": round(sum(f["properties"]["volume_m3"] for f in depressions)),
         "twi_mean": round(float(np.nanmean(twi[inside])), 2) if inside.any() else None,
+        "downslope_azimuth_deg": round(mean_dir) if mean_dir is not None else None,
+        "relief_grid": grid,
         "features": {"type": "FeatureCollection", "features": depressions[:8] + wet[:10] + flow[:15] + outlets},
     }
+
+
+def _relief_grid(dem: np.ndarray, inside: np.ndarray, dep_mask: np.ndarray, dx: float, dy: float,
+                 max_cells: int = 40) -> dict | None:
+    """Real elevation of the parcel for the 3D preview: the DEM cropped to the parcel's bounding box and
+    block-averaged to at most `max_cells` × `max_cells` (north up). Cells outside the parcel are null."""
+    rows, cols = np.where(inside)
+    if rows.size < 4:
+        return None
+    r0, r1, c0, c1 = rows.min(), rows.max() + 1, cols.min(), cols.max() + 1
+    sub, ins, dep = dem[r0:r1, c0:c1], inside[r0:r1, c0:c1], dep_mask[r0:r1, c0:c1]
+    f = max(1, int(np.ceil(max(sub.shape) / max_cells)))
+    nr, nc = int(np.ceil(sub.shape[0] / f)), int(np.ceil(sub.shape[1] / f))
+    pad = ((0, nr * f - sub.shape[0]), (0, nc * f - sub.shape[1]))
+    sub = np.pad(sub, pad, constant_values=np.nan).reshape(nr, f, nc, f)
+    ins = np.pad(ins, pad, constant_values=False).reshape(nr, f, nc, f).mean(axis=(1, 3))
+    dep = np.pad(dep, pad, constant_values=False).reshape(nr, f, nc, f).mean(axis=(1, 3))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN blocks outside the DEM
+        elev = np.nanmean(sub, axis=(1, 3))
+    ok = (ins >= 0.5) & np.isfinite(elev)
+    return {"rows": nr, "cols": nc, "cell_x_m": round(dx * f, 1), "cell_y_m": round(dy * f, 1),
+            "elev": [[round(float(elev[i, j]), 2) if ok[i, j] else None for j in range(nc)] for i in range(nr)],
+            "depression": [[1 if ok[i, j] and dep[i, j] >= 0.3 else 0 for j in range(nc)] for i in range(nr)]}
+
 
 
 _inflight: dict[str, asyncio.Task] = {}
@@ -275,8 +304,8 @@ async def _gugik_full(geom: dict, key: str) -> dict:
 async def terrain(geom: dict, deadline_s: float = 14.0) -> dict:
     """High-resolution GUGiK NMT if it arrives within the deadline; otherwise Copernicus DEM. A slow GUGiK
     request is not cancelled – it finishes in the background and is cached for the next analysis."""
-    key_g = cache.key("terrain-gugik-v1", geom)
-    key_c = cache.key("terrain-cop-v1", geom)
+    key_g = cache.key("terrain-gugik-v2", geom)
+    key_c = cache.key("terrain-cop-v2", geom)
     hit = cache.get(key_g)
     if hit is not None:
         return hit

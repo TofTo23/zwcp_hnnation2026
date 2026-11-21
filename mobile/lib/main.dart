@@ -147,12 +147,12 @@ class WelcomeSetupScreen extends StatelessWidget {
               TextButton(
                 onPressed: () {
                   final demoConfig = ParcelConfig(
-                    apiBaseUrl: 'https://hydroplon.pl',
-                    parcelId: '141201_1.0001.273/12',
+                    apiBaseUrl: '', // set by the QR code of the web app (address of the HydroPlon server)
+                    parcelId: '040301_2.0010.273/12',
                     cropId: 'ziemniak',
                     cropName: 'Ziemniak',
                     region: 'Zielonka 273/12',
-                    areaHa: 14.85,
+                    areaHa: 0.30,
                   );
                   Navigator.of(context).pushReplacement(
                     MaterialPageRoute(builder: (_) => HomeScreen(config: demoConfig)),

@@ -1,12 +1,12 @@
 // Leaflet map: Esri Light Gray Canvas (clean SaaS default, no watermarks), orthophoto (Geoportal), OSM, cadastral parcels (KIEG), IUNG soil categories, analysis layers.
 /* global L */
 
-const CLUSTERS = [
-  { name: 'Mazowsze', count: '45+', lat: 52.28, lon: 21.02, parcel: 'Zielonka 273/12', info: '45 stacji meteo & wodowskazów IMGW' },
-  { name: 'Wielkopolska', count: '60+', lat: 52.38, lon: 16.95, parcel: 'Kórnik 45/2', info: '60 punktów monitoringu suszy IUNG' },
-  { name: 'Kujawy', count: '35+', lat: 52.80, lon: 18.25, parcel: 'Inowrocław 12/8', info: 'Rejon intensywnego rolnictwa i niedoborów opadowych' },
-  { name: 'Dolny Śląsk', count: '30+', lat: 51.10, lon: 17.02, parcel: 'Trzebnica 88/1', info: '30 agrometeorologicznych stacji pomiarowych' },
-  { name: 'Lubelszczyzna', count: '40+', lat: 51.24, lon: 22.55, parcel: 'Puławy 104/3', info: 'Centrum badawcze IUNG-PIB (SMSR)' }
+// Example parcels (verified in ULDK) – markers on the start view; click → analysis of that parcel
+const EXAMPLES = [
+  { id: '040301_2.0010.273/12', name: 'Zielonka 273/12', place: 'gm. Białe Błota, woj. kujawsko-pomorskie', area: 0.3, lat: 53.05014, lon: 17.95032 },
+  { id: '302503_2.0017.16', name: 'Skoraczew 16', place: 'gm. Nowe Miasto nad Wartą, woj. wielkopolskie', area: 11.86, lat: 52.01837, lon: 17.31163 },
+  { id: '140105_2.0003.148', name: 'Kolonia Bobrek 148', place: 'gm. Stromiec, woj. mazowieckie', area: 1.27, lat: 51.61878, lon: 21.05189 },
+  { id: '121405_5.0008.4/5', name: 'Kadzice 4/5', place: 'gm. Proszowice, woj. małopolskie', area: 0.55, lat: 50.24997, lon: 20.34944 }
 ];
 
 export function createMap(el, onClick) {
@@ -78,22 +78,22 @@ export function createMap(el, onClick) {
   L.control.layers(baseLayers, overlayLayers, { collapsed: true, position: 'topright' }).addTo(map);
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
 
-  // Add Dribbble-inspired dark circular cluster markers on initial view
+  // Markers of the example parcels on the start view (real, verified parcels)
   const clusterGroup = L.layerGroup();
-  CLUSTERS.forEach(c => {
+  EXAMPLES.forEach((c, k) => {
     const icon = L.divIcon({
       className: 'map-cluster-pin',
-      html: `<span>${c.count}</span>`,
+      html: `<span>${k + 1}</span>`,
       iconSize: [40, 40],
       iconAnchor: [20, 20]
     });
 
-    const m = L.marker([c.lat, c.lon], { icon }).addTo(clusterGroup);
+    const m = L.marker([c.lat, c.lon], { icon, title: `Przykładowa działka: ${c.name}` }).addTo(clusterGroup);
     m.bindPopup(`
       <div class="cluster-popup">
-        <strong>${c.name}</strong>
-        <p>${c.info}</p>
-        <button type="button" class="btn-cluster-pick" data-q="${c.parcel}">Sprawdź pole w tym rejonie</button>
+        <strong>Przykład: ${c.name}</strong>
+        <p>${c.place} · ${c.area.toLocaleString('pl-PL')} ha<br><small>${c.id}</small></p>
+        <button type="button" class="btn-cluster-pick" data-q="${c.id}">Wybierz tę działkę</button>
       </div>
     `);
   });

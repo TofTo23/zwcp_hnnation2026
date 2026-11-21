@@ -6,7 +6,7 @@ class ParcelConfig {
   final String cropId;
   final String cropName;
   final String region;
-  final double areaHa;
+  final double? areaHa; // from the QR code of the web app; the report's own area takes precedence
 
   ParcelConfig({
     required this.apiBaseUrl,
@@ -14,17 +14,17 @@ class ParcelConfig {
     required this.cropId,
     required this.cropName,
     required this.region,
-    required this.areaHa,
+    this.areaHa,
   });
 
   factory ParcelConfig.fromJson(Map<String, dynamic> json) {
     return ParcelConfig(
-      apiBaseUrl: json['api'] as String? ?? 'https://hydroplon.pl',
+      apiBaseUrl: json['api'] as String? ?? '',
       parcelId: json['parcel'] as String? ?? json['parcel_id'] as String? ?? '',
       cropId: json['crop'] as String? ?? 'ziemniak',
       cropName: json['crop_name'] as String? ?? 'Ziemniak',
       region: json['region'] as String? ?? 'Moje Pole',
-      areaHa: (json['area_ha'] as num?)?.toDouble() ?? 10.0,
+      areaHa: (json['area_ha'] as num?)?.toDouble(),
     );
   }
 
@@ -48,12 +48,12 @@ class ParcelConfig {
       final uri = Uri.tryParse(raw);
       if (uri != null && uri.queryParameters.isNotEmpty) {
         return ParcelConfig(
-          apiBaseUrl: uri.queryParameters['api'] ?? 'https://hydroplon.pl',
+          apiBaseUrl: uri.queryParameters['api'] ?? '',
           parcelId: uri.queryParameters['parcel'] ?? '',
           cropId: uri.queryParameters['crop'] ?? 'ziemniak',
           cropName: uri.queryParameters['crop_name'] ?? 'Ziemniak',
           region: uri.queryParameters['region'] ?? 'Moje Pole',
-          areaHa: double.tryParse(uri.queryParameters['area_ha'] ?? '10') ?? 10.0,
+          areaHa: double.tryParse(uri.queryParameters['area_ha'] ?? ''),
         );
       }
     }

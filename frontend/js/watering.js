@@ -21,11 +21,11 @@ function parcelCentroid(rep) {
 function renderRainBanner(box, rain) {
   if (!rain) return;
   const prob = rain.prob_pct !== null && rain.prob_pct !== undefined ? `${Math.round(rain.prob_pct)}%` : 'brak danych';
-  const mm = number(rain.precip_mm ?? 0);
+  const mm = rain.precip_mm !== null && rain.precip_mm !== undefined ? number(rain.precip_mm) : '–';
   const daysHtml = (rain.days || []).map((d, i) => {
     const label = i === 0 ? 'Jutro' : i === 1 ? 'Pojutrze' : d.date;
     const pTxt = d.prob_pct !== null && d.prob_pct !== undefined ? `${Math.round(d.prob_pct)}%` : '–';
-    return `<span class="rf-day-chip">${label}: <b>${pTxt}</b> · ${number(d.precip_mm)} mm</span>`;
+    return `<span class="rf-day-chip">${label}: <b>${pTxt}</b> · ${d.precip_mm !== null && d.precip_mm !== undefined ? number(d.precip_mm) : "–"} mm</span>`;
   }).join('');
   box.innerHTML = `
     <div class="rain-forecast-48h">
@@ -46,32 +46,7 @@ function compare(el, rep) {
     <label><input type="checkbox"> Jeśli deszcz ominie pole przez kolejne dwa dni</label>
     <div class="sim-table-slot" aria-live="polite"></div>`;
   const rainSlot = el.querySelector('.rain-forecast-slot');
-  if (sim.rain_48h) {
-    renderRainBanner(rainSlot, sim.rain_48h);
-  } else {
-    const pt = parcelCentroid(rep);
-    if (pt) {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${pt.lat.toFixed(4)}&longitude=${pt.lon.toFixed(4)}&daily=precipitation_sum,precipitation_probability_max&forecast_days=3&timezone=Europe/Warsaw`;
-      fetch(url).then(r => r.ok ? r.json() : null).then(data => {
-        const d = data?.daily;
-        if (!d || !d.time || d.time.length < 3) return;
-        const p1 = d.precipitation_probability_max?.[1] ?? 0;
-        const p2 = d.precipitation_probability_max?.[2] ?? 0;
-        const m1 = d.precipitation_sum?.[1] ?? 0;
-        const m2 = d.precipitation_sum?.[2] ?? 0;
-        const combined = Math.round((1 - (1 - p1 / 100) * (1 - p2 / 100)) * 100);
-        renderRainBanner(rainSlot, {
-          prob_pct: combined,
-          precip_mm: Math.round((m1 + m2) * 10) / 10,
-          source: 'Open-Meteo API',
-          days: [
-            { date: d.time[1], prob_pct: p1, precip_mm: m1 },
-            { date: d.time[2], prob_pct: p2, precip_mm: m2 }
-          ]
-        });
-      }).catch(() => {});
-    }
-  }
+  if (sim.rain_48h) renderRainBanner(rainSlot, sim.rain_48h);  // 48 h rain forecast from the backend
   const checkbox = el.querySelector('input');
   const tableSlot = el.querySelector('.sim-table-slot');
   function update() {

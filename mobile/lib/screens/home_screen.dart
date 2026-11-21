@@ -20,6 +20,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late ParcelConfig _currentConfig;
   late ApiService _api;
   ReportData? _report;
+  String? _error;
   bool _isLoading = true;
   int _navIdx = 0;
 
@@ -32,12 +33,23 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadReport() async {
-    setState(() => _isLoading = true);
-    final rep = await _api.fetchReport();
     setState(() {
-      _report = rep;
-      _isLoading = false;
+      _isLoading = true;
+      _error = null;
     });
+    try {
+      final rep = await _api.fetchReport();
+      setState(() {
+        _report = rep;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        _report = null;
+        _error = e.toString();
+        _isLoading = false;
+      });
+    }
   }
 
   void _scanNewParcel() async {
@@ -108,6 +120,26 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: Color(0xFF146C43)))
+          : _error != null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.cloud_off_rounded, size: 40, color: Color(0xFF6B7C71)),
+                    const SizedBox(height: 12),
+                    Text(_error!, textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 14, color: Color(0xFF14211A))),
+                    const SizedBox(height: 16),
+                    Wrap(spacing: 10, alignment: WrapAlignment.center, children: [
+                      ElevatedButton(onPressed: _loadReport, child: const Text('Spróbuj ponownie')),
+                      OutlinedButton(onPressed: _scanNewParcel, child: const Text('Zeskanuj kod QR')),
+                    ]),
+                  ],
+                ),
+              ),
+            )
           : RefreshIndicator(
               color: const Color(0xFF146C43),
               onRefresh: _loadReport,
@@ -136,7 +168,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           ],
                         ),
                         Text(
-                          '${_currentConfig.areaHa.toStringAsFixed(1)} ha',
+                          (_report?.parcelAreaHa ?? _currentConfig.areaHa) != null
+                              ? '${(_report?.parcelAreaHa ?? _currentConfig.areaHa)!.toStringAsFixed(2)} ha'
+                              : '',
                           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF146C43)),
                         ),
                       ],
@@ -149,6 +183,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     SoilCylindersCard(
                       waterPct: _report!.waterPct,
                       cropName: _currentConfig.cropName,
+                      waterLabel: _report!.waterLabel,
+                      inSeason: _report!.inSeason,
+                      rootDepthCm: _report!.rootDepthCm,
+                      tawRootMm: _report!.tawRootMm,
+                      stressPct: _report!.stressPct,
                     ),
                   const SizedBox(height: 14),
 
@@ -158,6 +197,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       rain3Mm: _report!.rainNext3Mm,
                       et0Mm: _report!.et0Next7Mm,
                       region: _currentConfig.region,
+                      airTempC: _report!.airTempC,
+                      windMs: _report!.windMs,
+                      station: _report!.synopStation,
+                      stationKm: _report!.synopDistanceKm,
+                      etcMmDay: _report!.etcMmDay,
+                      radarSsmPct: _report!.radarSsmPct,
+                      radarDate: _report!.radarDate,
                     ),
                   const SizedBox(height: 14),
 
