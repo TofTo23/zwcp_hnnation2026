@@ -22,11 +22,12 @@ class HydroPlonApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF15803D),
-          primary: const Color(0xFF15803D),
+          seedColor: const Color(0xFF109E6B),
+          primary: const Color(0xFF109E6B),
+          secondary: const Color(0xFFE89A4E),
         ),
         useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF8FAFC),
+        scaffoldBackgroundColor: Colors.white,
       ),
       home: initialConfig != null
           ? HomeScreen(config: initialConfig!)
@@ -54,19 +55,18 @@ class WelcomeSetupScreen extends StatelessWidget {
                 width: 80,
                 height: 80,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFECFDF5),
+                  color: const Color(0xFFF7F6F2),
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: const Color(0xFFA7F3D0)),
                 ),
-                child: const Icon(Icons.water_drop_rounded, size: 44, color: Color(0xFF15803D)),
+                child: const Icon(Icons.water_drop_rounded, size: 40, color: Color(0xFF109E6B)),
               ),
               const SizedBox(height: 24),
               const Text(
                 'HydroPlon Mobilny',
                 style: TextStyle(
                   fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF222222),
                   letterSpacing: -0.5,
                 ),
               ),
@@ -76,41 +76,40 @@ class WelcomeSetupScreen extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 14,
-                  color: Color(0xFF64748B),
+                  color: Color(0xFF8C8980),
                   height: 1.5,
                 ),
               ),
               const Spacer(),
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  color: const Color(0xFFF7F6F2),
+                  borderRadius: BorderRadius.circular(20),
                 ),
                 child: const Column(
                   children: [
                     Row(
                       children: [
-                        Icon(Icons.qr_code_2_rounded, color: Color(0xFF15803D)),
-                        SizedBox(width: 10),
+                        Icon(Icons.qr_code_2_rounded, color: Color(0xFFE89A4E)),
+                        SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             '1. Wybierz pole na stronie HydroPlon w przeglądarce.',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: Color(0xFF222222)),
                           ),
                         ),
                       ],
                     ),
-                    SizedBox(height: 10),
+                    SizedBox(height: 12),
                     Row(
                       children: [
-                        Icon(Icons.camera_alt_rounded, color: Color(0xFF15803D)),
-                        SizedBox(width: 10),
+                        Icon(Icons.camera_alt_outlined, color: Color(0xFF109E6B)),
+                        SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             '2. Kliknij "Aplikacja mobilna (QR)" i skieruj aparat na kod.',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: Color(0xFF222222)),
                           ),
                         ),
                       ],
@@ -136,11 +135,11 @@ class WelcomeSetupScreen extends StatelessWidget {
                   icon: const Icon(Icons.qr_code_scanner_rounded),
                   label: const Text('Zeskanuj kod QR działki'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF15803D),
+                    backgroundColor: const Color(0xFF109E6B),
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     elevation: 0,
-                    textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                    textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                   ),
                 ),
               ),
@@ -151,7 +150,7 @@ class WelcomeSetupScreen extends StatelessWidget {
                     apiBaseUrl: 'https://hydroplon.pl',
                     parcelId: '141201_1.0001.273/12',
                     cropId: 'ziemniak',
-                    cropName: 'Ziemniak (średniopóźny)',
+                    cropName: 'Ziemniak',
                     region: 'Zielonka 273/12',
                     areaHa: 14.85,
                   );
@@ -161,7 +160,7 @@ class WelcomeSetupScreen extends StatelessWidget {
                 },
                 child: const Text(
                   'Uruchom wersję demonstracyjną (Zielonka 273/12)',
-                  style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                  style: TextStyle(color: Color(0xFF8C8980), fontSize: 13),
                 ),
               ),
               const SizedBox(height: 12),
