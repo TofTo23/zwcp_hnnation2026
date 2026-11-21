@@ -1,0 +1,160 @@
+import 'package:flutter/material.dart';
+
+class WeatherCard extends StatelessWidget {
+  final double rain3Mm;
+  final double et0Mm;
+  final String region;
+
+  const WeatherCard({
+    super.key,
+    required this.rain3Mm,
+    required this.et0Mm,
+    required this.region,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final dailyEt0 = et0Mm / 7.0;
+    final et0Ratio = (dailyEt0 / 7.0).clamp(0.1, 1.0);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFE4E9E5)),
+      ),
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Warunki agrometeo',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF14211A),
+                    ),
+                  ),
+                  Text(
+                    'IMGW & Open-Meteo · $region',
+                    style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7C71)),
+                  ),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF5F7F5),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFE4E9E5)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.wb_sunny_outlined, size: 16, color: Color(0xFFD97706)),
+                    SizedBox(width: 5),
+                    Text(
+                      '+24°C',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF14211A),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          // 2x2 Modern SaaS Bento Grid
+          Row(
+            children: [
+              Expanded(child: _kpiTile('Temp. gleby (20 cm)', '+21°C', Icons.thermostat_outlined)),
+              const SizedBox(width: 10),
+              Expanded(child: _kpiTile('Wilgotność pow.', '58%', Icons.water_drop_outlined)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: _kpiTile('Wiatr na polu', '3.8 m/s', Icons.air_rounded)),
+              const SizedBox(width: 10),
+              Expanded(child: _kpiTile('Opad (3 dni)', '${rain3Mm.toStringAsFixed(0)} mm', Icons.grain_rounded)),
+            ],
+          ),
+          const SizedBox(height: 14),
+          // Evaporative Demand Bar (Original HydroPlon ET0 indicator)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF5F7F5),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Parowanie dzienne (ET0)',
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF47574D)),
+                    ),
+                    Text(
+                      '${dailyEt0.toStringAsFixed(1)} mm/d · wysokie',
+                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFFD97706)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: et0Ratio,
+                    minHeight: 6,
+                    backgroundColor: const Color(0xFFE4E9E5),
+                    valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFD97706)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _kpiTile(String label, String value, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5F7F5),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: const Color(0xFF146C43)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(fontSize: 10.5, color: Color(0xFF6B7C71))),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF14211A)),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

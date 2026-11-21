@@ -9,3 +9,5 @@ ml/data/
 .DS_Store
 .claude/
 .pytest_cache/
+.venv-gpu/
+ml/results/*.log
