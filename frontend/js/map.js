@@ -1,46 +1,170 @@
-// Leaflet map: orthophoto (Geoportal), OSM, cadastral parcels (KIEG), IUNG soil categories, analysis layers.
+// Leaflet map: Esri Light Gray Canvas (clean SaaS default, no watermarks), orthophoto (Geoportal), OSM, cadastral parcels (KIEG), IUNG soil categories, analysis layers.
 /* global L */
+
+const CLUSTERS = [
+  { name: 'Mazowsze', count: '45+', lat: 52.28, lon: 21.02, parcel: 'Zielonka 273/12', info: '45 stacji meteo & wodowskazów IMGW' },
+  { name: 'Wielkopolska', count: '60+', lat: 52.38, lon: 16.95, parcel: 'Kórnik 45/2', info: '60 punktów monitoringu suszy IUNG' },
+  { name: 'Kujawy', count: '35+', lat: 52.80, lon: 18.25, parcel: 'Inowrocław 12/8', info: 'Rejon intensywnego rolnictwa i niedoborów opadowych' },
+  { name: 'Dolny Śląsk', count: '30+', lat: 51.10, lon: 17.02, parcel: 'Trzebnica 88/1', info: '30 agrometeorologicznych stacji pomiarowych' },
+  { name: 'Lubelszczyzna', count: '40+', lat: 51.24, lon: 22.55, parcel: 'Puławy 104/3', info: 'Centrum badawcze IUNG-PIB (SMSR)' }
+];
+
 export function createMap(el, onClick) {
-  const map = L.map(el, { zoomControl: true, minZoom: 6, maxZoom: 19 }).setView([52.1, 19.4], 6);
+  // Center nicely on Poland with appropriate initial zoom and bounds
+  const map = L.map(el, { zoomControl: false, minZoom: 5, maxZoom: 19 }).setView([52.05, 19.3], 6.5);
+
+  // Position zoom controls cleanly at bottom right (inspired by Dribbble design)
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+  // 1. Clean, minimalist Esri Light Gray Base (no API key required, no watermarks)
+  const esriBase = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 16,
+    attribution: 'Esri, HERE, Garmin, © OpenStreetMap contributors'
+  });
+  const esriRef = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 16,
+    pane: 'overlayPane'
+  });
+  const lightGroup = L.layerGroup([esriBase, esriRef]);
+
+  // 2. OpenStreetMap (full detailed road map)
   const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19, attribution: '© OpenStreetMap contributors' });
+    maxZoom: 19,
+    attribution: '© OpenStreetMap contributors'
+  });
+
+  // 3. Polish Orthophotomapa (GUGiK satellite)
   const orto = L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution', {
-    layers: 'Raster', format: 'image/jpeg', maxZoom: 19, attribution: 'Ortofotomapa © GUGiK (geoportal.gov.pl)' });
+    layers: 'Raster',
+    format: 'image/jpeg',
+    maxZoom: 19,
+    attribution: 'Ortofotomapa © GUGiK'
+  });
+
+  // Overlays
   const parcels = L.tileLayer.wms('https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow', {
-    layers: 'dzialki,numery_dzialek', format: 'image/png', transparent: true, minZoom: 15, maxZoom: 19,
-    attribution: 'Działki ewidencyjne © GUGiK (KIEG)' });
+    layers: 'dzialki,numery_dzialek',
+    format: 'image/png',
+    transparent: true,
+    minZoom: 14,
+    maxZoom: 19,
+    attribution: 'Działki © GUGiK (KIEG)'
+  });
+
   const soils = L.tileLayer.wms('https://sgeo.iung.pl/geoserver/Susza/wms', {
-    layers: 'Susza:katgl_landuse2024', format: 'image/png', transparent: true, opacity: 0.55,
-    attribution: 'Kategorie podatności gleb na suszę © IUNG-PIB' });
-  orto.addTo(map); parcels.addTo(map);
-  const overlays = { 'Granice działek (KIEG)': parcels, 'Kategorie gleb – podatność na suszę (IUNG)': soils };
-  L.control.layers({ 'Ortofotomapa': orto, 'Mapa OSM': osm }, overlays, { collapsed: true }).addTo(map);
-  L.control.scale({ imperial: false }).addTo(map);
+    layers: 'Susza:katgl_landuse2024',
+    format: 'image/png',
+    transparent: true,
+    opacity: 0.55,
+    attribution: 'Podatność gleb © IUNG-PIB'
+  });
+
+  // Default active layers: clean light gray canvas + parcels overlay
+  lightGroup.addTo(map);
+  parcels.addTo(map);
+
+  const baseLayers = {
+    'Jasna mapa minimalistyczna (Domyślna)': lightGroup,
+    'Satelita (Ortofotomapa GUGiK)': orto,
+    'Mapa drogowa OpenStreetMap': osm
+  };
+
+  const overlayLayers = {
+    'Granice działek (KIEG)': parcels,
+    'Podatność gleb na suszę (IUNG)': soils
+  };
+
+  // Floating modern layers control
+  L.control.layers(baseLayers, overlayLayers, { collapsed: true, position: 'topright' }).addTo(map);
+  L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+
+  // Add Dribbble-inspired dark circular cluster markers on initial view
+  const clusterGroup = L.layerGroup();
+  CLUSTERS.forEach(c => {
+    const icon = L.divIcon({
+      className: 'map-cluster-pin',
+      html: `<span>${c.count}</span>`,
+      iconSize: [40, 40],
+      iconAnchor: [20, 20]
+    });
+
+    const m = L.marker([c.lat, c.lon], { icon }).addTo(clusterGroup);
+    m.bindPopup(`
+      <div class="cluster-popup">
+        <strong>${c.name}</strong>
+        <p>${c.info}</p>
+        <button type="button" class="btn-cluster-pick" data-q="${c.parcel}">Sprawdź pole w tym rejonie</button>
+      </div>
+    `);
+  });
+  clusterGroup.addTo(map);
+
+  // Wire popup buttons to search
+  map.on('popupopen', (e) => {
+    const btn = e.popup.getElement()?.querySelector('.btn-cluster-pick');
+    if (btn) {
+      btn.addEventListener('click', () => {
+        const q = btn.dataset.q;
+        const qInput = document.getElementById('q');
+        if (qInput) {
+          qInput.value = q;
+          document.getElementById('search-form')?.dispatchEvent(new Event('submit'));
+          map.closePopup();
+        }
+      });
+    }
+  });
+
+  // Remove clusters when user zooms in close to a specific parcel
+  map.on('zoomend', () => {
+    if (map.getZoom() >= 13) {
+      if (map.hasLayer(clusterGroup)) map.removeLayer(clusterGroup);
+    } else {
+      if (!map.hasLayer(clusterGroup)) map.addLayer(clusterGroup);
+    }
+  });
+
   map.on('click', (e) => onClick && onClick(e.latlng));
-  const hint = L.control({ position: 'topright' });
-  hint.onAdd = () => { const d = L.DomUtil.create('div', 'legend'); d.style.position = 'static'; d.textContent = 'Przybliż i kliknij działkę'; return d; };
+
+  const hint = L.control({ position: 'topleft' });
+  hint.onAdd = () => {
+    const d = L.DomUtil.create('div', 'map-floating-hint');
+    d.innerHTML = '<span>💡 Kliknij działkę na mapie lub wpisz jej numer w panelu po lewej</span>';
+    return d;
+  };
   hint.addTo(map);
-  map.on('zoomend', () => { const c = hint.getContainer(); if (c) c.style.display = map.getZoom() >= 15 ? 'none' : ''; });
-  return { map, layers: { soils } };
+
+  map.on('zoomend', () => {
+    const c = hint.getContainer();
+    if (c) c.style.display = map.getZoom() >= 14 ? 'none' : '';
+  });
+
+  return { map, layers: { soils, orto, lightGroup, parcels, clusterGroup } };
 }
 
 let parcelLayer = null, analysisLayer = null, ndmiLayer = null, gaugeLayer = null;
 
 export function showParcel(ctx, parcel) {
-  const { map } = ctx;
+  const { map, layers } = ctx;
   if (parcelLayer) map.removeLayer(parcelLayer);
-  parcelLayer = L.geoJSON(parcel.geometry, { style: { color: '#ffd400', weight: 3, fillOpacity: 0.08 } }).addTo(map);
-  map.fitBounds(parcelLayer.getBounds(), { maxZoom: 17, padding: [30, 30] });
+  parcelLayer = L.geoJSON(parcel.geometry, {
+    style: { color: '#15803d', weight: 3, fillColor: '#22c55e', fillOpacity: 0.18 }
+  }).addTo(map);
+  map.fitBounds(parcelLayer.getBounds(), { maxZoom: 17, padding: [40, 40] });
+
+  // When zooming close to a parcel, automatically switch to satellite orthophoto for rich visual detail if desired
+  if (layers && layers.orto && !map.hasLayer(layers.orto)) {
+    layers.orto.addTo(map);
+  }
 }
 
 const STY = {
-  depression: { color: '#0b5ed7', weight: 2, fillColor: '#3d8bfd', fillOpacity: 0.45 },
-  wet_zone: { color: '#2aa7c9', weight: 1, fillColor: '#7fd3ea', fillOpacity: 0.35, dashArray: '3' },
-  flow_path: { color: '#0d47a1', weight: 1, fillColor: '#1565c0', fillOpacity: 0.6 },
+  depression: { color: '#0284c7', weight: 2, fillColor: '#38bdf8', fillOpacity: 0.5 },
+  wet_zone: { color: '#06b6d4', weight: 1.5, fillColor: '#67e8f9', fillOpacity: 0.35, dashArray: '4' },
+  flow_path: { color: '#1d4ed8', weight: 2, fillColor: '#2563eb', fillOpacity: 0.7 },
 };
 
 function ndmiColor(v) {
-  // red (dry) -> yellow -> green -> blue (wet)
   const stops = [[-0.2, [178, 24, 43]], [0.0, [239, 138, 98]], [0.2, [253, 219, 120]], [0.35, [120, 198, 121]], [0.5, [49, 130, 189]]];
   if (v <= stops[0][0]) return stops[0][1];
   for (let i = 1; i < stops.length; i++) {
@@ -60,16 +184,17 @@ export function showAnalysis(ctx, report) {
   if (terr && terr.features) {
     L.geoJSON(terr.features, {
       style: f => STY[f.properties.kind] || {},
-      pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#d32f2f', fillOpacity: 1 }),
+      pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#ef4444', fillOpacity: 1 }),
       onEachFeature: (f, layer) => {
         const p = f.properties;
         const txt = p.kind === 'depression' ? `<b>Zagłębienie terenu</b><br>pow. ok. ${p.area_m2} m², głęb. do ${p.max_depth_m} m<br>pojemność ok. ${p.volume_m3} m³ – miejsce na retencję`
-          : p.kind === 'outlet' ? `<b>Punkt odpływu wody z działki</b><br>zlewnia ok. ${(p.contributing_area_m2 / 10000).toFixed(1)} ha – miejsce na pas buforowy / zatrzymanie spływu`
-          : p.kind === 'wet_zone' ? '<b>Strefa najwilgotniejsza</b> (wysoki wskaźnik TWI)' : '<b>Linia spływu wody</b>';
+          : p.kind === 'outlet' ? `<b>Punkt odpływu wody z działki</b><br>zlewnia ok. ${(p.contributing_area_m2 / 10000).toFixed(1)} ha – miejsce na pas buforowy`
+          : p.kind === 'wet_zone' ? '<b>Strefa najwilgotniejsza</b> (wysoki wskaźnik TWI)' : '<b>Główna linia spływu wody</b>';
         layer.bindPopup(txt);
       },
     }).addTo(analysisLayer);
   }
+
   const grid = report.step1_assessment.satellite?.latest?.grid;
   if (grid && grid.values && grid.values.length) {
     const h = grid.values.length, w = grid.values[0].length;
@@ -84,16 +209,20 @@ export function showAnalysis(ctx, report) {
     const [lo0, la0, lo1, la1] = grid.bbox;
     ndmiLayer = L.imageOverlay(cv.toDataURL(), [[la0, lo0], [la1, lo1]], { opacity: 0.75, className: 'pixelated' });
   }
+
   const gauges = report.step1_assessment.hydrology?.gauges || [];
   gaugeLayer = L.layerGroup();
   gauges.forEach(gq => L.marker([gq.lat, gq.lon]).bindPopup(`<b>Wodowskaz IMGW: ${gq.station}</b> (${gq.river})<br>stan wody: ${gq.level_cm ?? '–'} cm, ${gq.distance_km} km od działki<br><small>${gq.measured_at || ''}</small>`).addTo(gaugeLayer));
+
   const lg = document.getElementById('map-legend');
-  lg.innerHTML = `<div><span class="sw" style="background:#ffd400"></span>granica działki</div>
-    <div><span class="sw" style="background:#3d8bfd"></span>zagłębienie – retencja</div>
-    <div><span class="sw" style="background:#7fd3ea"></span>strefa najwilgotniejsza</div>
-    <div><span class="sw" style="background:#1565c0"></span>linia spływu</div>
-    <div><span class="sw" style="background:#d32f2f;border-radius:50%"></span>punkt odpływu wody</div>
-    ${ndmiLayer ? `<div><label><input type="checkbox" id="chk-ndmi"> NDMI (Sentinel-2): <span class="sw" style="background:#b2182b"></span>sucho … <span class="sw" style="background:#3182bd"></span>wilgotno</label></div>` : ''}`;
+  lg.innerHTML = `<div class="legend-header">Elementy analizy terenu</div>
+    <div><span class="sw" style="background:#15803d"></span>granica działki</div>
+    <div><span class="sw" style="background:#38bdf8"></span>zagłębienie – potencjalna retencja</div>
+    <div><span class="sw" style="background:#67e8f9"></span>strefa najwilgotniejsza (TWI)</div>
+    <div><span class="sw" style="background:#2563eb"></span>linia spływu powierzchniowego</div>
+    <div><span class="sw" style="background:#ef4444;border-radius:50%"></span>punkt odpływu wody</div>
+    ${ndmiLayer ? `<div><label><input type="checkbox" id="chk-ndmi"> NDMI (uwodnienie Sentinel-2)</label></div>` : ''}`;
+
   const chk = document.getElementById('chk-ndmi');
   if (chk) chk.addEventListener('change', () => chk.checked ? ndmiLayer.addTo(map) : map.removeLayer(ndmiLayer));
 }

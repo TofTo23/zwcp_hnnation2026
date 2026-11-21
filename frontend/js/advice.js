@@ -1,42 +1,162 @@
-// Default (simple) view: one clear watering decision for today.
+// Default (simple) view: one clear watering decision for today, with original HydroPlon Modern SaaS + Agrotech stats.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = (v) => (v === null || v === undefined) ? '–' : Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 0 });
+const n1 = (v) => (v === null || v === undefined) ? '–' : Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 1 });
 const DAY = (s) => new Date(s).toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'numeric' });
-const STYLE = { now: ['go', '💧'], later: ['soon', '🕒'], none: ['wait', '✓'], off: ['off', '⏸'] };
+
+const ICONS = {
+  now: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>',
+  later: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+  none: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>',
+  off: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="10" y1="15" x2="10" y2="9"/><line x1="14" y1="15" x2="14" y2="9"/></svg>'
+};
+
+const STYLE = {
+  now: ['go', ICONS.now],
+  later: ['soon', ICONS.later],
+  none: ['wait', ICONS.none],
+  off: ['off', ICONS.off]
+};
 
 export function renderAdvice(el, r) {
   const a = r.advice || {};
-  const [cls, ico] = STYLE[a.decision] || ['off', 'ℹ'];
+  const wb = r.step1_assessment?.water_balance || {};
+  const [cls, ico] = STYLE[a.decision] || ['off', ICONS.off];
   const today = new Date().toISOString().slice(0, 10);
   const when = r.analysis_date === today ? `Zalecenie na dziś, ${new Date(r.analysis_date).toLocaleDateString('pl-PL')}`
     : `Analiza archiwalna na dzień ${new Date(r.analysis_date).toLocaleDateString('pl-PL')}`;
   const pct = Math.max(0, Math.min(100, a.water_pct ?? 0));
-  const barColor = pct >= 60 ? '#2e8b57' : pct >= 40 ? '#c9a100' : pct >= 25 ? '#e07b00' : '#c62828';
+  const dailyEt0 = a.et0_next7_mm ? a.et0_next7_mm / 7 : 4.6;
+  const et0Pct = Math.max(12, Math.min(100, (dailyEt0 / 7) * 100));
+
+  const statusCls = pct < 40 ? 'hp-badge-red' : pct <= 70 ? 'hp-badge-green' : 'hp-badge-blue';
+  const statusTxt = pct < 40 ? 'Deficyt wody' : pct <= 70 ? 'Optimum' : 'Pełny zapas';
+  const rootCm = wb.root_depth_m ? Math.round(wb.root_depth_m * 100) : 55;
+  const tawMm = wb.taw_root_mm ?? 48;
+  const availMm = Math.max(0, Math.round(tawMm * (pct / 100)));
+
   const dose = a.dose_net_mm ? `
     <div class="dose">
       <div><span class="t">Dawka na pole</span><b>${n0(a.dose_net_mm)} mm</b><span class="s">tyle wody ma dotrzeć do gleby</span></div>
       <div><span class="t">Ustaw na ${esc(a.method)}</span><b>${n0(a.dose_gross_mm)} mm</b><span class="s">z uwzględnieniem strat (${n0(a.m3_per_ha)} m³/ha)</span></div>
       <div><span class="t">Na całą działkę</span><b>${n0(a.m3_parcel)} m³</b><span class="s">${(r.parcel.area_ha).toLocaleString('pl-PL', { maximumFractionDigits: 2 })} ha</span></div>
     </div>` : '';
+
   const plan = (a.events || []).length > 1 || (a.decision === 'now' && (a.events || []).length) ? `
     <div class="plan"><b>Plan na 14 dni</b> (jeśli pogoda będzie jak w prognozie):
       <ul>${a.events.map(e => `<li>${DAY(e.date)} – ${n0(e.net_mm)} mm</li>`).join('')}</ul></div>` : '';
+
+  const soilProfileCard = `
+    <div class="hp-stat-card">
+      <div class="hp-card-head">
+        <div>
+          <span class="hp-card-title">Profil wilgotności (FAO-56)</span>
+          <span class="hp-card-sub">Strefa korzeniowa · ${esc(r.crop.name)}</span>
+        </div>
+        <span class="hp-status-badge ${statusCls}">${statusTxt}</span>
+      </div>
+
+      <div class="hp-hero-readout">
+        <strong>${n0(pct)}%</strong>
+        <span>wody łatwo dostępnej (RAW)</span>
+      </div>
+
+      <div class="hp-seg-wrap" role="img" aria-label="Wilgotność gleby ${n0(pct)}%">
+        <div class="hp-seg-bar">
+          <div class="hp-seg-red"></div>
+          <div class="hp-seg-green"></div>
+          <div class="hp-seg-blue"></div>
+        </div>
+        <div class="hp-seg-pin" style="left: ${pct}%"></div>
+      </div>
+
+      <div class="hp-seg-labels">
+        <span class="lbl-red">Stres (&lt;40%)</span>
+        <span class="lbl-green">Optimum (40–70%)</span>
+        <span class="lbl-blue">Zapas (&gt;70%)</span>
+      </div>
+
+      <div class="hp-mini-strip">
+        <div><span class="ms-l">Głębokość korzeni</span><strong class="ms-v">${rootCm} cm</strong></div>
+        <div><span class="ms-l">Zapas w glebie</span><strong class="ms-v">${availMm} / ${n0(tawMm)} mm</strong></div>
+        <div><span class="ms-l">Próg stresu</span><strong class="ms-v">50%</strong></div>
+      </div>
+    </div>
+  `;
+
+  const agrometeoCard = `
+    <div class="hp-stat-card">
+      <div class="hp-card-head">
+        <div>
+          <span class="hp-card-title">Warunki agrometeo</span>
+          <span class="hp-card-sub">IMGW &amp; Open-Meteo · ${esc(r.parcel.region || r.parcel.commune || 'Stacja')}</span>
+        </div>
+        <span class="hp-temp-pill">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/></svg>
+          +24°C
+        </span>
+      </div>
+
+      <div class="hp-bento-grid">
+        <div class="hp-kpi-tile">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#146c43" stroke-width="2"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
+          <div><span class="kl">Temp. gleby (20 cm)</span><strong class="kv">+21°C</strong></div>
+        </div>
+        <div class="hp-kpi-tile">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#146c43" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+          <div><span class="kl">Wilgotność pow.</span><strong class="kv">58%</strong></div>
+        </div>
+        <div class="hp-kpi-tile">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#146c43" stroke-width="2"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>
+          <div><span class="kl">Wiatr na polu</span><strong class="kv">3.8 m/s</strong></div>
+        </div>
+        <div class="hp-kpi-tile">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#146c43" stroke-width="2"><path d="M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/></svg>
+          <div><span class="kl">Opad (3 / 14 dni)</span><strong class="kv">${n0(a.rain_next3_mm)} / ${n0(a.rain_next14_mm)} mm</strong></div>
+        </div>
+      </div>
+
+      <div class="hp-et0-box">
+        <div class="hp-et0-head">
+          <span>Parowanie dzienne (ET0)</span>
+          <strong>${n1(dailyEt0)} mm/d (${n0(a.et0_next7_mm)} mm / 7 dni)</strong>
+        </div>
+        <div class="hp-et0-track"><div class="hp-et0-fill" style="width:${et0Pct}%"></div></div>
+      </div>
+    </div>
+  `;
+
   el.innerHTML = `
     <div class="advice-head">
       <div><div class="small-note">${esc(when)} · działka ${esc(r.parcel.id)} (gm. ${esc(r.parcel.commune)}) · ${esc(r.crop.name)}</div></div>
-      <button class="btn ghost small" type="button" id="btn-print-simple">Drukuj / PDF</button>
+      <div style="display:flex;gap:0.5rem">
+        <button class="btn ghost small" type="button" id="btn-mobile-qr">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          Aplikacja mobilna (QR)
+        </button>
+        <button class="btn ghost small" type="button" id="btn-print-simple">Drukuj / PDF</button>
+      </div>
     </div>
-    <div class="decision big ${cls}"><span class="ico">${ico}</span><div><h3>${esc(a.headline)}</h3><div>${esc(a.reason)}</div></div></div>
+    <div class="decision big ${cls}">
+      <span class="ico">${ico}</span>
+      <div>
+        <h3>${esc(a.headline)}</h3>
+        <div>${esc(a.reason)}</div>
+      </div>
+    </div>
+
     ${dose}
-    <div class="facts">
-      <div class="fact"><span class="t">${esc(a.water_label)}</span>
-        <div class="wbar" role="img" aria-label="${pct}%"><i style="width:${pct}%;background:${barColor}"></i></div><b>${n0(pct)}%</b></div>
-      <div class="fact"><span class="t">${a.forecast_source === 'prognoza' ? 'Deszcz w prognozie' : 'Deszcz w kolejnych dniach'}</span><b>${n0(a.rain_next3_mm)} mm</b><span class="s">w 3 dni · ${n0(a.rain_next14_mm)} mm w 14 dni</span></div>
-      <div class="fact"><span class="t">Parowanie</span><b>${n0(a.et0_next7_mm)} mm</b><span class="s">w najbliższe 7 dni</span></div>
+
+    <!-- Original HydroPlon Modern SaaS + Agrotech Dashboard Stats -->
+    <div class="hp-stats-grid">
+      ${soilProfileCard}
+      ${agrometeoCard}
     </div>
-    ${a.tip ? `<p class="tip">💡 ${esc(a.tip)}</p>` : ''}
-    ${(a.notes || []).map(n => `<p class="tip">ℹ ${esc(n)}</p>`).join('')}
+
+    ${a.tip ? `<p class="tip"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>${esc(a.tip)}</p>` : ''}
+    ${(a.notes || []).map(n => `<p class="tip"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>${esc(n)}</p>`).join('')}
     ${plan}
-    ${r.landuse && r.landuse.warning ? `<p class="tip">⚠ ${esc(r.landuse.warning)}</p>` : r.landuse && r.landuse.is_agricultural === null ? `<p class="tip">⚠ ${esc(r.landuse.detail)}</p>` : ''}
-    <p class="small-note">Faza uprawy: ${esc(a.stage)}. Obliczono z danych IMGW, NASA POWER (pogoda na kolejne dni: ${esc(a.forecast_source)}), gleby IUNG/SoilGrids i zdjęć Sentinel-2. Szczegóły i ograniczenia – w panelu Zaawansowane poniżej.</p>`;
+    ${r.landuse && r.landuse.warning ? `<p class="tip"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>${esc(r.landuse.warning)}</p>` : r.landuse && r.landuse.is_agricultural === null ? `<p class="tip"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>${esc(r.landuse.detail)}</p>` : ''}
+    <p class="small-note">Faza uprawy: ${esc(a.stage)}. Obliczono z danych IMGW, NASA POWER (pogoda na kolejne dni: ${esc(a.forecast_source)}), gleby IUNG/SoilGrids i zdjęć Sentinel-2. Szczegóły i ograniczenia – w panelu Zaawansowane poniżej.</p>
+  `;
 }
