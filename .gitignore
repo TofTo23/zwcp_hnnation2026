@@ -11,3 +11,5 @@ ml/data/
 .pytest_cache/
 .venv-gpu/
 ml/results/*.log
+mobile/.dart_tool/
+mobile/build/
