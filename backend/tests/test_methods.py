@@ -89,6 +89,105 @@ def test_saxton_rawls_ranges():
     assert 0.05 < fc_s < 0.2 and 0.25 < fc_l < 0.4
 
 
+def test_saxton_rawls_density_factor_lowers_water_and_ks():
+    from app.sources.soil import saxton_rawls_props
+    for sand, clay, om in ((0.75, 0.07, 1.7), (0.42, 0.20, 2.5), (0.30, 0.32, 2.5)):
+        base = saxton_rawls_props(sand, clay, om)
+        assert saxton_rawls(sand, clay, om) == (base["fc"], base["wp"])  # DF = 1 -> unchanged regressions
+        prev = base
+        for df in (1.1, 1.2):
+            c = saxton_rawls_props(sand, clay, om, df)
+            assert c["wp"] == base["wp"]  # theta_1500 is not affected by density
+            assert c["fc"] - c["wp"] < prev["fc"] - prev["wp"]  # less available water
+            assert c["ks_mm_h"] < prev["ks_mm_h"] and c["sat"] < prev["sat"]
+            assert abs(c["bulk_density"] - base["bulk_density"] * df) < 1e-9
+            prev = c
+        # SR 2006 eq.: theta_33-DF = theta_33 - 0.2 (theta_S - theta_S-DF)
+        c = saxton_rawls_props(sand, clay, om, 1.2)
+        assert abs((base["fc"] - c["fc"]) - 0.2 * (base["sat"] - c["sat"])) < 1e-9
+
+
+def test_compaction_lowers_profile_taw_and_raises_cn():
+    from app.sources.soil import build_profile, hsg_shifted
+    sg = {k: [{"mean": v} for _ in range(6)] for k, v in (("sand", 45), ("clay", 18), ("soc", 12))}
+    iung = {"dominant_category": 3, "parcel_shares": {"3": 1.0}}
+    p0 = build_profile(sg, iung)
+    p2 = build_profile(sg, iung, compaction="strong")
+    assert p2["taw_100cm_mm"] < p0["taw_100cm_mm"]
+    assert p2["compaction"]["taw_100cm_loss_mm"] == p0["taw_100cm_mm"] - p2["taw_100cm_mm"]
+    assert p2["compaction"]["ks_0_50cm_mm_h"] < p2["compaction"]["ks_0_50cm_mm_h_uncompacted"]
+    deep = [L for L in p2["layers"] if L["top_cm"] >= 60]
+    assert all(a["awc_mm_per_m"] == b["awc_mm_per_m"] for a, b in zip(deep, p0["layers"][4:]))  # subsoil intact
+    assert hsg_shifted("B", 1.0) == "C" and hsg_shifted("B", 0.5) == "B/C" and hsg_shifted("D", 1.0) == "D"
+    crop = CROPS["ziemniak"]
+    cn = [wbm.curve_number(crop, "B", 2.0, s) for s in (0.0, 0.5, 1.0)]
+    assert cn[0] == 78 and cn[1] == 81.5 and cn[2] == 85  # TR-55 row crops B -> B/C -> C
+    assert wbm.curve_number(crop, "D", 2.0, 1.0) == 89  # already the worst group
+    # earlier root stress: p lowered in the balance
+    d0 = dt.date(2021, 4, 1)
+    dates = [d0 + dt.timedelta(days=i) for i in range(150)]
+    args = (dates, np.zeros(150), np.full(150, 4.0), np.full(150, 18.0), np.full(150, 18.0), crop)
+    a = wbm.run(*args, wbm.SoilInfo(taw_to=lambda z: 1.5 * z, hsg="B"))
+    b = wbm.run(*args, wbm.SoilInfo(taw_to=lambda z: 1.5 * z, hsg="B", hsg_shift=1.0, p_reduction=0.10))
+    season = a["stage"] >= 0
+    assert np.allclose(a["p_frac"][season] - b["p_frac"][season], 0.10) and b["cn2"] > a["cn2"]
+
+
+def test_egib_soil_classes_parsing_and_shares():
+    from app.sources.landuse import describe_soil_class, parse_soil_classes, summarize_soil_classes
+    xml = ('<Attribute Name="Oznaczenie konturu">N,RIIIa,RIVb</Attribute>'
+           '<Attribute Name="Oznaczenie konturu">E-PsIV, S-RIIIA, ŁVI, RVIz, LsIII, dr, Br-RV, W-ŁIII, RII</Attribute>')
+    assert parse_soil_classes(xml) == ["RIIIa", "RIVb", "PsIV", "RIIIa", "ŁVI", "RVIz", "RV", "ŁIII", "RII"]
+    assert describe_soil_class("RIVb") == "IVb – gleby orne średniej jakości, gorsze"
+    assert describe_soil_class("PsIV") == "IV – pastwisko trwałe, gleby średniej jakości"
+    s = summarize_soil_classes([["RIIIa", "RIVa"], ["RIIIa", "RIVa", "RIVa"], []])  # parcel-level list (KIEG)
+    assert s["soil_classes"] == {"RIIIa": 0.5, "RIVa": 0.5} and s["soil_class_equal_shares"]
+    s = summarize_soil_classes([["RIVb"], ["RIVb"], ["RV"], ["RIVb"]])  # per-point contours
+    assert s["dominant_soil_class"] == "RIVb" and s["soil_classes"]["RIVb"] == 0.75
+    assert s["soil_class_retention"] == "niższa retencja"
+    s = summarize_soil_classes([["RIIIa", "RIVa"]])  # upper + middle third -> intermediate wording
+    assert s["soil_class_retention"] == "średnia do wyższej retencji"
+    assert summarize_soil_classes([[], []])["soil_classes"] == {}
+
+
+def test_soil_class_refines_taw_within_iung_range():
+    from app.sources.soil import WOD_RANGE, build_profile, class_level, class_subrange
+    assert class_level("RIIIa") == 2 and class_level("RIVa") == 1 and class_level("RIVb") == 0
+    assert class_level("ŁII") == 2 and class_level("PsVI") == 0 and class_level("N") is None
+    lo, hi = WOD_RANGE[3]
+    assert class_subrange(lo, hi, 2) == (lo + 2 * (hi - lo) / 3, hi)
+    sg = {k: [{"mean": v} for _ in range(6)] for k, v in (("sand", 45), ("clay", 18), ("soc", 12))}
+    iung = {"dominant_category": 3, "parcel_shares": {"3": 1.0}}
+    t0 = build_profile(sg, iung)["taw_100cm_mm"]
+    res = {c: build_profile(sg, iung, {c: 1.0}) for c in ("RI", "RIIIb", "RV")}
+    taws = {c: p["taw_100cm_mm"] for c, p in res.items()}
+    assert lo <= taws["RV"] < taws["RIIIb"] <= taws["RI"] <= hi  # ordered and always within IUNG category
+    assert taws["RI"] >= lo + 2 * (hi - lo) / 3 - 1 and taws["RV"] <= lo + (hi - lo) / 3 + 1
+    for c, p in res.items():  # a value already inside the class third is kept (refinement, not replacement)
+        s_lo, s_hi = p["bonitation"]["subrange_mm"]
+        assert p["bonitation"]["applied"] and (taws[c] == t0 or s_lo - 1 <= taws[c] <= s_hi + 1)
+    mixed = build_profile(sg, iung, {"RIIIa": 0.5, "RIVb": 0.5})["taw_100cm_mm"]
+    assert taws["RV"] <= mixed <= taws["RI"]
+    assert build_profile(sg, None, {"RI": 1.0})["bonitation"]["applied"] is False  # no IUNG -> not used
+
+
+def test_api_accepts_compaction(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main, pipeline
+    seen = {}
+
+    async def fake_analyze(*args, **kwargs):
+        seen.update(kwargs)
+        return {"id": "x", "ok": True}
+    monkeypatch.setattr(pipeline, "analyze", fake_analyze)
+    c = TestClient(main.app)
+    body = {"parcel_id": "302503_2.0017.16", "crop": "ziemniak", "save": False}
+    assert c.post("/api/analyze", json={**body, "compaction": "strong"}).status_code == 200
+    assert seen["compaction"] == "strong"
+    assert c.post("/api/analyze", json=body).status_code == 200 and seen["compaction"] == "none"
+    assert c.post("/api/analyze", json={**body, "compaction": "bardzo"}).status_code == 422
+
+
 def test_priority_flood_fills_pit_and_routes_flow():
     dem = np.add.outer(np.arange(20.0), np.zeros(20)) * 0.1  # plane sloping to row 0
     dem[10, 10] -= 1.0  # pit

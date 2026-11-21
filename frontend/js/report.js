@@ -48,6 +48,29 @@ function sketch(report) {
     <g transform="translate(15,${Hh - 15})"><rect width="${bpx.toFixed(1)}" height="5" fill="#333"/><text y="-4" font-size="11">${bar >= 1000 ? bar / 1000 + ' km' : bar + ' m'}</text></g></svg>`;
 }
 
+// EGiB soil valuation class: e.g. "RIIIa (gleby orne dobre, wyższa retencja) → 192–202 mm w granicach kategorii IUNG"
+function bonitationText(b) {
+  if (!b) return '–';
+  const cls = Object.keys(b.classes || {});
+  if (!cls.length) return `brak – ${esc(b.reason || 'brak danych')}`;
+  let t = esc(b.text || cls.join(', '));
+  if (b.applied && b.subrange_mm) t += `<br><small>retencja doprecyzowana do ${n0(b.subrange_mm[0])}–${n0(b.subrange_mm[1])} mm w granicach kategorii IUNG (${n0(b.iung_range_mm[0])}–${n0(b.iung_range_mm[1])} mm)${b.shift_mm ? `, korekta ${b.shift_mm > 0 ? '+' : ''}${n0(b.shift_mm)} mm` : ''}${b.equal_shares ? '; ewidencja nie podaje powierzchni konturów – równe udziały klas' : ''}</small>`;
+  else if (!b.applied) t += '<br><small>nie użyto – brak kategorii IUNG</small>';
+  return t;
+}
+
+// Soil compaction chosen in the advanced options and its effect computed for this parcel
+function compactionText(c) {
+  if (!c || c.level === 'none') return 'brak (nie wskazano w opcjach analizy)';
+  const rows = [`<b>${esc(c.label)}</b> (współczynnik gęstości DF = ${n0(c.df, 1)})`];
+  if (c.taw_100cm_loss_mm !== undefined) rows.push(`woda użyteczna 0–100 cm: ${n0(c.taw_100cm_uncompacted_mm)} → ${n0(c.taw_100cm_uncompacted_mm - c.taw_100cm_loss_mm)} mm (−${n0(c.taw_100cm_loss_mm)} mm, −${n0(c.taw_100cm_loss_pct)}%)`);
+  if (c.taw_root_zone_mm !== undefined && c.taw_root_zone_mm !== null) rows.push(`w strefie korzeni (${n0(c.root_depth_m, 1)} m): ${n0(c.taw_root_zone_uncompacted_mm)} → ${n0(c.taw_root_zone_mm)} mm`);
+  if (c.ks_0_50cm_mm_h_uncompacted) rows.push(`przewodnictwo nasycone (0–50 cm): ${n0(c.ks_0_50cm_mm_h_uncompacted, 1)} → ${n0(c.ks_0_50cm_mm_h, 1)} mm/h`);
+  if (c.cn2_uncompacted !== undefined) rows.push(`CN ${n0(c.cn2_uncompacted)} → ${n0(c.cn2)}; spływ ${n0(c.runoff_mm_year_uncompacted)} → ${n0(c.runoff_mm_year)} mm/rok; dni stresu w sezonie ${n0(c.stress_days_uncompacted)} → ${n0(c.stress_days)}`);
+  rows.push(`próg stresu p niższy o ${n0(c.p_reduction, 2)} (przybliżenie)`);
+  return rows[0] + rows.slice(1).map(r => `<br><small>${r}</small>`).join('');
+}
+
 function stat(title, value, sub) { return `<div class="stat"><div class="t">${esc(title)}</div><div class="v">${value}</div><div class="s">${sub || ''}</div></div>`; }
 
 function recCard(r) {
@@ -210,9 +233,11 @@ export function renderReport(el, r, handlers) {
         <dt>Kategoria IUNG</dt><dd>${esc(iung.dominant_label || 'brak danych')}</dd>
         <dt>Udział kategorii</dt><dd>${Object.entries(iung.parcel_shares || {}).map(([k, v]) => `${esc(iung.legend?.[k]?.label?.split('–')[0] || k)}: ${Math.round(v * 100)}%`).join(', ') || '–'}</dd>
         <dt>Woda użyteczna 0–100 cm</dt><dd>${n0(prof.taw_100cm_mm)} mm</dd>
+        <dt>Klasa bonitacyjna (EGiB)</dt><dd>${bonitationText(s1.soil?.bonitation)}</dd>
+        <dt>Zagęszczenie gleby</dt><dd>${compactionText(s1.soil?.compaction)}</dd>
         <dt>Uziarnienie (SoilGrids)</dt><dd>${esc(prof.texture_class || '–')} (piasek ${n0(prof.sand_topsoil_pct)}%, ił ${n0(prof.clay_topsoil_pct)}%)</dd>
         <dt>C org. (0–30 cm)</dt><dd>${n0(prof.soc_topsoil_pct, 1)}%</dd>
-        <dt>Grupa hydrologiczna</dt><dd>${esc(prof.hsg)} (CN = ${n0(wb.cn2)})</dd></dl>
+        <dt>Grupa hydrologiczna</dt><dd>${prof.hsg_effective && prof.hsg_effective !== prof.hsg ? `${esc(prof.hsg)} → ${esc(prof.hsg_effective)} (zagęszczenie)` : esc(prof.hsg)} (CN = ${n0(wb.cn2)})</dd></dl>
         ${(prof.notes || []).map(n => `<p class="small-note">${esc(n)}</p>`).join('')}</div>
       <div class="card"><h3>Satelita Sentinel-2</h3>${lat ? `<dl class="kv">
         <dt>Zobrazowanie</dt><dd>${fmtDate(lat.date)} (${lat.age_days} dni temu)</dd>

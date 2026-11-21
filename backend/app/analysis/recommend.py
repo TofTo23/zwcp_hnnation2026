@@ -129,10 +129,54 @@ def build(ctx: dict) -> dict:
                    "(efekt umiarkowany, ale trwały; dodatkowo lepsza struktura i wsiąkanie).",
             ref="Minasny & McBratney 2018, Eur. J. Soil Sci. 69:39–47.",
         ))
+    comp = ctx.get("compaction") or {}
+    compacted = comp.get("level") not in (None, "none")
+    if compacted:
+        loss_root = None
+        if comp.get("taw_root_zone_uncompacted_mm") is not None and comp.get("taw_root_zone_mm") is not None:
+            loss_root = comp["taw_root_zone_uncompacted_mm"] - comp["taw_root_zone_mm"]
+        df_txt = f"{comp['df']:.1f}".replace(".", ",")
+        why = (f"W opcjach analizy wskazano zagęszczenie {comp['label']} (współczynnik gęstości Saxton–Rawls "
+               f"DF = {df_txt}). Dla tej działki model daje: ")
+        parts = []
+        if loss_root is not None:
+            parts.append(f"wody użytecznej w strefie korzeni ({comp['root_depth_m']:.1f} m) mniej o ok. {loss_root:.0f} mm "
+                         f"({comp['taw_root_zone_uncompacted_mm']:.0f} → {comp['taw_root_zone_mm']:.0f} mm)")
+        if comp.get("ks_0_50cm_mm_h_uncompacted") and comp.get("ks_0_50cm_mm_h") is not None:
+            parts.append(f"przewodnictwo nasycone najsłabiej przepuszczalnej warstwy 0–50 cm "
+                         f"{comp['ks_0_50cm_mm_h_uncompacted']:.0f} → {comp['ks_0_50cm_mm_h']:.0f} mm/h")
+        if comp.get("cn2_uncompacted") is not None:
+            ro = ""
+            if comp.get("runoff_mm_year") is not None and comp.get("runoff_mm_year_uncompacted") is not None:
+                ro = (f", spływ powierzchniowy {comp['runoff_mm_year_uncompacted']:.0f} → "
+                      f"{comp['runoff_mm_year']:.0f} mm/rok")
+            parts.append(f"CN {comp['cn2_uncompacted']:.0f} → {comp['cn2']:.0f}{ro}")
+        if comp.get("stress_days") is not None and comp.get("stress_days_uncompacted") is not None:
+            parts.append(f"dni stresu wodnego w sezonie {comp['stress_days_uncompacted']:.0f} → {comp['stress_days']:.0f} "
+                         f"(średnio z {comp.get('seasons_compared', 0)} sezonów)")
+        recs["agrotechnika"].append(_r(
+            "agrotechnika", 1 if comp["level"] == "strong" else 2, "Ogranicz zagęszczenie gleby",
+            "Ogranicz liczbę przejazdów i jeźdź stałymi ścieżkami (te same ślady kół przy wszystkich zabiegach); "
+            "obniż ciśnienie w oponach (szerokie opony niskociśnieniowe lub koła bliźniacze) i nie wjeżdżaj na "
+            "mokrą glebę. Podeszwę płużną rozluźnij głęboszowaniem tylko przy przeschniętej glebie (na wilgotnej "
+            "zabieg pogłębia zagęszczenie), a efekt utrwal roślinami o palowym, głębokim korzeniu w płodozmianie "
+            "(np. lucerna, rzepak, łubin, rzodkiew oleista w międzyplonie). Sprawdź stan penetrometrem lub szpadlem: "
+            "opór powyżej ok. 2 MPa w strefie korzeni ogranicza ich wzrost.",
+            why + "; ".join(parts) + ".",
+            effect="Rozluźnienie i ochrona przed ponownym ugnieceniem przywracają retencję i wsiąkanie – w modelu tej "
+                   "działki to różnica pokazana powyżej (wartości przybliżone).",
+            when="głęboszowanie: po zbiorze, latem lub wczesną jesienią przy suchej glebie; ograniczenie przejazdów i "
+                 "ciśnienia – przy każdym zabiegu",
+            ref="Blanchy G. i in. 2023, SOIL 9:1–20 (synteza metaanaliz: ruch maszyn zwiększa gęstość gleby i "
+                "pogarsza regulację wody); da Silva A.P., Kay B.D., Perfect E. 1994, SSSAJ 58:1775 (LLWR, opór "
+                "penetracji ok. 2 MPa); Saxton & Rawls 2006, SSSAJ 70:1569 (DF); USDA-NRCS NEH-630 rozdz. 7.",
+        ))
     recs["agrotechnika"].append(_r(
         "agrotechnika", 1 if cat in (1, 2) else 2, "Ogranicz parowanie z gleby – mulcz i uprawa uproszczona",
         "Pozostawiaj resztki pożniwne na powierzchni (≥30% pokrycia), stosuj uprawę bezorkową/pasową, unikaj "
-        "orki wiosennej; po siewie na glebach lekkich zastosuj wałowanie (odtworzenie podsiąku kapilarnego).",
+        "orki wiosennej; po siewie na glebach lekkich zastosuj wałowanie (odtworzenie podsiąku kapilarnego)."
+        + (" Na glebie zagęszczonej uprawę bezorkową łącz z ograniczeniem przejazdów – bez tego gęstość gleby "
+           "może dalej rosnąć (Blanchy i in. 2023)." if compacted else ""),
         "Strata wody przez parowanie z odkrytej gleby jest największa wiosną i po zabiegach uprawowych"
         + (f"; ewapotranspiracja wskaźnikowa w najbliższych 14 dniach: {ctx.get('et0_next14', 0):.0f} mm."
            if (ctx.get("et0_next14") or 0) >= 20 else

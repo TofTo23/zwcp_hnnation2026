@@ -32,11 +32,25 @@ ROW_CROPS = {"ziemniak", "ziemniak_wczesny", "kukurydza_ziarno", "kukurydza_kisz
 PERENNIAL_COVER = {"drzewa_owocowe", "krzewy_owocowe", "chmiel", "truskawki"}
 
 
-def curve_number(crop: Crop, hsg: str, slope_pct: float | None) -> float:
+def _cn_at(row: tuple, g: float) -> float:
+    """CN2 for a (fractional) hydrologic group index 0=A ... 3=D, linear between table columns."""
+    g = min(max(g, 0.0), 3.0)
+    i = min(int(np.floor(g)), 2)
+    return row[i] + (g - i) * (row[i + 1] - row[i])
+
+
+def curve_number(crop: Crop, hsg: str, slope_pct: float | None, hsg_shift: float = 0.0) -> float:
+    """CN2 from TR-55 for the cover and hydrologic soil group(s) (mixed 'A/B' = mean of the groups).
+
+    `hsg_shift` moves the group towards D for compacted soil (0.5 = half a group, 1 = one group, capped
+    at D): NEH-630 ch. 7 assigns the group from the Ksat of the least transmissive layer in 0-50 cm, which
+    compaction lowers (see soil.HSG_SHIFT). Half a group = mean of the two neighbouring columns, the same
+    convention as for mixed groups.
+    """
     cover = "row" if crop.id in ROW_CROPS else "orchard" if crop.id in PERENNIAL_COVER else "grain"
     idx = {"A": 0, "B": 1, "C": 2, "D": 3}
     groups = [g for g in hsg.split("/") if g in idx] or ["B"]
-    cn2 = float(np.mean([CN_TABLE[cover][idx[g]] for g in groups]))
+    cn2 = float(np.mean([_cn_at(CN_TABLE[cover], idx[g] + hsg_shift) for g in groups]))
     if slope_pct and slope_pct > 5:  # Williams (1995) slope adjustment (TR-55 tables assume ~5 %)
         s = slope_pct / 100
         cn3 = cn2 * np.exp(0.00673 * (100 - cn2))
@@ -57,6 +71,8 @@ class SoilInfo:
     taw_to: callable  # z_cm -> TAW [mm] from surface to depth z
     hsg: str
     slope_pct: float | None = None
+    hsg_shift: float = 0.0  # compaction: hydrologic group worse by 0.5 / 1 (NEH-630 ch. 7)
+    p_reduction: float = 0.0  # compaction: earlier root stress, p lowered (LLWR concept – approximation)
 
 
 def thermal_ratio(dates: list[dt.date], tmean: np.ndarray, tbase: float) -> np.ndarray:
@@ -173,7 +189,7 @@ def run(
                 kc[i] = v
     zmax = max(crop.zr[1], BARE_SOIL_ZR)
     taw_total = soil.taw_to(zmax * 100)
-    cn2 = curve_number(crop, soil.hsg, soil.slope_pct)
+    cn2 = curve_number(crop, soil.hsg, soil.slope_pct, soil.hsg_shift)
     cn1 = cn2 / (2.281 - 0.01281 * cn2)
     cn3 = cn2 / (0.427 + 0.00573 * cn2)
 
@@ -217,7 +233,11 @@ def run(
         if irrigation and dates[i] in irrigation:
             irr += irrigation[dates[i]]
         etc = kc[i] * et0[i]
-        p_t = float(np.clip(crop.p + 0.04 * (5 - etc), 0.1, 0.8)) if stage[i] >= 0 else 0.5
+        # compacted soil: roots limited by penetration resistance (~2 MPa) before the wilting point – the
+        # least limiting water range is narrower (da Silva et al. 1994) -> stress starts earlier. The fixed
+        # reduction of p (0.05 / 0.10) is an approximation, not a measured LLWR of this parcel.
+        p_t = (float(np.clip(crop.p + 0.04 * (5 - etc) - soil.p_reduction, 0.1, 0.8))
+               if stage[i] >= 0 else 0.5)
         dr_before = taw_r - wr - irr
         raw = p_t * taw_r
         # irrigation is normally stopped at the start of maturation of annual crops (FAO-56 ch. 8, practice)

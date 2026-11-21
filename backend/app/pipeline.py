@@ -23,7 +23,7 @@ from .ml import forecaster
 from .sources import imgw, landuse, openmeteo, power, sentinel, sentinel1, soil, terrain, uldk
 
 HORIZON = 14
-REPORT_VERSION = "report-v13"  # bump when analysis logic changes (invalidates cached reports)
+REPORT_VERSION = "report-v14"  # bump when analysis logic changes (invalidates cached reports)
 STAGE_LABEL = {-2: "okres jesienno-zimowy (uprawa ozima)", -1: "poza sezonem wegetacji uprawy"}
 
 
@@ -149,7 +149,7 @@ async def acquire(parcel: dict, D: dt.date) -> tuple[dict, dict, dict]:
 
 async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, crop_id: str,
                   date: dt.date | None, planting_date: dt.date | None = None,
-                  observations: list[dict] | None = None) -> dict:
+                  observations: list[dict] | None = None, compaction: str = "none") -> dict:
     t0 = time.monotonic()
     timings = {}
     today = dt.date.today()
@@ -158,8 +158,11 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
     crop = CROPS.get(crop_id)
     if crop is None:
         raise AnalysisError("Nieznana uprawa.")
+    compaction = compaction or "none"
+    if compaction not in soil.DF_COMPACTION:
+        raise AnalysisError("Nieznany stopień zagęszczenia gleby (dozwolone: brak, umiarkowane, silne).")
     rkey = cache.key(REPORT_VERSION, parcel_id, lat, lon, crop_id, D.isoformat(),
-                     planting_date.isoformat() if planting_date else None, observations or [])
+                     planting_date.isoformat() if planting_date else None, observations or [], compaction)
     hit = cache.get(rkey)
     if hit is not None:
         return hit
@@ -197,11 +200,20 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
 
     # ---------- soil ----------
     iung = res.get("iung")
-    prof = soil.build_profile(res.get("soilgrids"), iung)
+    soil_classes = lu.get("soil_classes") or {}
+    prof = soil.build_profile(res.get("soilgrids"), iung, soil_classes, compaction)
     layers = prof["layers"]
     taw_fn = prof.pop("taw_to")
+    comp = prof.pop("compaction")
+    bon = _bonitation_info(prof.pop("bonitation"), lu)
     soil_info = wbm.SoilInfo(taw_to=lambda z: taw_fn(z, layers), hsg=prof["hsg"],
-                             slope_pct=(terr or {}).get("slope_mean_pct"))
+                             slope_pct=(terr or {}).get("slope_mean_pct"), hsg_shift=comp["hsg_shift"],
+                             p_reduction=comp["p_reduction"])
+    soil_ref = None  # the same parcel without compaction – reference for the effect of compaction
+    if compaction != "none":
+        prof0 = soil.build_profile(res.get("soilgrids"), iung, soil_classes, "none")
+        layers0, taw0 = prof0["layers"], prof0.pop("taw_to")
+        soil_ref = wbm.SoilInfo(taw_to=lambda z: taw0(z, layers0), hsg=prof0["hsg"], slope_pct=soil_info.slope_pct)
 
     # ---------- water balance ----------
     ratio = wbm.thermal_ratio(dates, (TX + TN) / 2, crop.tbase)
@@ -235,9 +247,12 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
         wb = wbm.run(**common, kc_override=kc_override, assim=s1_tg)
         wb_plan = wbm.run(**common, kc_override=kc_override, auto_irrigation=True, auto_from=D, assim=s1_tg)
     s1_info = _s1_summary(s1_raw, s1_ret, s1_diag, wb, wb_open, dates, ia, D)
+    seasons = wbm.season_summaries(dates, wb, wb_irr, crop, D)
+    if soil_ref is not None:
+        comp.update(_compaction_effect(common, kc_override, soil_ref, soil_info,
+                                       wb_open if wb_open is not None else wb, crop, D, ia))
     timings["water_balance"] = round(time.monotonic() - t0, 2)
 
-    seasons = wbm.season_summaries(dates, wb, wb_irr, crop, D)
     st_D = int(stage[ia])
     in_season = st_D >= 0
     taw_total = wb["taw_total"]
@@ -252,7 +267,7 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
         "etc_mm_day": _f(wb["etc"][ia], 1), "profile_fill_pct": _f(100 * profile_fill, 0),
         "profile_deficit_mm": _f(taw_total - wb["wr"][ia] - wb["wl"][ia], 0), "taw_profile_mm": _f(taw_total, 0),
         "snow_mm": _f(wb["snow"][ia], 0), "cn2": round(wb["cn2"], 0),
-        "raw_mid_mm": _f(crop.p * soil_info.taw_to(crop.zr[1] * 100), 0),
+        "raw_mid_mm": _f((crop.p - soil_info.p_reduction) * soil_info.taw_to(crop.zr[1] * 100), 0),
         "season_start": next((dates[i].isoformat() for i in range(ia, -1, -1)
                               if stage[i] >= 0 and (i == 0 or stage[i - 1] < 0)), None) if in_season else None,
     }
@@ -373,7 +388,7 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
                               "source": "Sentinel-2 L2A"}
     situation = assess.water_situation(comps)
     causes = _causes(spi30, spi90, et0_30, et0_pct, prof, iung, wb_state, crop, runoff_y, res.get("hwarn"),
-                     situation)
+                     situation, comp, bon)
     disagreement = _disagreement(situation)
     if disagreement:
         situation["disagreement"] = disagreement
@@ -385,7 +400,8 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
                wb_state=wb_state, irrigation_plan=plan, satellite=sat,
                hydro={"warnings": res.get("hwarn") or []}, area_ha=parcel["area_ha"], runoff_mm_year=runoff_y,
                deep_percolation_mm_year=dp_y, cn2=wb["cn2"], et0_next14=float(ET0[ia + 1:ia + 15].sum()),
-               analysis_date=D.isoformat(), crop_ranking=ranking, heat=heat, horizon_kind=met["horizon_kind"])
+               analysis_date=D.isoformat(), crop_ranking=ranking, heat=heat, horizon_kind=met["horizon_kind"],
+               compaction=comp, bonitation=bon)
     recs = recommend.build(ctx)
 
     # ---------- chart series ----------
@@ -433,7 +449,7 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
             "et0_30d_mm": round(et0_30, 0), "et0_30d_percentile": et0_pct,
             "satellite": sat,
             "soil": {"iung": {k: v for k, v in (iung or {}).items() if k != "raster"} if iung else None,
-                     "profile": prof},
+                     "profile": prof, "compaction": comp, "bonitation": bon},
             "terrain": terr,
             "hydrology": {"gauges": hydro_live, "warnings": res.get("hwarn") or [],
                           "meteo_warnings": res.get("mwarn") or [], "synop": res.get("synop")},
@@ -449,8 +465,9 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
                                   "monitoring": recs["monitoring"]},
         "step3_irrigation": {"plan": plan, "recommendations": recs["nawadnianie"]},
         "chart": chart,
-        "data_sources": _sources(arch, imgw_s, met, res, errors, iung, prof, terr, s2, sat, D, recent, s1_info),
-        "limitations": _limitations(errors, met, terr, prof, sat, recent, iung, ml, s1_info),
+        "data_sources": _sources(arch, imgw_s, met, res, errors, iung, prof, terr, s2, sat, D, recent, s1_info,
+                                 lu, bon),
+        "limitations": _limitations(errors, met, terr, prof, sat, recent, iung, ml, s1_info, comp, bon),
         "timings_s": {**timings, "total": round(time.monotonic() - t0, 2)},
         "landuse": lu,
     }
@@ -464,6 +481,38 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
         report["advice"]["comparison"] = comp
     cache.set(rkey, report, ttl=1800 if D >= today - dt.timedelta(days=1) else 7 * 86400)
     return report
+
+
+def _compaction_effect(common, kc_override, soil_ref, soil_c, wb_c, crop, D, ia) -> dict:
+    """The same 20-year water balance on the uncompacted soil -> effect of the declared compaction on this
+    parcel (open-loop balances, without the Sentinel-1 correction, so that only the soil differs)."""
+    dates = common["dates"]
+    wb0 = wbm.run(**{**common, "soil": soil_ref}, kc_override=kc_override)
+    s0 = [s for s in wbm.season_summaries(dates, wb0, None, crop, D) if s["complete"]][-10:]
+    s1 = [s for s in wbm.season_summaries(dates, wb_c, None, crop, D) if s["complete"]][-10:]
+
+    def mean(xs, k):
+        return float(np.mean([x[k] for x in xs])) if xs else None
+    z = crop.zr[1] * 100
+    return {
+        "root_depth_m": crop.zr[1],
+        "taw_root_zone_uncompacted_mm": _f(soil_ref.taw_to(z), 0), "taw_root_zone_mm": _f(soil_c.taw_to(z), 0),
+        "cn2_uncompacted": round(wb0["cn2"], 0), "cn2": round(wb_c["cn2"], 0),
+        "runoff_mm_year_uncompacted": _f(mean(s0, "runoff_mm"), 0), "runoff_mm_year": _f(mean(s1, "runoff_mm"), 0),
+        "stress_days_uncompacted": _f(mean(s0, "stress_days"), 0), "stress_days": _f(mean(s1, "stress_days"), 0),
+        "rel_water_pct_uncompacted": _f(100 * wb0["rel_water"][ia], 0), "rel_water_pct": _f(100 * wb_c["rel_water"][ia], 0),
+        "p_mid": round(crop.p - soil_c.p_reduction, 2), "p_mid_uncompacted": crop.p,
+        "seasons_compared": len(s1),
+    }
+
+
+def _bonitation_info(bon: dict | None, lu: dict) -> dict:
+    if bon:
+        return {**bon, "dominant": lu.get("dominant_soil_class"), "dominant_label": lu.get("dominant_soil_class_label"),
+                "text": lu.get("soil_class_text"), "equal_shares": bool(lu.get("soil_class_equal_shares"))}
+    reason = ("powiat nie publikuje w KIEG oznaczeń konturów klasyfikacyjnych tej działki"
+              if (lu.get("source") or "").startswith("EGiB") else "brak danych ewidencji gruntów (EGiB) dla działki")
+    return {"applied": False, "classes": {}, "reason": reason}
 
 
 def _rain_48h_forecast(om: dict | None, dates: list, P: np.ndarray, ia: int, horizon_kind: str) -> dict:
@@ -559,7 +608,8 @@ def _simple_advice(crop, wbs, plan, P, ET0, ia, area, horizon_kind, D) -> dict:
             "tip": None}
 
 
-def _causes(spi30, spi90, et0_30, et0_pct, prof, iung, wbs, crop, runoff_y, hwarn, situation) -> list[str]:
+def _causes(spi30, spi90, et0_30, et0_pct, prof, iung, wbs, crop, runoff_y, hwarn, situation, comp=None,
+            bon=None) -> list[str]:
     c = []
     if spi90 and spi90["value"] <= -1:
         c.append(f"Niedobór opadów: w ostatnich 90 dniach spadło {spi90['precip_mm']:.0f} mm wobec typowych "
@@ -573,7 +623,13 @@ def _causes(spi30, spi90, et0_30, et0_pct, prof, iung, wbs, crop, runoff_y, hwar
     cat = (iung or {}).get("dominant_category")
     if cat in (1, 2):
         c.append(f"Niska retencja gleby: kategoria {iung.get('category_roman')} podatności na suszę, ok. "
-                 f"{prof.get('taw_100cm_mm', 0):.0f} mm wody użytecznej w 0–100 cm.")
+                 f"{prof.get('taw_100cm_mm', 0):.0f} mm wody użytecznej w 0–100 cm"
+                 + (f" (klasa bonitacyjna EGiB: {', '.join(bon['classes'])})." if bon and bon.get("applied") else "."))
+    if comp and comp.get("level") not in (None, "none") and comp.get("taw_root_zone_mm") is not None:
+        c.append(f"Zagęszczenie gleby ({comp['label']}, wskazane w opcjach analizy): woda użyteczna w strefie korzeni "
+                 f"mniejsza o ok. {comp['taw_root_zone_uncompacted_mm'] - comp['taw_root_zone_mm']:.0f} mm "
+                 f"({comp['taw_root_zone_uncompacted_mm']:.0f} → {comp['taw_root_zone_mm']:.0f} mm), wolniejsze "
+                 f"wsiąkanie (CN {comp['cn2_uncompacted']:.0f} → {comp['cn2']:.0f}) i wcześniejszy stres korzeni.")
     if wbs["in_season"]:
         if (wbs.get("root_depth_m") or 1) < 0.4:
             c.append(f"Płytki system korzeniowy młodych roślin (ok. {wbs['root_depth_m']:.2f} m) – dostępny zapas "
@@ -666,14 +722,25 @@ def _heat(crop, dates, TX, TN, stage, ia, horizon_kind) -> dict:
             "advice": advice, "ref": ref, "threshold_c": thr}
 
 
-def _sources(arch, imgw_s, met, res, errors, iung, prof, terr, s2, sat, D, recent, s1_info=None) -> list[dict]:
+def _sources(arch, imgw_s, met, res, errors, iung, prof, terr, s2, sat, D, recent, s1_info=None, lu=None,
+             bon=None) -> list[dict]:
     st = imgw_s.get("stations", {})
     p_st = st.get("precip") or []
+    lu, bon = lu or {}, bon or {}
     def status(name, ok):
         return "ok" if ok else ("błąd: " + errors.get(name, "brak danych"))
     src = [
         {"name": "ULDK GUGiK – działki ewidencyjne", "category": "przestrzenne", "mode": "na żywo",
          "used_for": "geometria i identyfikacja działki", "licence": "dane publiczne PZGiK, bezpłatne", "status": "ok"},
+        {"name": "KIEG GUGiK – użytki gruntowe i kontury klasyfikacyjne EGiB (WMS GetFeatureInfo)",
+         "category": "przestrzenne / glebowe", "mode": "na żywo (cache 30 dni)",
+         "used_for": "czy działka jest rolna; klasa bonitacyjna gleby → doprecyzowanie retencji w granicach "
+                     "kategorii IUNG",
+         "details": (f"klasy bonitacyjne: {', '.join(bon['classes'])}" if bon.get("classes") else bon.get("reason")),
+         "licence": "dane publiczne EGiB (PZGiK), bezpłatne",
+         "status": "ok" if (lu.get("source") or "").startswith("EGiB") else
+         status("Użytek gruntu (EGiB/IUNG)", False) if "Użytek gruntu (EGiB/IUNG)" in errors else
+         "brak danych EGiB dla działki – użyto mapy IUNG"},
         {"name": "IMGW-PIB – archiwum dobowe (synop, klimat, opad)", "category": "meteorologiczne",
          "mode": f"pobrane wcześniej: {arch.meta.get('downloaded_at', '?')[:10]} (zakres {arch.meta.get('period_start')} – "
                  f"{arch.meta.get('last_precip_day')})",
@@ -725,8 +792,32 @@ def _sources(arch, imgw_s, met, res, errors, iung, prof, terr, s2, sat, D, recen
     return src
 
 
-def _limitations(errors, met, terr, prof, sat, recent, iung, ml, s1_info=None) -> list[str]:
+def _limitations(errors, met, terr, prof, sat, recent, iung, ml, s1_info=None, comp=None, bon=None) -> list[str]:
     lim = []
+    comp, bon = comp or {}, bon or {}
+    if comp.get("level") not in (None, "none"):
+        df_txt = f"{comp['df']:.1f}".replace(".", ",")
+        p_txt = f"{comp['p_reduction']:.2f}".replace(".", ",")
+        group = "pół grupy" if comp["hsg_shift"] == 0.5 else "jedną grupę"
+        lim.append(
+            f"Zagęszczenie gleby ({comp['label']}) wynika z deklaracji użytkownika i jest uwzględnione przybliżeniem: "
+            f"współczynnik gęstości Saxton–Rawls DF = {df_txt} ({comp.get('depth_note', '')}) zmniejsza wodę "
+            f"użyteczną i przewodnictwo, grupa hydrologiczna gorsza o {group} (NEH-630 rozdz. 7), próg stresu p "
+            f"niższy o {p_txt} (koncepcja LLWR – wartość orientacyjna, nie pomiar tej działki). Stan zagęszczenia "
+            "potwierdza penetrometr (opór powyżej ok. 2 MPa ogranicza wzrost korzeni) lub odkrywka szpadlem.")
+    else:
+        lim.append("Nie uwzględniono zagęszczenia gleby (koleiny, uwrocia, podeszwa płużna) – jeśli występuje na "
+                   "działce, wskaż je w „Zaawansowanych opcjach analizy”: zmniejsza retencję i wsiąkanie wody.")
+    if bon.get("applied"):
+        lim.append("Klasa bonitacyjna z ewidencji gruntów doprecyzowuje retencję tylko w granicach przedziału kategorii "
+                   "IUNG (heurystyka: klasy I–IIIa – górna, IIIb–IVa – środkowa, IVb–VI – dolna 1/3 przedziału). "
+                   "KIEG podaje klasy całej działki bez powierzchni konturów"
+                   + (" – przyjęto równe udziały klas" if bon.get("equal_shares") else "")
+                   + "; klasyfikacja gleboznawcza bywa sprzed kilkudziesięciu lat.")
+    elif bon.get("classes"):
+        lim.append("Klasa bonitacyjna z ewidencji gruntów nie została użyta – brak kategorii IUNG dla działki.")
+    elif bon.get("reason"):
+        lim.append(f"Klasa bonitacyjna nie została użyta: {bon['reason']} – retencja z kategorii IUNG i SoilGrids.")
     for k, v in errors.items():
         lim.append(f"Źródło niedostępne podczas analizy: {k} ({v}). Wynik obliczono bez tych danych.")
     if met["horizon_kind"] == "klimatologia":

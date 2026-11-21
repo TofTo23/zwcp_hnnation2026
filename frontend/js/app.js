@@ -53,6 +53,14 @@ function toast(msg) {
 }
 function showError(msg) { const e = $('#error'); e.textContent = msg; e.classList.toggle('hidden', !msg); }
 
+// Soil valuation class from EGiB (POST /api/prepare -> landuse.soil_classes), e.g. "RIVb – średnia retencja"
+function soilClassLine(lu) {
+  const cls = Object.keys(lu?.soil_classes || {});
+  if (!cls.length) return '';
+  const many = cls.length > 1;
+  return `<div class="small-note" style="margin-top:.35rem"><b>Klas${many ? 'y' : 'a'} bonitacyjn${many ? 'e' : 'a'} (EGiB):</b> ${esc(lu.soil_class_text || cls.join(', '))}</div>`;
+}
+
 function parcelCard(p, lu, checking) {
   const badge = checking ? '<span class="badge wait">sprawdzam w ewidencji gruntów…</span>'
     : !lu ? '' : lu.is_agricultural === true ? `<span class="badge ok">✓ działka rolna – ${esc(lu.label || '')}</span>`
@@ -60,6 +68,7 @@ function parcelCard(p, lu, checking) {
         : '<span class="badge warn">? nie udało się potwierdzić użytku</span>';
   return `<div class="pc-head"><b>Działka ${esc(p.parcel)}</b> · ${esc(p.region)}, gm. ${esc(p.commune)} · ${p.area_ha.toLocaleString('pl-PL', { maximumFractionDigits: 2 })} ha</div>
     <div>${badge}</div>
+    ${soilClassLine(lu)}
     ${lu && lu.is_agricultural === false ? `<p class="tip" style="margin:.5rem 0 0">${esc(lu.detail)}. Analizę można wykonać – wynik będzie orientacyjny.</p>` : ''}
     ${lu && lu.source ? `<div class="small-note">źródło: ${esc(lu.source)} · id: ${esc(p.id)}</div>` : ''}`;
 }
@@ -216,7 +225,7 @@ async function runAnalysis() {
   $('#btn-analyze').disabled = true;
   const stop = startProgress();
   try {
-    const body = { parcel_id: state.parcel.id, crop: state.crop, date: $('#adate').value || null, planting_date: $('#planting').value || null };
+    const body = { parcel_id: state.parcel.id, crop: state.crop, date: $('#adate').value || null, planting_date: $('#planting').value || null, compaction: $('#compaction')?.value || 'none' };
     const rep = await api.analyze(body);
     stop(); showReport(rep);
     const saved = load(STORE, []).filter(x => x.id !== rep.id);
@@ -335,6 +344,7 @@ async function openReport(id) {
     const c = $('#parcel-card'); c.classList.remove('hidden'); c.innerHTML = parcelCard(rep.parcel, state.landuse, false);
     $('#q').value = rep.parcel.id;
     state.crop = rep.crop.id;
+    const comp = $('#compaction'); if (comp) comp.value = rep.step1_assessment?.soil?.compaction?.level || 'none';
     document.querySelectorAll('#crop-grid button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.id === rep.crop.id)));
     updateButton();
     showReport(rep);
