@@ -25,13 +25,20 @@ class _WateringAdviceCardState extends State<WateringAdviceCard> {
     final a = widget.report;
     final isNow = a.decision == 'now';
     final sim = a.comparison;
+    final rain48 = sim?.rain48h;
+
+    final nowM3 = sim == null ? 0.0 : (_noRainScenario ? sim.dryNowWaterM3 : sim.nowWaterM3);
+    final nowStress = sim == null ? 0 : (_noRainScenario ? sim.dryNowStressDays : sim.nowStressDays);
+    final waitM3 = sim == null ? 0.0 : (_noRainScenario ? sim.dryWaitWaterM3 : sim.waitWaterM3);
+    final waitStress = sim == null ? 0 : (_noRainScenario ? sim.dryWaitStressDays : sim.waitStressDays);
 
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFFF7F6F2),
-        borderRadius: BorderRadius.circular(24),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFE4E9E5)),
       ),
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -39,8 +46,8 @@ class _WateringAdviceCardState extends State<WateringAdviceCard> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: isNow ? const Color(0xFFD94B4B) : const Color(0xFF109E6B),
-              borderRadius: BorderRadius.circular(18),
+              color: isNow ? const Color(0xFFDC2626) : const Color(0xFF146C43),
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -60,7 +67,7 @@ class _WateringAdviceCardState extends State<WateringAdviceCard> {
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 15.5,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -104,23 +111,70 @@ class _WateringAdviceCardState extends State<WateringAdviceCard> {
               'Podlać czy poczekać 48 godzin?',
               style: TextStyle(
                 fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF222222),
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF14211A),
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
+
+            // Open-Meteo 48h Rain Probability & Expected mm Banner
+            if (rain48 != null) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF5F7F5),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFE4E9E5)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Prognoza 48h (${rain48.source})',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF14211A)),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE8F5EE),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: const Color(0xFFC2E5D2)),
+                          ),
+                          child: Text(
+                            'Szansa: ${rain48.probPct}% · ${rain48.precipMm.toStringAsFixed(1)} mm',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF146C43)),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Jutro: ${rain48.tomorrowProbPct}% (${rain48.tomorrowMm.toStringAsFixed(1)} mm) · Pojutrze: ${rain48.dayAfterProbPct}% (${rain48.dayAfterMm.toStringAsFixed(1)} mm)',
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF47574D)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+
             Text(
-              'Jeśli poczekasz: ${(sim.waitWaterM3 - sim.nowWaterM3).abs() < 5 ? "takie samo zużycie" : "${(sim.waitWaterM3 - sim.nowWaterM3).abs().toStringAsFixed(0)} m³ więcej"}, ${sim.waitStressDays - sim.nowStressDays} dni stresu.',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF6B6860)),
+              'Jeśli poczekasz: ${(waitM3 - nowM3).abs() < 5 ? "takie samo zużycie" : "${(waitM3 - nowM3).abs().toStringAsFixed(0)} m³ więcej"}, ${waitStress - nowStress} dni stresu.',
+              style: const TextStyle(fontSize: 12, color: Color(0xFF47574D), fontWeight: FontWeight.w600),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             GestureDetector(
               onTap: () => setState(() => _noRainScenario = !_noRainScenario),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFECE6),
-                  borderRadius: BorderRadius.circular(12),
+                  color: const Color(0xFFF5F7F5),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFE4E9E5)),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -128,13 +182,13 @@ class _WateringAdviceCardState extends State<WateringAdviceCard> {
                     Checkbox(
                       value: _noRainScenario,
                       onChanged: (v) => setState(() => _noRainScenario = v ?? false),
-                      activeColor: const Color(0xFFE89A4E),
+                      activeColor: const Color(0xFF146C43),
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     const SizedBox(width: 4),
                     const Text(
                       'Jeśli deszcz ominie pole (2 dni)',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF262626)),
+                      style: TextStyle(fontSize: 12, color: Color(0xFF14211A)),
                     ),
                   ],
                 ),
@@ -142,34 +196,38 @@ class _WateringAdviceCardState extends State<WateringAdviceCard> {
             ),
             const SizedBox(height: 12),
             ClipRRect(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               child: Container(
-                color: Colors.white,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: Border.all(color: const Color(0xFFE4E9E5)),
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 child: Table(
                   border: const TableBorder(
-                    horizontalInside: BorderSide(color: Color(0xFFF0EEE8)),
+                    horizontalInside: BorderSide(color: Color(0xFFE4E9E5)),
                   ),
                   children: [
                     const TableRow(
-                      decoration: BoxDecoration(color: Color(0xFFEFECE6)),
+                      decoration: BoxDecoration(color: Color(0xFFF5F7F5)),
                       children: [
-                        Padding(padding: EdgeInsets.all(10), child: Text('Wariant', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11.5))),
-                        Padding(padding: EdgeInsets.all(10), child: Text('Woda', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11.5))),
-                        Padding(padding: EdgeInsets.all(10), child: Text('Stres', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11.5))),
+                        Padding(padding: EdgeInsets.all(10), child: Text('Wariant', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 11.5))),
+                        Padding(padding: EdgeInsets.all(10), child: Text('Woda', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 11.5))),
+                        Padding(padding: EdgeInsets.all(10), child: Text('Stres', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 11.5))),
                       ],
                     ),
                     TableRow(
                       children: [
                         const Padding(padding: EdgeInsets.all(10), child: Text('Podlej od razu', style: TextStyle(fontSize: 12))),
-                        Padding(padding: const EdgeInsets.all(10), child: Text('${sim.nowWaterM3.toStringAsFixed(0)} m³', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
-                        Padding(padding: const EdgeInsets.all(10), child: Text('${sim.nowStressDays} dni', style: const TextStyle(fontSize: 12))),
+                        Padding(padding: const EdgeInsets.all(10), child: Text('${nowM3.toStringAsFixed(0)} m³', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700))),
+                        Padding(padding: const EdgeInsets.all(10), child: Text('$nowStress dni', style: const TextStyle(fontSize: 12))),
                       ],
                     ),
                     TableRow(
                       children: [
                         const Padding(padding: EdgeInsets.all(10), child: Text('Poczekaj 48h', style: TextStyle(fontSize: 12))),
-                        Padding(padding: const EdgeInsets.all(10), child: Text('${sim.waitWaterM3.toStringAsFixed(0)} m³', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
-                        Padding(padding: const EdgeInsets.all(10), child: Text('${sim.waitStressDays} dni', style: const TextStyle(fontSize: 12))),
+                        Padding(padding: const EdgeInsets.all(10), child: Text('${waitM3.toStringAsFixed(0)} m³', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700))),
+                        Padding(padding: const EdgeInsets.all(10), child: Text('$waitStress dni', style: const TextStyle(fontSize: 12))),
                       ],
                     ),
                   ],
@@ -182,7 +240,7 @@ class _WateringAdviceCardState extends State<WateringAdviceCard> {
           if (_statusMsg != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Text(_statusMsg!, style: const TextStyle(fontSize: 12, color: Color(0xFF109E6B), fontWeight: FontWeight.w600)),
+              child: Text(_statusMsg!, style: const TextStyle(fontSize: 12, color: Color(0xFF146C43), fontWeight: FontWeight.w600)),
             ),
           SizedBox(
             width: double.infinity,
@@ -203,9 +261,9 @@ class _WateringAdviceCardState extends State<WateringAdviceCard> {
                   : const Icon(Icons.check_rounded, size: 18),
               label: Text(_isSaving ? 'Zapisuję...' : 'Zapisz podlewanie (${(a.doseGrossMm ?? 33).toStringAsFixed(0)} mm)'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF109E6B),
+                backgroundColor: const Color(0xFF146C43),
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 elevation: 0,
               ),
             ),
@@ -217,18 +275,19 @@ class _WateringAdviceCardState extends State<WateringAdviceCard> {
 
   Widget _buildDoseBox(String title, String val, String sub) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        color: const Color(0xFFF5F7F5),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE4E9E5)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontSize: 10.5, color: Color(0xFF8C8980), fontWeight: FontWeight.w500)),
+          Text(title, style: const TextStyle(fontSize: 10, color: Color(0xFF6B7C71), fontWeight: FontWeight.w600)),
           const SizedBox(height: 3),
-          Text(val, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF222222))),
-          Text(sub, style: const TextStyle(fontSize: 10, color: Color(0xFF8C8980))),
+          Text(val, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF14211A))),
+          Text(sub, style: const TextStyle(fontSize: 9.5, color: Color(0xFF6B7C71))),
         ],
       ),
     );
