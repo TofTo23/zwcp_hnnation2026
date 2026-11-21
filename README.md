@@ -192,10 +192,14 @@ rozważane: TiDE, TSMixer; cięższe (TFT, PatchTST) nie dają przewagi przy tej
   dzień 1: 0,0041 vs 0,0040 (na 1 dzień persystencja jest równie dobra), dzień 14: 0,0084 vs 0,0249 – przewaga
   rośnie z horyzontem; pokrycie przedziału P10–P90: 71% (nominalnie 80% – przedział nieco za wąski, co raport
   uczciwie podaje). Szczegóły: `backend/data/model/model_meta.json`.
-- **Douczanie na danych rolnika** (w aplikacji, sekcja „Douczaj model”): sieć zamrożona, dopasowanie warstwy
-  wyjściowej w formie zamkniętej (regresja grzbietowa): < 30 pomiarów → kalibracja liniowa `a + b·prognoza`;
-  ≥ 30 pomiarów → regresja na 32-wymiarowym osadzeniu dekodera. Raport pokazuje błąd LOO, więc widać, czy
-  personalizacja pomaga. Pełne douczanie sieci: `ml/train.py` startując z `hydroplon_forecaster.pt`.
+- **Prognoza lokalna** powstaje przy ponownym uruchomieniu analizy po zebraniu co najmniej trzech
+  użytecznych dni pomiarów wilgotności na działce. Od sześciu dni aplikacja porównuje ostatni pomiar,
+  historyczną średnią i kalibrację liniową mediany sieci. Gdy przed pierwszym dniem oceny dostępnych
+  jest co najmniej 30 dni treningowych, dołącza regresja na osadzeniu dekodera. Sieć ONNX pozostaje
+  zamrożona. Wszystkie metody oceniane są na tych samych ostatnich 3–14 dniach pomiarowych, kolejno
+  na podstawie wcześniejszych odczytów. Wygrywa najmniejszy jednodniowy RMSE w punktach procentowych.
+  Zwycięska metoda wykorzystuje następnie wszystkie dostępne odczyty do prognozy. Porównanie używa
+  historycznej pogody i ocenia horyzont jednodniowy. Plan dawek wody wyznacza bilans FAO-56.
 - Trening: `python ml/build_dataset.py --n 120 && python ml/train.py --device auto` (CPU ~20 min, Colab T4 kilka
   minut) lub notatnik `ml/train_colab.ipynb`.
 
@@ -254,7 +258,7 @@ przejrzany i przetestowany przez zespół. Aplikacja nie wysyła danych do zewn�
 - **Porównanie z danymi referencyjnymi**: KBW i ocena suszy vs komunikaty SMSR IUNG-PIB dla gminy; kategoria
   gleby vs mapa IUNG; NDVI/NDMI vs przeglądarka Copernicus Browser; stan wody vs hydro.imgw.pl.
 - **Model AI**: metryki testowe 2023–2025 w `model_meta.json` i w raporcie (vs persystencja, pokrycie przedziału).
-- **Użytkownik**: pomiary z czujnika w sekcji „Douczaj model” – raport pokazuje błąd LOO prognozy.
+- **Użytkownik**: pomiary z czujnika w sekcji „Douczaj model” – raport pokazuje wyniki porównania modeli dla działki.
 - Każdy raport zawiera czasy obliczeń, status każdego źródła i listę ograniczeń.
 
 ## 11. Skalowanie na całą Polskę

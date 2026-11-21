@@ -3,11 +3,8 @@
 1. 14-day forecast of root-zone soil wetness (NASA POWER GWETROOT scale) with an 80 % prediction
    interval (quantiles 0.1 / 0.5 / 0.9), driven by the weather forecast used in the report.
 2. Conversion to percentiles of the local 10-year climatology -> farmer-readable anomaly.
-3. Farm-level fine-tuning ("douczanie"): when the farmer records soil-moisture readings (sensor, % vol),
-   the network is frozen and only the output mapping is re-fitted in closed form (ridge regression):
-     * < 30 readings:  y = a + b * q50                (2-parameter calibration – robust for few data)
-     * >= 30 readings: y = w · [1, embedding(32)]     (ridge on the decoder embedding – personalised head)
-   Leave-one-out RMSE is reported so the farmer sees whether the personalisation helps.
+3. Compare parcel-specific output mappings and simple baselines on later sensor dates.
+   Selection uses one-day retrospective errors in volumetric percentage points.
 """
 from __future__ import annotations
 
@@ -48,14 +45,35 @@ def _ridge(X, y, lam):
     return np.linalg.solve(A, X.T @ y)
 
 
-def _loo_rmse(X, y, lam):
-    errs = []
-    for i in range(len(y)):
-        m = np.ones(len(y), bool)
-        m[i] = False
-        w = _ridge(X[m], y[m], lam)
-        errs.append(float(X[i] @ w - y[i]))
-    return float(np.sqrt(np.mean(np.square(errs))))
+def _parcel_forecast(y, q50, embeddings, future_q50, future_embeddings):
+    """Rows are distinct sensor days in chronological order. Score each before learning its label."""
+    n = len(y)
+    test_days = min(14, max(3, n // 5)) if n >= 6 else 0
+    first_test = n - test_days
+    heads = {"Kalibracja liniowa": (q50[:, None], future_q50[:, None], 0.001)}
+    if first_test >= 30:
+        heads["Lokalna warstwa sieci"] = (embeddings, future_embeddings, 1.0)
+
+    def estimate(method, stop, historical):
+        if method == "Ostatni pomiar":
+            return y[stop - 1]
+        if method == "Średnia z działki":
+            return y[:stop].mean()
+        features, future, penalty = heads[method]
+        design = np.column_stack((np.ones(stop), features[:stop]))
+        weights = _ridge(design, y[:stop], penalty)
+        inputs = features[stop] if historical else future
+        return np.clip(weights[0] + inputs @ weights[1:], 0, 100)
+
+    scores = {}
+    winner = "Kalibracja liniowa"
+    if test_days:
+        for method in ("Ostatni pomiar", "Średnia z działki", *heads):
+            errors = [estimate(method, i, True) - y[i] for i in range(first_test, n)]
+            scores[method] = float(np.sqrt(np.mean(np.square(errors))))
+        winner = min(scores, key=scores.get)
+    values = np.broadcast_to(estimate(winner, n, False), future_q50.shape)
+    return winner, scores, test_days, values
 
 
 def predict(dates, ia, precip, et0, tmax, tmin, gwet_root, gwet_top, wb, lat, lon, soil_cat, observations=None,
@@ -136,11 +154,13 @@ def predict(dates, ia, precip, et0, tmax, tmin, gwet_root, gwet_top, wb, lat, lo
     }
 
     # ---- farm fine-tuning with farmer's soil-moisture readings ----
-    obs = [o for o in (observations or []) if o.get("type") == "soil_moisture_pct"]
+    obs = {o["date"]: o for o in observations or [] if o.get("type") == "soil_moisture_pct"
+           and o["date"] <= dates[t].isoformat() and 0 <= o["value"] <= 100}
     if len(obs) >= 3:
         idx_map = {d: i for i, d in enumerate(dates)}
         rows = []
-        for o in obs:
+        for day in sorted(obs):
+            o = obs[day]
             i = idx_map.get(dt.date.fromisoformat(o["date"]))
             if i is None or i - 1 < L or i - 1 + H >= len(dates):
                 continue
@@ -152,27 +172,20 @@ def predict(dates, ia, precip, et0, tmax, tmin, gwet_root, gwet_top, wb, lat, lo
             Pb = np.stack([r[0] for r in rows])
             Fb = np.stack([r[1] for r in rows])
             yb = np.array([r[2] for r in rows])
-            qb, eb = _run(sess, Pb, Fb, np.repeat(stat, len(rows), axis=0))
-            q50_1 = qb[:, 0, 1] * sd + mu
-            if len(rows) >= 30:
-                X = np.hstack([np.ones((len(rows), 1)), eb[:, 0, :]])
-                Xf = np.hstack([np.ones((H, 1)), emb[0]])
-                lam, method = 1.0, "ridge – osadzenie dekodera (32 cechy)"
-            else:
-                X = np.stack([np.ones(len(rows)), q50_1], axis=1)
-                Xf = np.stack([np.ones(H), qv[:, 1]], axis=1)
-                lam, method = 1e-3, "kalibracja liniowa a + b·prognoza"
-            w = _ridge(X, yb, lam)
-            loo = _loo_rmse(X, yb, lam)
-            base_rmse = float(np.sqrt(np.mean((yb - yb.mean()) ** 2)))
-            pf = Xf @ w
+            # Bound ONNX activation memory for parcels with a long sensor history.
+            medians, embeddings = [], []
+            for offset in range(0, len(rows), 64):
+                batch = Pb[offset:offset + 64]
+                qb, eb = _run(sess, batch, Fb[offset:offset + 64], np.repeat(stat, len(batch), axis=0))
+                medians.append(qb[:, 0, 1] * sd + mu)
+                embeddings.append(eb[:, 0, :])
+            method, scores, test_days, values = _parcel_forecast(
+                yb, np.concatenate(medians), np.concatenate(embeddings), qv[:, 1], emb[0])
             res["personalized"] = {
-                "n_observations": len(rows), "method": method, "loo_rmse": round(loo, 2),
-                "rmse_mean_only": round(base_rmse, 2), "unit": "% obj.",
-                "forecast": [{"date": f_dates[h].isoformat(), "value": round(float(pf[h]), 1),
-                              "lo": round(float(pf[h] - 1.28 * loo), 1), "hi": round(float(pf[h] + 1.28 * loo), 1)}
-                             for h in range(H)],
-                "note": "Model douczony na pomiarach wilgotności gleby z działki (sieć zamrożona, dopasowana "
-                        "warstwa wyjściowa).",
+                "n_observations": len(rows), "method": method, "validation_days": test_days,
+                "scores_rmse": {name: round(score, 3) for name, score in scores.items()},
+                "unit": "% obj.",
+                "forecast": [{"date": day.isoformat(), "value": round(float(value), 1)}
+                             for day, value in zip(f_dates, values)],
             }
     return res

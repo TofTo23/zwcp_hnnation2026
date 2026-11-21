@@ -130,8 +130,15 @@ def client_key(request: Request, required: bool = True) -> str | None:
 
 class Observation(BaseModel):
     date: dt.date
-    type: str = Field(..., pattern="^(soil_moisture_pct|irrigation|soil_feel)$")
+    type: str = Field(..., pattern="^(soil_moisture_pct|irrigation|rainfall_mm|soil_feel)$")
     value: float = Field(..., ge=0, le=500)
+    @field_validator("value")
+    @classmethod
+    def check_moisture(cls, value, info):
+        if info.data.get("type") == "soil_moisture_pct" and value > 100:
+            raise ValueError("Wilgotność objętościowa musi mieścić się w zakresie 0–100%.")
+        return value
+
     unit: str | None = Field(None, max_length=10)
 
 

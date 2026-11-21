@@ -1,3 +1,5 @@
+import { wateringTools } from './watering.js';
+import { renderSensors } from './sensors.js';
 import { api } from './api.js';
 import { createMap, showParcel, showAnalysis, setAnalysisVisible, focusFeature } from './map.js';
 import { renderReport } from './report.js';
@@ -13,6 +15,8 @@ const STORE = 'hydroplon.reports';
 
 function store(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* private mode */ } }
 function load(key, def) { try { return JSON.parse(localStorage.getItem(key)) ?? def; } catch { return def; } }
+
+renderSensors(null);
 
 const mapCtx = createMap($('#map'), async (ll) => {
   if (mapCtx.map.getZoom() < 13) { mapCtx.map.setView(ll, 16); toast('Przybliżono mapę – kliknij teraz w swoją działkę.'); return; }
@@ -38,6 +42,7 @@ function parcelCard(p, lu, checking) {
 
 async function setParcel(p) {
   state.parcel = p; state.landuse = null; showError('');
+  renderSensors(p.id);
   showParcel(mapCtx, p);
   $('#search-results').innerHTML = '';
   const c = $('#parcel-card'); c.classList.remove('hidden');
@@ -104,12 +109,26 @@ const DEFAULT_CROPS = [
   }
   const grid = $('#crop-grid');
   grid.innerHTML = '';
+  // Default to first crop (Ziemniak) to streamline flow to 2 clicks
+  if (!state.crop && crops.length > 0) {
+    state.crop = crops[0].id;
+  }
   crops.forEach(c => {
-    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false');
-    b.textContent = c.name; b.dataset.id = c.id;
-    b.addEventListener('click', () => { grid.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', 'false')); b.setAttribute('aria-checked', 'true'); state.crop = c.id; updateButton(); });
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', state.crop === c.id ? 'true' : 'false');
+    b.textContent = c.name;
+    b.dataset.id = c.id;
+    b.addEventListener('click', () => {
+      grid.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', 'false'));
+      b.setAttribute('aria-checked', 'true');
+      state.crop = c.id;
+      updateButton();
+    });
     grid.appendChild(b);
   });
+  updateButton();
 })();
 
 const today = new Date(); const iso = (d) => d.toISOString().slice(0, 10);
@@ -159,10 +178,20 @@ function showReport(rep) {
   state.report = rep; state.reportRendered = false;
   const res = $('#result'); res.classList.remove('hidden');
   renderAdvice(res, rep);
+  wateringTools(res, rep);
   res.querySelector('#btn-print-simple').addEventListener('click', () => { openAdvanced(); setTimeout(() => window.print(), 150); });
   showAnalysis(mapCtx, rep);
   const adv = $('#advanced'); adv.classList.remove('hidden');
   if (adv.open) { renderAdvanced(); setAnalysisVisible(mapCtx, true); } else { $('#report').innerHTML = ''; setAnalysisVisible(mapCtx, false); }
+  
+  // Enable header navigation tabs
+  const tabRes = document.getElementById('tab-result');
+  if (tabRes) tabRes.disabled = false;
+  const tabRep = document.getElementById('tab-report');
+  if (tabRep) tabRep.disabled = false;
+  document.querySelectorAll('.head-tab').forEach(t => t.classList.remove('active'));
+  tabRes?.classList.add('active');
+
   res.scrollIntoView({ behavior: 'smooth', block: 'start' });
   history.replaceState(null, '', `?report=${rep.id}`);
 }
@@ -180,7 +209,7 @@ async function bindObservations(el, rep) {
   const refresh = async () => {
     try {
       const obs = await api.observations(pid);
-      list.innerHTML = obs.length ? `Zapisane pomiary (${obs.length}): ` + obs.slice(-8).map(o => `${esc(o.date)}: ${esc(o.value)} ${o.type === 'irrigation' ? 'mm nawadniania' : '% obj.'}`).join(' · ') + ' <button class="link" id="obs-clear" type="button">usuń wszystkie</button>' : 'Brak zapisanych pomiarów dla tej działki.';
+      list.innerHTML = obs.length ? `Zapisane pomiary (${obs.length}): ` + obs.slice(-8).map(o => `${esc(o.date)}: ${esc(o.value)} ${o.type === 'irrigation' ? 'mm nawadniania' : o.type === 'rainfall_mm' ? 'mm opadu' : '% obj.'}`).join(' · ') + ' <button class="link" id="obs-clear" type="button">usuń wszystkie</button>' : 'Brak zapisanych pomiarów dla tej działki.';
       const clr = list.querySelector('#obs-clear'); if (clr) clr.addEventListener('click', async () => { await api.clearObservations(pid); refresh(); });
     } catch { list.textContent = ''; }
   };
@@ -209,6 +238,7 @@ async function openReport(id) {
   try {
     const rep = await api.report(id);
     state.parcel = { ...rep.parcel }; state.landuse = rep.landuse || null;
+    renderSensors(rep.parcel.id);
     showParcel(mapCtx, rep.parcel);
     const c = $('#parcel-card'); c.classList.remove('hidden'); c.innerHTML = parcelCard(rep.parcel, state.landuse, false);
     $('#q').value = rep.parcel.id;

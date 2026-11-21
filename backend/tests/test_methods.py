@@ -110,3 +110,63 @@ def test_egib_landuse_codes():
     codes = parse_codes(xml)
     assert codes == ["R", "R", "B", "Ps", "S", "dr", "Ls"]
     assert [GROUP[c] for c in codes].count("rolne") == 4
+
+
+def test_field_rain_overrides_only_measured_days_up_to_analysis_date():
+    from app.analysis.meteo_fusion import fuse
+
+    dates = [dt.date(2024, 6, day) for day in range(1, 5)]
+    data = {name: np.ones(4) for name in ("precip", "et0", "tmin", "tmax")}
+    observations = [{"type": "rainfall_mm", "date": dates[i].isoformat(), "value": v}
+                    for i, v in [(1, 8), (1, 0), (2, 12), (3, 7)]]
+    result = fuse(dates, dates[2], {"data": data}, {}, None, observations)
+    assert result["data"]["precip"].tolist() == [1, 0, 12, 1]
+    assert result["source"]["precip"].tolist() == [1, 5, 5, 1]
+    assert result["shares_last_365d"]["precip"]["Deszczomierz na działce"] == 0.667
+
+
+def test_parcel_forecast_compares_predictions_before_learning_each_reading():
+    from app.ml.forecaster import _parcel_forecast
+
+    signal = np.arange(12, dtype=float)
+    future = np.array([12.0, 13.0])
+    y = 20 + 2 * signal
+    method, scores, days, forecast = _parcel_forecast(y, signal, signal[:, None], future, future[:, None])
+    assert days == 3 and method == "Kalibracja liniowa"
+    assert scores["Ostatni pomiar"] == 2
+    assert np.allclose(forecast, [44, 46], atol=0.01)
+    method, scores, _, forecast = _parcel_forecast(np.full(12, 25), signal, signal[:, None], future, future[:, None])
+    assert method == "Ostatni pomiar" and scores[method] == 0 and np.all(forecast == 25)
+
+
+def test_parcel_neural_head_earns_selection_on_later_days():
+    from app.ml.forecaster import _parcel_forecast
+
+    signal = np.tile([-2., 1., 2., -1.], 10)
+    y = 30 + 5 * signal
+    method, scores, days, _ = _parcel_forecast(y, np.zeros(40), signal[:, None], np.zeros(2), signal[:2, None])
+    assert method == "Lokalna warstwa sieci" and days == 8 and scores[method] < 0.1
+    _, scores, days, _ = _parcel_forecast(y[:3], signal[:3], signal[:3, None], signal[:2], signal[:2, None])
+    assert scores == {} and days == 0
+
+
+def test_watering_scenarios_resume_same_field_and_account_for_pump_losses():
+    days = [dt.date(2025, 7, 1) + dt.timedelta(days=i) for i in range(6)]
+    ones = np.ones(len(days))
+    crop = CROPS["ziemniak"]
+    params = dict(kc=ones, zr=ones * 0.5, stage=ones, season_day=ones, ky=ones, ratio=ones)
+    inputs = dict(dates=days, crop=crop, precip=np.array([0., 0., 0., 0., 35., 0.]),
+                  et0=ones * 5, tmin=ones * 12, tmax=ones * 22, soil=_soil(), params=params)
+    balance = wbm.run(**inputs, init_state=(20., 0., 0.))
+    options = wbm.compare_watering(inputs, balance, 3, 12., 2.)
+    for key, dry in [("expected", False), ("dry", True)]:
+        rain = inputs["precip"].copy()
+        if dry:
+            rain[4:] = 0
+        for action in ("now", "wait"):
+            full = wbm.run(**{**inputs, "precip": rain}, init_state=(20., 0., 0.),
+                           irrigation={days[3]: 12.} if action == "now" else {},
+                           auto_irrigation=True, auto_from=days[5])
+            assert options[key][action]["water_m3"] == round(full["irr"][3:].sum() * 20 / crop.irrigation_efficiency, 1)
+            assert options[key][action]["stress_days"] == (full["ks"][3:] < 0.9).sum()
+    assert options["dry"]["wait"]["water_m3"] > options["expected"]["wait"]["water_m3"]

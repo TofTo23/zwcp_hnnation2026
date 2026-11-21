@@ -35,6 +35,10 @@ async function call(path, opts = {}, timeoutMs = 60000) {
 }
 
 export const api = {
+  observationConnection: (pid) => ({
+    url: new URL('/api/observations/' + encodeURIComponent(pid), location.origin).href,
+    key: KEY,
+  }),
   crops: () => call('/api/crops'),
   search: (q) => call('/api/parcel/search?q=' + encodeURIComponent(q), {}, 20000),
   point: (lat, lon) => call(`/api/parcel/point?lat=${lat}&lon=${lon}`, {}, 20000),
