@@ -28,11 +28,11 @@ function showError(msg) { const e = $('#error'); e.textContent = msg; e.classLis
 function parcelCard(p, lu, checking) {
   const badge = checking ? '<span class="badge wait">sprawdzam w ewidencji gruntów…</span>'
     : !lu ? '' : lu.is_agricultural === true ? `<span class="badge ok">✓ działka rolna – ${esc(lu.label || '')}</span>`
-      : lu.is_agricultural === false ? `<span class="badge no">✗ to nie jest działka rolna</span>`
+      : lu.is_agricultural === false ? `<span class="badge warn">⚠ prawdopodobnie nie jest to działka rolna</span>`
         : '<span class="badge warn">? nie udało się potwierdzić użytku</span>';
   return `<div class="pc-head"><b>Działka ${esc(p.parcel)}</b> · ${esc(p.region)}, gm. ${esc(p.commune)} · ${p.area_ha.toLocaleString('pl-PL', { maximumFractionDigits: 2 })} ha</div>
     <div>${badge}</div>
-    ${lu && lu.is_agricultural === false ? `<p class="error" style="margin:.5rem 0 0">${esc(lu.message || lu.detail)}</p>` : ''}
+    ${lu && lu.is_agricultural === false ? `<p class="tip" style="margin:.5rem 0 0">${esc(lu.detail)}. Analizę można wykonać – wynik będzie orientacyjny.</p>` : ''}
     ${lu && lu.source ? `<div class="small-note">źródło: ${esc(lu.source)} · id: ${esc(p.id)}</div>` : ''}`;
 }
 
@@ -45,7 +45,7 @@ async function setParcel(p) {
   $('#q').value = p.id; updateButton();
   try {
     // land-use check + background download of today's data (makes the analysis ~10x faster)
-    const res = await api.prepare(p.id);
+    const res = await api.prepare(p.id, $('#adate').value || null);
     if (state.parcel !== p) return;
     state.landuse = { ...res.landuse, message: res.message };
   } catch (e) {
@@ -97,10 +97,13 @@ $('#btn-locate').addEventListener('click', () => {
 const today = new Date(); const iso = (d) => d.toISOString().slice(0, 10);
 $('#adate').max = iso(today); $('#adate').min = iso(new Date(today.getFullYear() - 10, 0, 1));
 $('#planting').max = iso(today);
-$('#btn-today').addEventListener('click', () => { $('#adate').value = ''; });
+$('#btn-today').addEventListener('click', () => { $('#adate').value = ''; prefetchForDate(); });
+// changing the analysis date starts background download for that date (analysis then takes ~2-3 s)
+function prefetchForDate() { if (state.parcel) api.prepare(state.parcel.id, $('#adate').value || null).catch(() => {}); }
+$('#adate').addEventListener('change', prefetchForDate);
 
 function updateButton() {
-  const ok = state.parcel && state.crop && !(state.landuse && state.landuse.is_agricultural === false);
+  const ok = state.parcel && state.crop;
   $('#btn-analyze').disabled = !ok;
 }
 

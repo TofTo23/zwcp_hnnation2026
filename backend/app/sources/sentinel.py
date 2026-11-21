@@ -34,9 +34,10 @@ VALID_SCL = {4, 5}  # vegetation, not-vegetated (bare soil)
 GDAL_ENV = dict(
     GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif", GDAL_HTTP_MULTIRANGE="YES",
     GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES", VSI_CACHE="TRUE", GDAL_HTTP_TIMEOUT="12", GDAL_HTTP_MAX_RETRY="2",
-    AWS_NO_SIGN_REQUEST="YES",
+    AWS_NO_SIGN_REQUEST="YES", GDAL_HTTP_VERSION="2", GDAL_INGESTED_BYTES_AT_OPEN="65536",
 )
 _pool = cf.ThreadPoolExecutor(max_workers=16, thread_name_prefix="s2")
+_band_pool = cf.ThreadPoolExecutor(max_workers=24, thread_name_prefix="s2b")
 
 
 async def search(geom: dict, start: dt.date, end: dt.date, max_cloud: float = 70, limit: int = 60) -> list[dict]:
@@ -78,7 +79,22 @@ async def search(geom: dict, start: dt.date, end: dt.date, max_cloud: float = 70
     return items
 
 
+def _read_band(href: str, win_bounds, shp_, sc_off):
+    with rasterio.Env(**GDAL_ENV):
+        with rasterio.open(href) as src:
+            # B04 is 10 m – read it resampled onto the 20 m SCL grid
+            w2 = window_from_bounds(*win_bounds, src.transform)
+            data = src.read(1, window=w2, out_shape=shp_, boundless=True, fill_value=0,
+                            resampling=Resampling.average).astype(float)
+    sc, off = sc_off
+    if off and np.nanpercentile(np.where(data > 0, data, np.nan), 1) < 1000:
+        off = 0.0  # data evidently without the +1000 DN offset
+    return np.where(data > 0, data * sc + off, np.nan)
+
+
 def _read_item(item: dict, geom: dict, want_grid: bool) -> dict | None:
+    """Read SCL first; skip the spectral bands entirely when the parcel is cloudy (saves 3 of 4 downloads),
+    otherwise read the three bands in parallel."""
     key = cache.key("s2-read-v2", item["id"], geom, want_grid)
     hit = cache.get(key)
     if hit is not None:
@@ -97,27 +113,24 @@ def _read_item(item: dict, geom: dict, want_grid: bool) -> dict | None:
                 scl = scl_src.read(1, window=win, boundless=True, fill_value=0)
                 wtr = scl_src.window_transform(win)
                 win_bounds = rasterio.windows.bounds(win, scl_src.transform)
-            shp_ = scl.shape
-            arrs = {}
-            for k in ("red", "nir08", "swir16"):
-                with rasterio.open(item["href"][k]) as src:
-                    # B04 is 10 m – read it resampled onto the 20 m SCL grid
-                    w2 = window_from_bounds(*win_bounds, src.transform)
-                    data = src.read(1, window=w2, out_shape=shp_, boundless=True, fill_value=0,
-                                    resampling=Resampling.average).astype(float)
-                    sc, off = item["scale_offset"][k]
-                    if off and np.nanpercentile(np.where(data > 0, data, np.nan), 1) < 1000:
-                        off = 0.0  # data evidently without the +1000 DN offset
-                    arrs[k] = np.where(data > 0, data * sc + off, np.nan)
+        shp_ = scl.shape
         inside = ~geometry_mask([mapping(g)], out_shape=shp_, transform=wtr, all_touched=True)
-        valid = inside & np.isin(scl, list(VALID_SCL)) & np.isfinite(arrs["red"]) & np.isfinite(arrs["swir16"])
         n_in = int(inside.sum())
+        frac_scl = float((inside & np.isin(scl, list(VALID_SCL))).sum()) / max(n_in, 1)
+        res = {"id": item["id"], "date": item["date"], "cloud_scene": item["cloud"], "n_pixels": n_in}
+        if frac_scl < 0.6:
+            res.update(usable=False, valid_fraction=round(frac_scl, 2))
+            cache.set(key, res, ttl=365 * 86400)
+            return res
+        futs = {k: _band_pool.submit(_read_band, item["href"][k], win_bounds, shp_, item["scale_offset"][k])
+                for k in ("red", "nir08", "swir16")}
+        arrs = {k: f.result() for k, f in futs.items()}
+        valid = inside & np.isin(scl, list(VALID_SCL)) & np.isfinite(arrs["red"]) & np.isfinite(arrs["swir16"])
         frac = float(valid.sum()) / max(n_in, 1)
-        res = {"id": item["id"], "date": item["date"], "cloud_scene": item["cloud"], "valid_fraction": round(frac, 2),
-               "n_pixels": n_in}
+        res["valid_fraction"] = round(frac, 2)
         if frac < 0.6:
             res["usable"] = False
-            cache.set(key, res, ttl=90 * 86400)
+            cache.set(key, res, ttl=365 * 86400)
             return res
         with np.errstate(invalid="ignore", divide="ignore"):
             ndvi = (arrs["nir08"] - arrs["red"]) / (arrs["nir08"] + arrs["red"])
@@ -168,6 +181,7 @@ async def read_many(items: list[dict], geom: dict, deadline: float, grid_first: 
 
 async def collect(geom: dict, analysis_date: dt.date, deadline: float, history_years: int = 8) -> dict:
     """Current-season time series (120 days) + same-period history for anomaly assessment."""
+    t_start = time.monotonic()
     cur_items = await search(geom, analysis_date - dt.timedelta(days=120), analysis_date, max_cloud=60, limit=40)
     hist_tasks = []
     for k in range(1, history_years + 1):
@@ -184,8 +198,9 @@ async def collect(geom: dict, analysis_date: dt.date, deadline: float, history_y
     for lst in hist_lists:
         if isinstance(lst, Exception):
             continue
-        hist_items += sorted(lst, key=lambda it: it["cloud"] if it["cloud"] is not None else 100)[:2]
-    cur_sel = cur_items[:10]
+        hist_items += sorted(lst, key=lambda it: it["cloud"] if it["cloud"] is not None else 100)[:1]
+    cur_sel = cur_items[:6]
+    t_search = time.monotonic() - t_start
     results = await read_many(cur_sel + hist_items, geom, deadline, grid_first=True)
     cur_ids = {it["id"] for it in cur_sel}
     current = sorted([r for r in results if r["id"] in cur_ids], key=lambda r: r["date"])
@@ -197,4 +212,5 @@ async def collect(geom: dict, analysis_date: dt.date, deadline: float, history_y
         "history": history,
         "requested": len(cur_sel) + len(hist_items),
         "read": len(results),
+        "timing_s": {"stac_search": round(t_search, 2), "cog_reads": round(time.monotonic() - t_start - t_search, 2)},
     }

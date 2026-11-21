@@ -23,7 +23,7 @@ from .ml import forecaster
 from .sources import imgw, landuse, openmeteo, power, sentinel, soil, terrain, uldk
 
 HORIZON = 14
-REPORT_VERSION = "report-v3"  # bump when analysis logic changes (invalidates cached reports)
+REPORT_VERSION = "report-v4"  # bump when analysis logic changes (invalidates cached reports)
 STAGE_LABEL = {-2: "okres jesienno-zimowy (uprawa ozima)", -1: "poza sezonem wegetacji uprawy"}
 
 
@@ -31,12 +31,16 @@ class AnalysisError(Exception):
     pass
 
 
-async def _guard(name: str, coro, timeout: float, errors: dict):
+async def _guard(name: str, coro, timeout: float, errors: dict, times: dict | None = None):
+    t = time.monotonic()
     try:
         return await asyncio.wait_for(coro, timeout=timeout)
     except Exception as e:  # noqa: BLE001
         errors[name] = f"{type(e).__name__}: {e}"[:240] if str(e) else type(e).__name__
         return None
+    finally:
+        if times is not None:
+            times[name] = round(time.monotonic() - t, 2)
 
 
 def _f(x, nd=1):
@@ -55,10 +59,10 @@ async def resolve_parcel(parcel_id: str | None, lat: float | None, lon: float | 
     raise AnalysisError("Podaj identyfikator działki albo wskaż punkt na mapie.")
 
 
-NOT_AGRI_MSG = ("Wybrana działka nie jest działką rolną – {detail}. Asystent analizuje tylko grunty rolne "
-                "(grunty orne, łąki, pastwiska, sady). Wskaż inną działkę.")
-# data prefetched in the background right after the farmer selects a parcel (analysis date = today)
-_prefetch: dict[str, tuple[float, dt.date, asyncio.Task]] = {}
+NOT_AGRI_MSG = ("Uwaga: wybrana działka prawdopodobnie nie jest działką rolną – {detail}. Wyniki dotyczą "
+                "założonej uprawy i mają charakter orientacyjny.")
+# data prefetched in the background right after a parcel (and optionally a date) is selected
+_prefetch: dict[tuple[str, dt.date], tuple[float, asyncio.Task]] = {}
 
 
 def _check_parcel(parcel: dict) -> None:
@@ -67,39 +71,50 @@ def _check_parcel(parcel: dict) -> None:
                             f"{settings.max_parcel_area_ha:.0f} ha.")
 
 
-async def prepare(parcel: dict) -> dict:
-    """Called when the farmer selects a parcel: land-use check (agricultural only) and, for agricultural
-    parcels, background download of all crop-independent data for today's date. The later analysis then
-    takes ~1-2 s instead of ~20 s."""
+def _validate_date(D: dt.date) -> None:
+    today = dt.date.today()
+    if D > today:
+        raise AnalysisError("Data analizy nie może być z przyszłości.")
+    if D < dt.date(today.year - 10, 1, 1):
+        raise AnalysisError("Data analizy musi mieścić się w ostatnich 10 latach.")
+
+
+async def prepare(parcel: dict, D: dt.date | None = None) -> dict:
+    """Called as soon as a parcel (and optionally a date) is selected: land-use check and background
+    download of all crop-independent data for that date (today by default). The analysis started after
+    choosing the crop then takes ~2-3 s instead of ~15-20 s."""
     _check_parcel(parcel)
-    lu = await landuse.classify(parcel)
-    if lu.get("is_agricultural") is not False:
-        today = dt.date.today()
-        ent = _prefetch.get(parcel["id"])
-        fresh = ent and ent[1] == today and time.time() - ent[0] < 1800 and not (
-            ent[2].done() and (ent[2].cancelled() or ent[2].exception()))
-        if not fresh:
-            _prefetch[parcel["id"]] = (time.time(), today, asyncio.create_task(acquire(parcel, today)))
-        for k in [k for k, (ts, _, _) in _prefetch.items() if time.time() - ts > 3600]:
-            _prefetch.pop(k, None)
-    return lu
+    D = D or dt.date.today()
+    _validate_date(D)
+    key = (parcel["id"], D)
+    ent = _prefetch.get(key)
+    fresh = ent and time.time() - ent[0] < 1800 and not (
+        ent[1].done() and (ent[1].cancelled() or ent[1].exception()))
+    if not fresh:
+        _prefetch[key] = (time.time(), asyncio.create_task(acquire(parcel, D)))
+    for k in [k for k, (ts, _) in _prefetch.items() if time.time() - ts > 3600]:
+        _prefetch.pop(k, None)
+    return await landuse.classify(parcel)
 
 
-async def _data_for(parcel: dict, D: dt.date, t0: float) -> tuple[dict, dict]:
-    ent = _prefetch.get(parcel["id"])
-    if ent and ent[1] == D and time.time() - ent[0] < 1800:
+async def _data_for(parcel: dict, D: dt.date, t0: float) -> tuple[dict, dict, dict]:
+    ent = _prefetch.get((parcel["id"], D))
+    if ent and time.time() - ent[0] < 1800:
         try:
             remaining = max(settings.analysis_budget_s - (time.monotonic() - t0), 3)
-            return await asyncio.wait_for(asyncio.shield(ent[2]), timeout=remaining)
+            res = await asyncio.wait_for(asyncio.shield(ent[1]), timeout=remaining)
+            return res[0], res[1], {**res[2], "pobrane_w_tle": True}
         except Exception:  # noqa: BLE001 – fall back to a fresh acquisition
             pass
     return await acquire(parcel, D)
 
 
-async def acquire(parcel: dict, D: dt.date) -> tuple[dict, dict]:
-    """Parallel, time-boxed download of all crop-independent source data for the parcel and date."""
+async def acquire(parcel: dict, D: dt.date) -> tuple[dict, dict, dict]:
+    """Parallel, time-boxed download of all crop-independent source data for the parcel and date.
+    Returns (results, errors, per-source wall-clock seconds)."""
     t0 = time.monotonic()
     errors: dict[str, str] = {}
+    times: dict[str, float] = {}
     today = dt.date.today()
     geom = parcel["geometry"]
     lon_c, lat_c = parcel["centroid"]
@@ -109,23 +124,26 @@ async def acquire(parcel: dict, D: dt.date) -> tuple[dict, dict]:
     arch = imgw.archive()
     power_end = min(end, today - dt.timedelta(days=1))
     tasks = {
-        "power": _guard("NASA POWER", power.fetch(lat_c, lon_c, power_end), 20, errors),
-        "iung": _guard("IUNG-PIB kategorie gleb", soil.iung_categories(geom), 15, errors),
-        "soilgrids": _guard("SoilGrids", soil.soilgrids(lat_c, lon_c), 14, errors),
-        "terrain": _guard("NMT/DEM", terrain.terrain(geom, deadline_s=15), 21, errors),
-        "s2": _guard("Sentinel-2", sentinel.collect(geom, D, deadline=t0 + 19), 21, errors),
+        "landuse": _guard("Użytek gruntu (EGiB/IUNG)", landuse.classify(parcel), 10, errors, times),
+        "power": _guard("NASA POWER", power.fetch(lat_c, lon_c, power_end), 20, errors, times),
+        "iung": _guard("IUNG-PIB kategorie gleb", soil.iung_categories(geom), 15, errors, times),
+        "soilgrids": _guard("SoilGrids", soil.soilgrids(lat_c, lon_c), 14, errors, times),
+        "terrain": _guard("NMT/DEM", terrain.terrain(geom, deadline_s=6), 21, errors, times),
+        "s2": _guard("Sentinel-2", sentinel.collect(geom, D, deadline=t0 + 12), 14, errors, times),
     }
     if recent:
         gap = (today - arch.end).days + 3 if arch.available else 92
         tasks["om"] = _guard("Open-Meteo", openmeteo.forecast(lat_c, lon_c, past_days=min(max(gap, 7), 92)), 12,
-                             errors)
-        tasks["synop"] = _guard("IMGW synop (API)", imgw.live_synop(lat_c, lon_c), 8, errors)
-        tasks["hydro"] = _guard("IMGW hydro (API)", imgw.live_hydro(lat_c, lon_c), 8, errors)
-        tasks["hwarn"] = _guard("IMGW ostrzeżenia hydro", imgw.hydro_warnings(parcel["voivodeship"]), 8, errors)
-        tasks["mwarn"] = _guard("IMGW ostrzeżenia meteo", imgw.meteo_warnings(teryt_pow), 8, errors)
+                             errors, times)
+        tasks["synop"] = _guard("IMGW synop (API)", imgw.live_synop(lat_c, lon_c), 8, errors, times)
+        tasks["hydro"] = _guard("IMGW hydro (API)", imgw.live_hydro(lat_c, lon_c), 8, errors, times)
+        tasks["hwarn"] = _guard("IMGW ostrzeżenia hydro", imgw.hydro_warnings(parcel["voivodeship"]), 8, errors,
+                                times)
+        tasks["mwarn"] = _guard("IMGW ostrzeżenia meteo", imgw.meteo_warnings(teryt_pow), 8, errors, times)
     names = list(tasks)
     res = dict(zip(names, await asyncio.gather(*tasks.values())))
-    return res, errors
+    times["razem (równolegle)"] = round(time.monotonic() - t0, 2)
+    return res, errors, times
 
 
 async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, crop_id: str,
@@ -135,10 +153,7 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
     timings = {}
     today = dt.date.today()
     D = date or today
-    if D > today:
-        raise AnalysisError("Data analizy nie może być z przyszłości.")
-    if D < dt.date(today.year - 10, 1, 1):
-        raise AnalysisError("Data analizy musi mieścić się w ostatnich 10 latach.")
+    _validate_date(D)
     crop = CROPS.get(crop_id)
     if crop is None:
         raise AnalysisError("Nieznana uprawa.")
@@ -150,18 +165,19 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
 
     parcel = await resolve_parcel(parcel_id, lat, lon)
     _check_parcel(parcel)
-    lu = await landuse.classify(parcel)
-    if lu.get("is_agricultural") is False:
-        raise AnalysisError(NOT_AGRI_MSG.format(detail=lu.get("detail")))
     timings["parcel"] = round(time.monotonic() - t0, 2)
     lon_c, lat_c = parcel["centroid"]
     recent = D >= today - dt.timedelta(days=3)
     end = D + dt.timedelta(days=HORIZON)
     start = max(dt.date(2005, 1, 1), dt.date(D.year - 21, 1, 1))
     arch = imgw.archive()
-    res, errors = await _data_for(parcel, D, t0)
+    res, errors, src_times = await _data_for(parcel, D, t0)
     errors = dict(errors)
+    lu = res.get("landuse") or {"is_agricultural": None, "detail": "nie udało się sprawdzić użytku gruntu"}
+    if lu.get("is_agricultural") is False:
+        lu = {**lu, "warning": NOT_AGRI_MSG.format(detail=lu.get("detail"))}
     timings["data_fetch"] = round(time.monotonic() - t0, 2)
+    timings["sources_s"] = src_times
 
     # ---------- meteorology ----------
     dates = [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]

@@ -285,21 +285,28 @@ async def terrain(geom: dict, deadline_s: float = 14.0) -> dict:
         task = asyncio.create_task(_gugik_full(geom, key_g))
         _inflight[key_g] = task
         task.add_done_callback(lambda t: (_inflight.pop(key_g, None), t.exception() if not t.cancelled() else None))
+
+    async def _cop():
+        hit_c = cache.get(key_c)
+        if hit_c is not None:
+            return hit_c
+        loop = asyncio.get_running_loop()
+        dem, tr, _ = await loop.run_in_executor(_pool, _cop_dem, geom, 300.0)
+        out_c = await asyncio.to_thread(analyse, dem, tr, False, geom, "Copernicus DEM GLO-30 (DSM 30 m)", 30.0)
+        cache.set(key_c, out_c, ttl=90 * 86400)
+        return out_c
+
+    # the fallback runs in parallel from the start, so a slow GUGiK service costs at most `deadline_s`
+    cop_task = asyncio.create_task(_cop())
     done, _ = await asyncio.wait({task}, timeout=deadline_s)
     errors = []
     if task in done:
         if task.exception() is None:
+            cop_task.cancel()
             return task.result()
         errors.append(f"GUGiK NMT: {type(task.exception()).__name__} {task.exception()}"[:160])
     else:
         errors.append(f"GUGiK NMT: brak odpowiedzi w {deadline_s:.0f} s (pobieranie kontynuowane w tle)")
-    hit = cache.get(key_c)
-    if hit is not None:
-        hit = dict(hit, fallback_reason=errors)
-        return hit
-    loop = asyncio.get_running_loop()
-    dem, tr, _ = await loop.run_in_executor(_pool, _cop_dem, geom, 300.0)
-    out = await asyncio.to_thread(analyse, dem, tr, False, geom, "Copernicus DEM GLO-30 (DSM 30 m)", 30.0)
-    cache.set(key_c, out, ttl=90 * 86400)
+    out = dict(await cop_task)
     out["fallback_reason"] = errors
     return out

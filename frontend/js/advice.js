@@ -37,6 +37,6 @@ export function renderAdvice(el, r) {
     ${a.tip ? `<p class="tip">💡 ${esc(a.tip)}</p>` : ''}
     ${(a.notes || []).map(n => `<p class="tip">ℹ ${esc(n)}</p>`).join('')}
     ${plan}
-    ${r.landuse && r.landuse.is_agricultural === null ? `<p class="tip">⚠ ${esc(r.landuse.detail)}</p>` : ''}
+    ${r.landuse && r.landuse.warning ? `<p class="tip">⚠ ${esc(r.landuse.warning)}</p>` : r.landuse && r.landuse.is_agricultural === null ? `<p class="tip">⚠ ${esc(r.landuse.detail)}</p>` : ''}
     <p class="small-note">Faza uprawy: ${esc(a.stage)}. Obliczono z danych IMGW, NASA POWER (pogoda na kolejne dni: ${esc(a.forecast_source)}), gleby IUNG/SoilGrids i zdjęć Sentinel-2. Szczegóły i ograniczenia – w panelu Zaawansowane poniżej.</p>`;
 }

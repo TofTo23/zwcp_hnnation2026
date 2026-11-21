@@ -60,9 +60,10 @@ retencja na polu, mapa terenu, AI, źródła, raport do druku) są w zwijanym pa
 
 1. Wpisz identyfikator działki (np. `040708_2.0017.173/4`) lub „obręb numer” (np. `Zielonka 273/12`), albo
    przybliż mapę i kliknij działkę (granice działek z KIEG pojawiają się od powiększenia 15).
-   Aplikacja od razu sprawdza, czy to **działka rolna** (użytki gruntowe EGiB z KIEG GUGiK: R, Ł, Ps, S…; gdy powiat
-   ich nie publikuje – mapa użytkowania IUNG-PIB). Działki zabudowane, leśne, drogi i wody są odrzucane z
-   wyjaśnieniem. Jednocześnie w tle pobierane są dane na dziś, więc analiza po wyborze uprawy trwa ~2–3 s.
+   Aplikacja działa dla **dowolnej działki ewidencyjnej w Polsce**. Od razu sprawdza użytek gruntu (użytki EGiB
+   z KIEG GUGiK: R, Ł, Ps, S…; gdy powiat ich nie publikuje – mapa użytkowania IUNG-PIB) i jeśli działka nie
+   jest rolna (zabudowa, las, droga, woda), pokazuje **ostrzeżenie** – analiza i tak jest wykonywana. Jednocześnie
+   w tle pobierane są dane dla wybranej daty, więc wynik po wyborze uprawy jest po ~1–3 s.
 2. Wybierz uprawę (14 grup zgodnych z systemem SMSR IUNG-PIB + ziemniak wczesny) → „Sprawdź, czy podlewać”.
 3. Opcjonalnie w „Zaawansowanych ustawieniach”: data siewu/sadzenia oraz data analizy archiwalnej (ostatnie
    10 lat – wymagana do weryfikacji przez jury; domyślnie zawsze dzisiaj).
@@ -265,9 +266,11 @@ przejrzany i przetestowany przez zespół. Aplikacja nie wysyła danych do zewn�
   (cron `fetch_imgw_archive.py`), prekomputacja wskaźników Sentinel-2 na kafle (np. openEO/CDSE) zamiast odczytów
   per działka, PostGIS na wyniki i geometrie, CDN dla frontu, klucz komercyjny Open-Meteo lub własna instancja
   (open-source), ograniczenie zapytań per IP (już jest).
-- **Szybkość**: dane na dziś pobierane są w tle już po wskazaniu działki (`POST /api/prepare`), więc po wyborze
-  uprawy wynik jest po ~2–3 s; gotowe raporty są buforowane 30 min (powtórzenie natychmiast); analiza
-  archiwalna (bez pobierania w tle) ~16–22 s; obliczenia (bilans 20 lat × 3 warianty) < 1 s.
+- **Szybkość** (pomiary dla nowych działek, bez cache): analiza „na zimno” **7–10 s** (dziś lub data archiwalna);
+  gdy działka i data są wskazane wcześniej (`POST /api/prepare` – pobieranie w tle) – **~1–3 s** po wyborze
+  uprawy; powtórzenie – natychmiast (cache raportów 30 min). Czasy poszczególnych źródeł są zapisywane w raporcie
+  (`timings_s.sources_s`). Główne koszty: odczyt scen Sentinel-2 z AWS (USA) 3–8 s, oczekiwanie na NMT GUGiK
+  (max 6 s, potem Copernicus DEM liczony równolegle, a NMT kończy się w tle), NASA POWER ~2 s; obliczenia < 1 s.
 - **Koszty (szacunek)**: 1 VM 4 vCPU/8 GB (~150–250 zł/mies.) obsłuży kilka tysięcy analiz dziennie z cache;
   przy skali krajowej 2–4 instancje + Redis + PostGIS (~1–2 tys. zł/mies.); Open-Meteo komercyjnie od ~30 €/mies.;
   pozostałe źródła bezpłatne.

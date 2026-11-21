@@ -38,7 +38,7 @@ export const api = {
   crops: () => call('/api/crops'),
   search: (q) => call('/api/parcel/search?q=' + encodeURIComponent(q), {}, 20000),
   point: (lat, lon) => call(`/api/parcel/point?lat=${lat}&lon=${lon}`, {}, 20000),
-  prepare: (parcelId) => call('/api/prepare', { method: 'POST', body: JSON.stringify({ parcel_id: parcelId }) }, 30000),
+  prepare: (parcelId, date) => call('/api/prepare', { method: 'POST', body: JSON.stringify({ parcel_id: parcelId, date: date || null }) }, 30000),
   analyze: (body) => call('/api/analyze', { method: 'POST', body: JSON.stringify(body) }, 90000),
   report: (id) => call('/api/reports/' + encodeURIComponent(id)),
   reports: () => call('/api/reports'),

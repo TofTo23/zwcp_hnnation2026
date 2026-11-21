@@ -23,7 +23,7 @@ class Settings:
         default_factory=lambda: [o for o in os.getenv("HYDROPLON_CORS", "").split(",") if o]
     )
     rate_limit_per_min: int = int(os.getenv("HYDROPLON_RATE_LIMIT", "20"))
-    max_parcel_area_ha: float = float(os.getenv("HYDROPLON_MAX_AREA_HA", "500"))
+    max_parcel_area_ha: float = float(os.getenv("HYDROPLON_MAX_AREA_HA", "3000"))
 
 
 settings = Settings()

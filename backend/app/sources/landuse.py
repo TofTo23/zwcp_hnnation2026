@@ -56,7 +56,7 @@ def parse_codes(text: str) -> list[str]:
     return codes
 
 
-def sample_points(geom: dict, n: int = 5) -> list[tuple[float, float]]:
+def sample_points(geom: dict, n: int = 3) -> list[tuple[float, float]]:
     g = shape(geom)
     pts = [g.representative_point()]
     minx, miny, maxx, maxy = g.bounds
@@ -77,7 +77,7 @@ async def _egib_point(lon: float, lat: float) -> list[str]:
         "QUERY_LAYERS": "uzytki,kontury", "SRS": "EPSG:4326", "BBOX": f"{lon - d},{lat - d},{lon + d},{lat + d}",
         "WIDTH": 101, "HEIGHT": 101, "X": 50, "Y": 50, "INFO_FORMAT": "text/xml", "FEATURE_COUNT": 5,
     }
-    r = await client().get(KIEG, params=params, timeout=6)
+    r = await client().get(KIEG, params=params, timeout=4)
     r.raise_for_status()
     return parse_codes(r.text)
 

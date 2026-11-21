@@ -175,15 +175,16 @@ async def parcel_point(request: Request, lat: float = Query(..., ge=48.9, le=55.
 
 class PrepareRequest(BaseModel):
     parcel_id: str = Field(..., min_length=3, max_length=120)
+    date: dt.date | None = None
 
 
 @app.post("/api/prepare")
 async def prepare(request: Request, body: PrepareRequest):
-    """Parcel selected: check that it is agricultural land and start background download of today's data."""
+    """Parcel (and date) selected: land-use check and background download of the data for that date."""
     rate_limit(request)
     try:
         parcel = await pipeline.resolve_parcel(body.parcel_id.strip(), None, None)
-        lu = await pipeline.prepare(parcel)
+        lu = await pipeline.prepare(parcel, body.date)
     except pipeline.AnalysisError as e:
         raise HTTPException(422, str(e)) from e
     return jresp({"parcel_id": parcel["id"], "landuse": lu,
