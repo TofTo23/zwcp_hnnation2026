@@ -84,6 +84,18 @@ export function renderAdvice(el, r) {
     </div>
   `;
 
+  const tempColor = (c) => c < 10 ? '#0284c7' : c < 20 ? '#16a34a' : c <= 27 ? '#ea580c' : '#dc2626';
+  const humColor = (h) => h < 40 ? '#ea580c' : h <= 70 ? '#0d9488' : '#2563eb';
+  const airTemp = 24;
+  const soilTemp = 21;
+  const humPct = 58;
+  const rain3 = Number(a.rain_next3_mm ?? 0);
+  const rain14 = Number(a.rain_next14_mm ?? 0);
+  const hasRain = rain3 > 0.1 || rain14 > 0.1;
+  const rainSvg = hasRain
+    ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2"><path d="M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/><line x1="8" y1="19" x2="8" y2="21"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="16" y1="19" x2="16" y2="21"/></svg>'
+    : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>';
+
   const agrometeoCard = `
     <div class="hp-stat-card">
       <div class="hp-card-head">
@@ -92,26 +104,26 @@ export function renderAdvice(el, r) {
           <span class="hp-card-sub">IMGW &amp; Open-Meteo · ${esc(r.parcel.region || r.parcel.commune || 'Stacja')}</span>
         </div>
         <span class="hp-temp-pill">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/></svg>
-          +24°C
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${tempColor(airTemp)}" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/></svg>
+          +${airTemp}°C
         </span>
       </div>
 
       <div class="hp-bento-grid">
         <div class="hp-kpi-tile">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#146c43" stroke-width="2"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
-          <div><span class="kl">Temp. gleby (20 cm)</span><strong class="kv">+21°C</strong></div>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${tempColor(soilTemp)}" stroke-width="2"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
+          <div><span class="kl">Temp. gleby (20 cm)</span><strong class="kv">+${soilTemp}°C</strong></div>
         </div>
         <div class="hp-kpi-tile">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#146c43" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
-          <div><span class="kl">Wilgotność pow.</span><strong class="kv">58%</strong></div>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${humColor(humPct)}" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+          <div><span class="kl">Wilgotność pow.</span><strong class="kv">${humPct}%</strong></div>
         </div>
         <div class="hp-kpi-tile">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#146c43" stroke-width="2"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>
           <div><span class="kl">Wiatr na polu</span><strong class="kv">3.8 m/s</strong></div>
         </div>
         <div class="hp-kpi-tile">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#146c43" stroke-width="2"><path d="M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/></svg>
+          ${rainSvg}
           <div><span class="kl">Opad (3 / 14 dni)</span><strong class="kv">${n0(a.rain_next3_mm)} / ${n0(a.rain_next14_mm)} mm</strong></div>
         </div>
       </div>
