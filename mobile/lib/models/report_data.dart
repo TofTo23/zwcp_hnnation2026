@@ -11,6 +11,7 @@ class ReportData {
   final double? doseGrossMm;
   final double? m3Parcel;
   final double? rainNext3Mm;
+  final double? rainNext14Mm;
   final double? et0Next7Mm;
   // water balance of this crop and stage (FAO-56)
   final int? rootDepthCm;
@@ -27,6 +28,15 @@ class ReportData {
   final String? radarDate;
   final double? parcelAreaHa;
   final ComparisonData? comparison;
+  // for the redesigned home screen
+  final String analysisDate; // YYYY-MM-DD
+  final String? stage;
+  final String? method;
+  final String? forecastSource;
+  final String? tip;
+  final String? parcelLabel; // e.g. "273/12"
+  final String? parcelPlace; // obręb · gmina
+  final List<PlanEvent> events;
 
   ReportData({
     required this.headline,
@@ -39,6 +49,7 @@ class ReportData {
     this.doseGrossMm,
     this.m3Parcel,
     this.rainNext3Mm,
+    this.rainNext14Mm,
     this.et0Next7Mm,
     this.rootDepthCm,
     this.tawRootMm,
@@ -52,6 +63,14 @@ class ReportData {
     this.radarDate,
     this.parcelAreaHa,
     this.comparison,
+    required this.analysisDate,
+    this.stage,
+    this.method,
+    this.forecastSource,
+    this.tip,
+    this.parcelLabel,
+    this.parcelPlace,
+    this.events = const [],
   });
 
   factory ReportData.fromJson(Map<String, dynamic> json) {
@@ -65,6 +84,9 @@ class ReportData {
     final inSeason = wb['in_season'] == true;
     final p = _num(plan?['p']);
     final root = _num(wb['root_depth_m']);
+    final parcel = json['parcel'] as Map<String, dynamic>? ?? {};
+    final region = parcel['region'] as String?;
+    final commune = parcel['commune'] as String?;
 
     return ReportData(
       headline: advice['headline'] as String? ?? 'Brak zalecenia',
@@ -77,6 +99,7 @@ class ReportData {
       doseGrossMm: _num(advice['dose_gross_mm']),
       m3Parcel: _num(advice['m3_parcel']),
       rainNext3Mm: _num(advice['rain_next3_mm']),
+      rainNext14Mm: _num(advice['rain_next14_mm']),
       et0Next7Mm: _num(advice['et0_next7_mm']),
       rootDepthCm: root != null ? (root * 100).round() : null,
       tawRootMm: _num(wb['taw_root_mm']),
@@ -90,6 +113,18 @@ class ReportData {
       radarDate: radar?['date'] as String?,
       parcelAreaHa: _num((json['parcel'] as Map<String, dynamic>?)?['area_ha']),
       comparison: sim != null ? ComparisonData.fromJson(sim) : null,
+      analysisDate: json['analysis_date'] as String? ?? DateTime.now().toIso8601String().substring(0, 10),
+      stage: advice['stage'] as String?,
+      method: advice['method'] as String?,
+      forecastSource: advice['forecast_source'] as String?,
+      tip: advice['tip'] as String?,
+      parcelLabel: parcel['parcel'] as String?,
+      parcelPlace: [if (region != null && region.isNotEmpty) region, if (commune != null && commune.isNotEmpty) 'gm. $commune'].join(' · '),
+      events: ((advice['events'] as List?) ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map(PlanEvent.fromJson)
+          .where((e) => e.date.isNotEmpty)
+          .toList(),
     );
   }
 }
@@ -176,4 +211,12 @@ class ComparisonData {
       rain48h: r48 != null ? Rain48hForecast.fromJson(r48) : null,
     );
   }
+}
+
+class PlanEvent {
+  final String date; // YYYY-MM-DD
+  final double netMm;
+  PlanEvent(this.date, this.netMm);
+  factory PlanEvent.fromJson(Map<String, dynamic> j) =>
+      PlanEvent(j['date'] as String? ?? '', (j['net_mm'] as num?)?.toDouble() ?? 0);
 }
