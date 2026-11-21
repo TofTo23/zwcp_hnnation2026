@@ -278,7 +278,8 @@ niepewność jednakowo. Cel to reanaliza MERRA-2, nie pomiar in situ.
 
 **Profil pełny na GPU (Google Colab Pro)** – [`ml/benchmark_colab.ipynb`](ml/benchmark_colab.ipynb): GBM na
 co 2. oknie × 4 horyzonty (1,3 mln wierszy), sieci do 25 epok na wszystkich oknach, TFT z d = 64; wyniki trafiają do
-`ml/results/benchmark_full.md` i potwierdzają (lub korygują) wybór z profilu skróconego. Lokalnie:
+`ml/results/benchmark_full.md` i potwierdzają (lub korygują) wybór z profilu skróconego. Na własnej karcie
+NVIDIA (np. 16 GB VRAM, Windows): `powershell -ExecutionPolicy Bypass -File mlun_benchmark_gpu.ps1 -Push`. Lokalnie na CPU:
 `python ml/benchmark.py --profile quick` (ok. 40 min na 8 rdzeniach, z czego TFT 24 min).
 W aplikacji nadal działa model DLinear + LSTM + atencja (ONNX); wdrożenie hybrydy w backendzie to następny krok.
 
