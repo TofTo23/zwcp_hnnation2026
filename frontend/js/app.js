@@ -1,3 +1,4 @@
+import { renderSensors } from './sensors.js';
 import { api } from './api.js';
 import { createMap, showParcel, showAnalysis, setAnalysisVisible, focusFeature } from './map.js';
 import { renderReport } from './report.js';
@@ -13,6 +14,8 @@ const STORE = 'hydroplon.reports';
 
 function store(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* private mode */ } }
 function load(key, def) { try { return JSON.parse(localStorage.getItem(key)) ?? def; } catch { return def; } }
+
+renderSensors(null);
 
 const mapCtx = createMap($('#map'), async (ll) => {
   if (mapCtx.map.getZoom() < 13) { mapCtx.map.setView(ll, 16); toast('Przybliżono mapę – kliknij teraz w swoją działkę.'); return; }
@@ -38,6 +41,7 @@ function parcelCard(p, lu, checking) {
 
 async function setParcel(p) {
   state.parcel = p; state.landuse = null; showError('');
+  renderSensors(p.id);
   showParcel(mapCtx, p);
   $('#search-results').innerHTML = '';
   const c = $('#parcel-card'); c.classList.remove('hidden');
@@ -162,7 +166,7 @@ async function bindObservations(el, rep) {
   const refresh = async () => {
     try {
       const obs = await api.observations(pid);
-      list.innerHTML = obs.length ? `Zapisane pomiary (${obs.length}): ` + obs.slice(-8).map(o => `${esc(o.date)}: ${esc(o.value)} ${o.type === 'irrigation' ? 'mm nawadniania' : '% obj.'}`).join(' · ') + ' <button class="link" id="obs-clear" type="button">usuń wszystkie</button>' : 'Brak zapisanych pomiarów dla tej działki.';
+      list.innerHTML = obs.length ? `Zapisane pomiary (${obs.length}): ` + obs.slice(-8).map(o => `${esc(o.date)}: ${esc(o.value)} ${o.type === 'irrigation' ? 'mm nawadniania' : o.type === 'rainfall_mm' ? 'mm opadu' : '% obj.'}`).join(' · ') + ' <button class="link" id="obs-clear" type="button">usuń wszystkie</button>' : 'Brak zapisanych pomiarów dla tej działki.';
       const clr = list.querySelector('#obs-clear'); if (clr) clr.addEventListener('click', async () => { await api.clearObservations(pid); refresh(); });
     } catch { list.textContent = ''; }
   };
@@ -191,6 +195,7 @@ async function openReport(id) {
   try {
     const rep = await api.report(id);
     state.parcel = { ...rep.parcel }; state.landuse = rep.landuse || null;
+    renderSensors(rep.parcel.id);
     showParcel(mapCtx, rep.parcel);
     const c = $('#parcel-card'); c.classList.remove('hidden'); c.innerHTML = parcelCard(rep.parcel, state.landuse, false);
     $('#q').value = rep.parcel.id;

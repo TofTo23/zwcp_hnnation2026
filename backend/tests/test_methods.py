@@ -110,3 +110,16 @@ def test_egib_landuse_codes():
     codes = parse_codes(xml)
     assert codes == ["R", "R", "B", "Ps", "S", "dr", "Ls"]
     assert [GROUP[c] for c in codes].count("rolne") == 4
+
+
+def test_field_rain_overrides_only_measured_days_up_to_analysis_date():
+    from app.analysis.meteo_fusion import fuse
+
+    dates = [dt.date(2024, 6, day) for day in range(1, 5)]
+    data = {name: np.ones(4) for name in ("precip", "et0", "tmin", "tmax")}
+    observations = [{"type": "rainfall_mm", "date": dates[i].isoformat(), "value": v}
+                    for i, v in [(1, 8), (1, 0), (2, 12), (3, 7)]]
+    result = fuse(dates, dates[2], {"data": data}, {}, None, observations)
+    assert result["data"]["precip"].tolist() == [1, 0, 12, 1]
+    assert result["source"]["precip"].tolist() == [1, 5, 5, 1]
+    assert result["shares_last_365d"]["precip"]["Deszczomierz na działce"] == 0.667

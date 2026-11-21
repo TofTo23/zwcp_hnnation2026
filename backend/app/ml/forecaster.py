@@ -136,11 +136,12 @@ def predict(dates, ia, precip, et0, tmax, tmin, gwet_root, gwet_top, wb, lat, lo
     }
 
     # ---- farm fine-tuning with farmer's soil-moisture readings ----
-    obs = [o for o in (observations or []) if o.get("type") == "soil_moisture_pct"]
+    obs = {o["date"]: o for o in observations or [] if o.get("type") == "soil_moisture_pct"
+           and o["date"] <= dates[ia].isoformat() and 0 <= o["value"] <= 100}
     if len(obs) >= 3:
         idx_map = {d: i for i, d in enumerate(dates)}
         rows = []
-        for o in obs:
+        for o in obs.values():
             i = idx_map.get(dt.date.fromisoformat(o["date"]))
             if i is None or i - 1 < L or i - 1 + H >= len(dates):
                 continue

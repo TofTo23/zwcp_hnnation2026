@@ -194,3 +194,7 @@ dialog .close { float: right; border: 0; background: none; font-size: 1.6rem; cu
   .advanced { box-shadow: none; display: block !important; }
   .advanced > summary, #btn-print-simple { display: none; }
 }
+
+#sensors .card { margin-block: .75rem; }
+#sensors pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#sensors input[type=checkbox] { width: auto; }

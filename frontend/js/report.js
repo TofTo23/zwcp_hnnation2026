@@ -258,7 +258,7 @@ export function renderReport(el, r, handlers) {
       <p class="small-note">Wpisz pomiary (wilgotność objętościowa w %, np. z sondy TDR/FDR na 20 cm) lub wykonane nawadnianie. Model AI dopasuje prognozę do Twojej działki (sieć pozostaje zamrożona, dopasowywana jest warstwa wyjściowa). Nie zapisujemy danych osobowych – tylko numer działki i wartości.</p>
       <form class="obsform" id="obs-form">
         <div><label for="obs-date">Data</label><input type="date" id="obs-date" required></div>
-        <div><label for="obs-type">Rodzaj</label><select id="obs-type"><option value="soil_moisture_pct">Wilgotność gleby [% obj.]</option><option value="irrigation">Nawadnianie [mm]</option></select></div>
+        <div><label for="obs-type">Rodzaj</label><select id="obs-type"><option value="soil_moisture_pct">Wilgotność gleby [% obj.]</option><option value="rainfall_mm">Dobowa suma opadu [mm]</option><option value="irrigation">Nawadnianie [mm]</option></select></div>
         <div><label for="obs-val">Wartość</label><input type="number" id="obs-val" min="0" max="500" step="0.1" required></div>
         <button class="btn small" type="submit">Dodaj</button>
       </form>

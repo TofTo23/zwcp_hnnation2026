@@ -23,7 +23,7 @@ from .ml import forecaster
 from .sources import imgw, landuse, openmeteo, power, sentinel, soil, terrain, uldk
 
 HORIZON = 14
-REPORT_VERSION = "report-v4"  # bump when analysis logic changes (invalidates cached reports)
+REPORT_VERSION = "report-v5"  # bump when analysis logic changes (invalidates cached reports)
 STAGE_LABEL = {-2: "okres jesienno-zimowy (uprawa ozima)", -1: "poza sezonem wegetacji uprawy"}
 
 
@@ -190,7 +190,7 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
         for k, name in (("precip", "PRECTOTCORR"), ("et0", "ET0"), ("tmax", "T2M_MAX"), ("tmin", "T2M_MIN"),
                         ("gwetroot", "GWETROOT"), ("gwettop", "GWETTOP")):
             pw_s[k] = power.slice_series(pw, start, end, name)
-    met = fuse(dates, D, imgw_s, pw_s, res.get("om"))
+    met = fuse(dates, D, imgw_s, pw_s, res.get("om"), observations)
     P, ET0, TX, TN = (met["data"][k] for k in ("precip", "et0", "tmax", "tmin"))
     ia = (D - start).days
 
@@ -667,7 +667,7 @@ def _limitations(errors, met, terr, prof, sat, recent, iung, ml) -> list[str]:
     imgw_share = sh.get("IMGW (pomiary stacyjne)", 0)
     if imgw_share < 0.9:
         lim.append(f"Opad z pomiarów IMGW dostępny dla {imgw_share * 100:.0f}% dni ostatniego roku (archiwum IMGW "
-                   "publikowane z opóźnieniem); pozostałe dni z modeli (NASA POWER / Open-Meteo).")
+                   "publikowane z opóźnieniem); w pozostałe dni wykorzystano inne dostępne źródła.")
     if terr and "Copernicus" in terr.get("source", ""):
         lim.append("Rzeźba terenu z modelu 30 m (Copernicus DSM, zawiera wysokość roślinności/zabudowy) – drobne "
                    "zagłębienia mogą być pominięte; usługa NMT GUGiK nie odpowiedziała w limicie czasu.")

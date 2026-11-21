@@ -66,7 +66,7 @@ def add_observations(owner: str, parcel_id: str, obs: list[dict]) -> int:
 def get_observations(owner: str, parcel_id: str) -> list[dict]:
     with _lock:
         rows = _con.execute("SELECT date, type, value, unit FROM observations WHERE owner=? AND parcel_id=? "
-                            "ORDER BY date", (owner, parcel_id)).fetchall()
+                            "ORDER BY date, id", (owner, parcel_id)).fetchall()
     return [{"date": r[0], "type": r[1], "value": r[2], "unit": r[3]} for r in rows]
 
 
