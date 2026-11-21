@@ -1,5 +1,4 @@
 import { wateringTools } from './watering.js';
-import { renderSensors } from './sensors.js';
 import { renderTerrain3D } from './terrain3d.js';
 import { api } from './api.js';
 import { createMap, showParcel, showAnalysis, setAnalysisVisible, focusFeature } from './map.js';
@@ -16,8 +15,6 @@ const STORE = 'hydroplon.reports';
 
 function store(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* private mode */ } }
 function load(key, def) { try { return JSON.parse(localStorage.getItem(key)) ?? def; } catch { return def; } }
-
-renderSensors(null);
 
 const mapCtx = createMap($('#map'), async (ll) => {
   if (mapCtx.map.getZoom() < 13) { mapCtx.map.setView(ll, 16); toast('Przybliżono mapę – kliknij teraz w swoją działkę.'); return; }
@@ -52,7 +49,6 @@ function parcelCard(p, lu, checking) {
 
 async function setParcel(p) {
   state.parcel = p; state.landuse = null; showError('');
-  renderSensors(p.id);
   showParcel(mapCtx, p);
   $('#search-results').innerHTML = '';
   const c = $('#parcel-card'); c.classList.remove('hidden');
@@ -221,8 +217,8 @@ function showReport(rep) {
   state.report = rep; state.reportRendered = false;
   const res = $('#result'); res.classList.remove('hidden');
   renderAdvice(res, rep);
-  wateringTools(res, rep);
-  renderTerrain3D(res, rep);
+  wateringTools(res.querySelector('#fm-log-body'), rep);
+  renderTerrain3D(res.querySelector('#fm-more-body'), rep);
   res.querySelector('#btn-print-simple').addEventListener('click', () => { openAdvanced(); setTimeout(() => window.print(), 150); });
   res.querySelector('#btn-mobile-qr')?.addEventListener('click', () => {
     const config = {
@@ -233,6 +229,8 @@ function showReport(rep) {
       region: rep.parcel.region || rep.parcel.commune,
       area_ha: rep.parcel.area_ha
     };
+    // sowing date typed by the farmer in the browser – the phone then computes the same crop stage
+    if (rep.crop.planting_date) config.planting_date = rep.crop.planting_date;
     // QR generated locally (vendor/qrcode, MIT) – no third-party service, nothing leaves the browser
     let qrSvg = '<p class="hint">Nie udało się wygenerować kodu QR.</p>';
     try {
@@ -255,6 +253,7 @@ function showReport(rep) {
         <div style="margin-top:1.25rem;background:#f5f7f5;padding:0.9rem;border-radius:12px;font-size:0.85rem;text-align:left;border:1px solid #e4e9e5;">
           <div><b>Działka:</b> ${esc(rep.parcel.id)} (${esc(rep.parcel.region || rep.parcel.commune)})</div>
           <div><b>Uprawa:</b> ${esc(rep.crop.name)} · ${rep.parcel.area_ha} ha</div>
+          ${rep.crop.planting_date ? `<div><b>Data siewu:</b> ${esc(rep.crop.planting_date)}</div>` : ''}
           <div style="margin-top:0.4rem;color:#6b7c71;font-size:0.8rem">Konfiguracja automatycznie wczyta prognozę pogody i odczyty wilgotności gleby dla tego pola w aplikacji mobilnej.</div>
         </div>
         ${lanHint}
@@ -279,7 +278,7 @@ function showReport(rep) {
   document.querySelectorAll('.head-tab').forEach(t => t.classList.remove('active'));
   tabRes?.classList.add('active');
 
-  res.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  res.scrollTop = 0; if (window.innerWidth <= 1024) res.scrollIntoView({ behavior: 'smooth', block: 'start' });
   history.replaceState(null, '', `?report=${rep.id}`);
 }
 
@@ -325,7 +324,6 @@ async function openReport(id) {
   try {
     const rep = await api.report(id);
     state.parcel = { ...rep.parcel }; state.landuse = rep.landuse || null;
-    renderSensors(rep.parcel.id);
     showParcel(mapCtx, rep.parcel);
     const c = $('#parcel-card'); c.classList.remove('hidden'); c.innerHTML = parcelCard(rep.parcel, state.landuse, false);
     $('#q').value = rep.parcel.id;

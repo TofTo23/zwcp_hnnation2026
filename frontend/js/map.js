@@ -72,8 +72,8 @@ export function createMap(el, onClick) {
   parcels.addTo(map);
 
   const baseLayers = {
-    'Jasna mapa minimalistyczna (Domyślna)': lightGroup,
-    'Satelita (Ortofotomapa GUGiK)': orto,
+    'Jasna mapa': lightGroup,
+    'Zdjęcie lotnicze (GUGiK)': orto,
     'Mapa drogowa OpenStreetMap': osm
   };
 
@@ -140,7 +140,7 @@ export function createMap(el, onClick) {
     d.innerHTML = '<span>💡 Kliknij działkę na mapie lub wpisz jej numer w panelu po lewej</span>';
     return d;
   };
-  hint.addTo(map);
+  // hint hidden: the floating panel already explains it
 
   map.on('zoomend', () => {
     const c = hint.getContainer();

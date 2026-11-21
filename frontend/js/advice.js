@@ -149,15 +149,35 @@ export function renderAdvice(el, r) {
     </div>
   `;
 
+  const tipIco = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>';
+  const warnIco = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+  const landWarn = r.landuse && r.landuse.warning ? r.landuse.warning : r.landuse && r.landuse.is_agricultural === null ? r.landuse.detail : '';
+  const simpleDose = a.dose_net_mm ? `
+    <div class="fm-dose">
+      <div><span class="t">Ustaw na urządzeniu</span><b>${n0(a.dose_gross_mm)} mm</b><span class="s">${esc(a.method || '')}</span></div>
+      <div><span class="t">Woda na całą działkę</span><b>${n0(a.m3_parcel)} m³</b><span class="s">${(r.parcel.area_ha).toLocaleString('pl-PL', { maximumFractionDigits: 2 })} ha</span></div>
+    </div>` : '';
+  const waterTile = `
+    <div class="fm-tile">
+      <span class="fm-ico blue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg></span>
+      <span class="t">Woda w glebie</span>
+      <b>${n0(pct)}%</b>
+      <div class="fm-bar"><i class="${statusCls}" style="width:${pct}%"></i></div>
+      <span class="s">${esc(statusTxt)}</span>
+    </div>`;
+  const rainTile = `
+    <div class="fm-tile">
+      <span class="fm-ico sky"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/><line x1="8" y1="19" x2="8" y2="21"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="16" y1="19" x2="16" y2="21"/></svg></span>
+      <span class="t">Deszcz w prognozie</span>
+      <b>${n0(a.rain_next3_mm)} mm</b>
+      <span class="s">w 3 dni · ${n0(a.rain_next14_mm)} mm w 14 dni</span>
+    </div>`;
+
   el.innerHTML = `
-    <div class="advice-head">
-      <div><div class="small-note">${esc(when)} · działka ${esc(r.parcel.id)} (gm. ${esc(r.parcel.commune)}) · ${esc(r.crop.name)}</div></div>
-      <div style="display:flex;gap:0.5rem">
-        <button class="btn ghost small" type="button" id="btn-mobile-qr">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-          Aplikacja mobilna (QR)
-        </button>
-        <button class="btn ghost small" type="button" id="btn-print-simple">Drukuj / PDF</button>
+    <div class="fm-head">
+      <div>
+        <div class="fm-title">${esc(r.crop.name)}</div>
+        <div class="small-note">Działka ${esc(r.parcel.id)} · ${esc(when)}</div>
       </div>
     </div>
     <div class="decision big ${cls}">
@@ -167,20 +187,24 @@ export function renderAdvice(el, r) {
         <div>${esc(a.reason)}</div>
       </div>
     </div>
-
-    ${dose}
-
-    <!-- Original HydroPlon Modern SaaS + Agrotech Dashboard Stats -->
-    <div class="hp-stats-grid">
-      ${soilProfileCard}
-      ${agrometeoCard}
-    </div>
-
-    ${a.tip ? `<p class="tip"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>${esc(a.tip)}</p>` : ''}
-    ${(a.notes || []).map(n => `<p class="tip"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>${esc(n)}</p>`).join('')}
+    ${simpleDose}
+    <div class="fm-tiles">${waterTile}${rainTile}</div>
     ${plan}
-    ${a.radar ? `<p class="tip"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><path d="M2 12a10 10 0 0 1 20 0"/><path d="M6 12a6 6 0 0 1 12 0"/><circle cx="12" cy="12" r="2"/></svg>${esc(a.radar)}</p>` : ''}
-    ${r.landuse && r.landuse.warning ? `<p class="tip"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>${esc(r.landuse.warning)}</p>` : r.landuse && r.landuse.is_agricultural === null ? `<p class="tip"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:4px"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>${esc(r.landuse.detail)}</p>` : ''}
-    <p class="small-note">Faza uprawy: ${esc(a.stage)}. Obliczono z danych IMGW, NASA POWER (pogoda na kolejne dni: ${esc(a.forecast_source)}), gleby IUNG/SoilGrids, zdjęć Sentinel-2 i radaru Sentinel-1. Szczegóły i ograniczenia – w panelu Zaawansowane poniżej.</p>
+    ${a.tip ? `<p class="tip">${tipIco}${esc(a.tip)}</p>` : ''}
+    ${landWarn ? `<p class="tip">${warnIco}${esc(landWarn)}</p>` : ''}
+    <div class="fm-actions">
+      <button class="btn ghost small" type="button" id="btn-mobile-qr">Na telefon (QR)</button>
+      <button class="btn ghost small" type="button" id="btn-print-simple">Drukuj / PDF</button>
+    </div>
+    <details class="fm-more" id="fm-log"><summary>Zapisz podlewanie / porównaj z czekaniem</summary><div class="fm-more-body" id="fm-log-body"></div></details>
+    <details class="fm-more" id="fm-more"><summary>Więcej szczegółów (dla doradcy)</summary>
+      <div class="fm-more-body" id="fm-more-body">
+        ${dose}
+        <div class="hp-stats-grid">${soilProfileCard}${agrometeoCard}</div>
+        ${(a.notes || []).map(n => `<p class="tip">${tipIco}${esc(n)}</p>`).join('')}
+        ${a.radar ? `<p class="tip">${tipIco}${esc(a.radar)}</p>` : ''}
+        <p class="small-note">Faza uprawy: ${esc(a.stage)}. Obliczono z danych IMGW, NASA POWER (prognoza: ${esc(a.forecast_source)}), gleby IUNG/SoilGrids, Sentinel-2 i Sentinel-1.</p>
+      </div>
+    </details>
   `;
 }

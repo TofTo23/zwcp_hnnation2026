@@ -25,22 +25,6 @@
       </div>
     </div>
 
-    <!-- Center Navigation Tabs (inspired by modern SaaS filter bar) -->
-    <nav class="head-tabs" aria-label="Nawigacja">
-      <button class="head-tab active" type="button" id="tab-filters">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></svg>
-        <span>Filtry & Działka</span>
-      </button>
-      <button class="head-tab" type="button" id="tab-result" disabled>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
-        <span>Zalecenie</span>
-      </button>
-      <button class="head-tab" type="button" id="tab-report" disabled>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-        <span>Raport</span>
-      </button>
-    </nav>
-
     <!-- Right Actions -->
     <div class="topnav">
       <button class="btn-top-action" id="btn-saved" type="button">
@@ -60,8 +44,8 @@
     <aside class="panel" id="wizard" aria-label="Panel wyboru działki i parametrów">
       <div class="panel-inner">
         <div class="panel-header">
-          <h1 class="panel-title">Wybierz parametry</h1>
-          <p class="panel-subtitle">Wskaż pole i sprawdź, czy dziś nawadniać</p>
+          <h1 class="panel-title">Czy dziś podlewać?</h1>
+          <p class="panel-subtitle">Wskaż pole, wybierz uprawę, kliknij zielony przycisk.</p>
         </div>
 
         <ol class="steps">
@@ -70,8 +54,8 @@
             <div class="step-header">
               <span class="step-badge">1</span>
               <div>
-                <h2>Wskaż działkę ewidencyjną</h2>
-                <p class="hint">Wpisz numer, kliknij na mapie lub wybierz przykład</p>
+                <h2>Twoje pole</h2>
+                <p class="hint">Kliknij je na mapie albo wpisz numer działki</p>
               </div>
             </div>
 
@@ -86,7 +70,7 @@
 
             <!-- Quick sample chips (matching Dribbble's Region chips) -->
             <div class="sample-chips">
-              <span class="sample-chips-label">Przykłady (kliknij, aby przetestować):</span>
+              <span class="sample-chips-label">Przykłady:</span>
               <div class="chips-row">
                 <button type="button" class="chip-sample" data-q="Zielonka 273/12">Zielonka 273/12 <span class="chip-add">+</span></button>
                 <button type="button" class="chip-sample" data-q="302503_2.0017.16" title="302503_2.0017.16 – woj. wielkopolskie, 11,9 ha">Skoraczew 16 <span class="chip-add">+</span></button>
@@ -113,7 +97,7 @@
               <span class="step-badge">2</span>
               <div>
                 <h2>Co rośnie na działce?</h2>
-                <p class="hint">Wybierz uprawę, by dostosować współczynniki wodne FAO</p>
+                
               </div>
             </div>
             <!-- Pill / Chip radio group for crops (inspired by Dribbble filter tags) -->
@@ -133,22 +117,10 @@
         <div id="progress" class="progress hidden" aria-live="polite"></div>
         <div id="error" class="error hidden" role="alert"></div>
 
-        <!-- PR 2 Field Sensors Collapsible -->
-        <details class="adv-opts" id="adv-sensors">
-          <summary>
-            <span>Czujniki na moim polu</span>
-            <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
-          </summary>
-          <div class="adv-opts-body">
-            <p class="hint">Dobierz sprzęt do pomiaru, którego brakuje na działce. Ceny brutto z Botland z 21.11.2026, bez dostawy.</p>
-            <div id="sensors"></div>
-          </div>
-        </details>
-
         <!-- Advanced Options Collapsible -->
         <details class="adv-opts" id="adv-opts">
           <summary>
-            <span>Zaawansowane opcje analizy</span>
+            <span>Data siewu i data analizy</span>
             <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
           </summary>
           <div class="adv-opts-body">
@@ -186,19 +158,21 @@
     </section>
 
     <!-- Recommendation / Advice Section -->
+    <div class="rightcol" id="rightcol">
     <section class="result hidden" id="result" aria-live="polite"></section>
 
     <!-- Advanced Detailed Report Section -->
     <details class="advanced hidden" id="advanced">
       <summary>
         <div class="summary-left">
-          <span>Szczegółowy raport agronomiczny i bilans wody</span>
-          <small>Ocena wilgotności, historia 10 lat suszy, retencja i spływ terenu, prognoza AI</small>
+          <span>Pełny raport techniczny</span>
+          <small>Historia suszy, teren, prognoza AI – dla doradcy</small>
         </div>
-        <span class="btn-expand-badge">Rozwiń raport</span>
+        <span class="btn-expand-badge">Rozwiń</span>
       </summary>
       <div id="report" class="report"></div>
     </details>
+    </div>
   </main>
 </div>
 
