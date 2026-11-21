@@ -263,7 +263,8 @@ przejrzany i przetestowany przez zespół. Aplikacja nie wysyła danych do zewn�
 ## 12. Bezpieczeństwo i prywatność
 
 - Brak kont i danych osobowych; zapisywane są wyłącznie: identyfikator działki, uprawa, data, wynik, opcjonalne
-  pomiary (wartości liczbowe).
+  pomiary (wartości liczbowe). Pomiary rolnika są powiązane z anonimowym, losowym kluczem urządzenia
+  (128 bitów, przechowywany tylko w przeglądarce) – inny użytkownik nie może ich odczytać ani usunąć.
 - Walidacja wejścia (Pydantic, zakresy współrzędnych, wzorce identyfikatorów), limit zapytań per IP, nagłówki
   bezpieczeństwa (CSP, X-Frame-Options, nosniff, Referrer-Policy), CORS domyślnie wyłączony, brak wykonywania
   danych zewnętrznych, escaping HTML w raporcie, ukrywanie szczegółów błędów serwera, kontener bez roota.

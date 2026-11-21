@@ -1,9 +1,23 @@
 // Thin client for the HydroPlon REST API.
+// Anonymous device key: random 128-bit token kept only in this browser; isolates the farmer's own soil
+// measurements without accounts or personal data.
+function clientKey() {
+  let k = null;
+  try { k = localStorage.getItem('hydroplon.key'); } catch { /* private mode */ }
+  if (!k || !/^[a-f0-9]{32}$/.test(k)) {
+    const b = new Uint8Array(16); crypto.getRandomValues(b);
+    k = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+    try { localStorage.setItem('hydroplon.key', k); } catch { /* ignore */ }
+  }
+  return k;
+}
+const KEY = clientKey();
+
 async function call(path, opts = {}, timeoutMs = 60000) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const r = await fetch(path, { ...opts, signal: ctrl.signal, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+    const r = await fetch(path, { ...opts, signal: ctrl.signal, headers: { 'Content-Type': 'application/json', 'X-Client-Key': KEY, ...(opts.headers || {}) } });
     const txt = await r.text();
     let data = null;
     try { data = txt ? JSON.parse(txt) : null; } catch { data = null; }

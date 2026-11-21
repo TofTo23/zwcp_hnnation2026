@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
+import re
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
@@ -54,8 +55,8 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="HydroPlon API", version="1.0.0", lifespan=lifespan,
               description="Asystent gospodarowania wodą na działce rolnej (Hackathon KOWR 2026)")
 if settings.allowed_origins:
-    app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins, allow_methods=["GET", "POST"],
-                       allow_headers=["Content-Type"])
+    app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins, allow_methods=["GET", "POST", "DELETE"],
+                       allow_headers=["Content-Type", "X-Client-Key"])
 
 CSP = ("default-src 'self'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://mapy.geoportal.gov.pl "
        "https://*.gugik.gov.pl https://sgeo.iung.pl; "
@@ -111,6 +112,19 @@ class AnalyzeRequest(BaseModel):
         return v
 
 
+KEY_RE = re.compile(r"^[a-f0-9]{32}$")
+
+
+def client_key(request: Request, required: bool = True) -> str | None:
+    """Anonymous device key (random 128-bit token kept in the browser's localStorage)."""
+    k = request.headers.get("X-Client-Key", "")
+    if KEY_RE.match(k):
+        return k
+    if required:
+        raise HTTPException(400, "Brak klucza urządzenia – odśwież stronę.")
+    return None
+
+
 class Observation(BaseModel):
     date: dt.date
     type: str = Field(..., pattern="^(soil_moisture_pct|irrigation|soil_feel)$")
@@ -164,8 +178,9 @@ async def analyze(request: Request, body: AnalyzeRequest):
     try:
         if body.parcel_id or (body.lat is not None and body.lon is not None):
             pid = body.parcel_id
-            if pid:
-                obs = reports.get_observations(pid) or None
+            key = client_key(request, required=False)
+            if pid and key:
+                obs = reports.get_observations(key, pid) or None
         rep = await pipeline.analyze(body.parcel_id, body.lat, body.lon, body.crop, body.date, body.planting_date,
                                      observations=obs)
     except pipeline.AnalysisError as e:
@@ -192,8 +207,8 @@ async def get_report(report_id: str):
 
 
 @app.get("/api/observations/{parcel_id:path}")
-async def get_obs(parcel_id: str):
-    return reports.get_observations(parcel_id[:120])
+async def get_obs(request: Request, parcel_id: str):
+    return reports.get_observations(client_key(request), parcel_id[:120])
 
 
 @app.post("/api/observations/{parcel_id:path}")
@@ -201,13 +216,14 @@ async def post_obs(request: Request, parcel_id: str, batch: ObservationBatch):
     rate_limit(request)
     if not uldk.PARCEL_ID_RE.match(parcel_id):
         raise HTTPException(400, "Nieprawidłowy identyfikator działki.")
-    n = reports.add_observations(parcel_id, [o.model_dump(mode="json") for o in batch.observations])
+    n = reports.add_observations(client_key(request), parcel_id,
+                                 [o.model_dump(mode="json") for o in batch.observations])
     return {"saved": n}
 
 
 @app.delete("/api/observations/{parcel_id:path}")
-async def del_obs(parcel_id: str):
-    reports.delete_observations(parcel_id[:120])
+async def del_obs(request: Request, parcel_id: str):
+    reports.delete_observations(client_key(request), parcel_id[:120])
     return {"deleted": True}
 
 
