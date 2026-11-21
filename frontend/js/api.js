@@ -2,6 +2,14 @@
 // Anonymous device key: random 128-bit token kept only in this browser; isolates the farmer's own soil
 // measurements without accounts or personal data.
 function clientKey() {
+  // Field mode opened from the QR code: the desktop's anonymous key arrives in the URL fragment (never sent
+  // to the server) so that measurements typed on the phone belong to the same farmer and parcel.
+  const m = /(?:^#|&)k=([a-f0-9]{32})(?:&|$)/.exec(location.hash || '');
+  if (m) {
+    try { localStorage.setItem('hydroplon.key', m[1]); } catch { /* private mode – used for this session */ }
+    history.replaceState(null, '', location.pathname + location.search);
+    return m[1];
+  }
   let k = null;
   try { k = localStorage.getItem('hydroplon.key'); } catch { /* private mode */ }
   if (!k || !/^[a-f0-9]{32}$/.test(k)) {
@@ -39,7 +47,10 @@ export const api = {
     url: new URL('/api/observations/' + encodeURIComponent(pid), location.origin).href,
     key: KEY,
   }),
+  key: () => KEY,
   crops: () => call('/api/crops'),
+  // permanent grassland, waters and ditches around the parcel (EGiB) – slow cadastral service, background call
+  neighborhood: (id) => call('/api/parcel/neighborhood?id=' + encodeURIComponent(id), {}, 25000),
   search: (q) => call('/api/parcel/search?q=' + encodeURIComponent(q), {}, 20000),
   point: (lat, lon) => call(`/api/parcel/point?lat=${lat}&lon=${lon}`, {}, 20000),
   prepare: (parcelId, date) => call('/api/prepare', { method: 'POST', body: JSON.stringify({ parcel_id: parcelId, date: date || null }) }, 30000),

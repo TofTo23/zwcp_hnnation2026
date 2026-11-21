@@ -57,20 +57,58 @@ python -m venv .venv
 docker compose up --build    # http://localhost:8000
 ```
 
-### Użycie (widok domyślny – maksymalnie prosty)
-Domyślnie widać tylko **mapę, wybór uprawy i zalecenie podlewania na dziś** (czy podlać, ile mm, ile m³ na
-działkę, kiedy następny raz). Wszystkie pozostałe informacje (ocena wody w glebie, susza KBW, historia 10 lat,
-retencja na polu, mapa terenu, AI, źródła, raport do druku) są w zwijanym panelu **„Zaawansowane”**.
+### Użycie – trzy ekrany (zgodnie ze specyfikacją UX)
 
-1. Wpisz identyfikator działki (np. `040708_2.0017.173/4`) lub „obręb numer” (np. `Zielonka 273/12`), albo
-   przybliż mapę i kliknij działkę (granice działek z KIEG pojawiają się od powiększenia 15).
-   Aplikacja działa dla **dowolnej działki ewidencyjnej w Polsce**. Od razu sprawdza użytek gruntu (użytki EGiB
-   z KIEG GUGiK: R, Ł, Ps, S…; gdy powiat ich nie publikuje – mapa użytkowania IUNG-PIB) i jeśli działka nie
-   jest rolna (zabudowa, las, droga, woda), pokazuje **ostrzeżenie** – analiza i tak jest wykonywana. Jednocześnie
-   w tle pobierane są dane dla wybranej daty, więc wynik po wyborze uprawy jest po ~1–3 s.
-2. Wybierz uprawę (14 grup zgodnych z systemem SMSR IUNG-PIB + ziemniak wczesny) → „Sprawdź, czy podlewać”.
-3. Opcjonalnie w „Zaawansowanych ustawieniach”: data siewu/sadzenia oraz data analizy archiwalnej (ostatnie
-   10 lat – wymagana do weryfikacji przez jury; domyślnie zawsze dzisiaj).
+**Ekran 1 – start: tylko dwie obowiązkowe decyzje** (prawo Hicka).
+1. **Działka:** identyfikator (np. `040708_2.0017.173/4`), „obręb numer” (np. `Zielonka 273/12`), kliknięcie na
+   mapie (granice działek KIEG i ortofotomapa od powiększenia 15) albo przycisk **„Moja lokalizacja (GPS)”**.
+   Od razu pojawia się **karta działki**: użytek gruntu (EGiB/IUNG – dla działek nierolnych ostrzeżenie, analiza nadal
+   możliwa), **klasa bonitacyjna** z KIEG (np. „RIIIa – gleby orne dobre, wyższa retencja”) i **obiekty cenne wodnie w
+   sąsiedztwie**: łąki i pastwiska trwałe (TUZ), oczka, cieki i rowy z ewidencji (pierścień 50 m) oraz gleby
+   organiczne/torfowe i wody w promieniu 1 km (IUNG). W tym samym momencie w tle pobierane są wszystkie dane
+   (`POST /api/prepare`), więc wynik po wyborze uprawy jest po 1–3 s.
+2. **Uprawa:** 4 najpopularniejsze (pszenica i zboża ozime, rzepak, kukurydza, ziemniak) na górze, pozostałe 11
+   w liście „Inne uprawy” z wyszukiwarką (14 grup SMSR IUNG-PIB + ziemniak wczesny).
+3. **„Sprawdź wodę na działce”** – jedyny wypełniony przycisk na ekranie, tuż pod wyborem uprawy; w trakcie analizy
+   pasek postępu z komunikatami o sprawdzanych źródłach (IMGW, Sentinel-1/2, NMT, IUNG).
+4. **Opcje zaawansowane** (zwinięte): zagęszczenie gleby Brak / Umiarkowane / Silne, data siewu, data analizy
+   (dowolny dzień z 10 lat – tryb retrospektywny, wyraźnie oznaczony w wyniku).
+
+**Ekran 2 – wynik: dokładnie trzy karty w kolejności KOWR** (prawo Millera, stopniowe ujawnianie):
+1. **Stan wody na działce** – indeks sytuacji wodnej 0–100 na 3-stopniowej skali (kolor + ikona + etykieta),
+   pewność oceny, główne przyczyny w liczbach, jedno zdanie o suszy w ostatnich 10 latach.
+2. **Jak zatrzymać wodę bez podlewania** – 2–3 kluczowe działania ułożone od najtańszych: poziom 1 gleba i
+   agrotechnika, poziom 2 krajobraz/teren (NMT) i ochrona sąsiedztwa, poziom 3 inwestycja (mały zbiornik – tylko przy
+   chronicznym deficycie); przy każdym konkretna korzyść w liczbach. Blok **doboru uprawy i płodozmianu**: 3
+   najbezpieczniejsze uprawy z 10-letniego rankingu KBW, zasady płodozmianu dla kategorii gleby (gleby lekkie: min.
+   3 gatunki, bobowate 20–25%, ozime zamiast jarych, sorgo C4 na najsuchszych stanowiskach), wskazówka strefowa
+   (która część pola szybciej przesycha – NDMI Sentinel-2, IUNG, NMT), zalecenia odmianowe i termiczne.
+3. **Plan nawadniania** – Nawadniaj teraz / Jeszcze nie / Poza sezonem, dawka netto i brutto, m³/ha i m³ na
+   działkę, termin kolejnego nawadniania, plan 14 dni, **sezonowe zapotrzebowanie** (mediana i rok suchy P80),
+   wymagana wydajność źródła wody (m³/dobę, m³/h), informacja o pozwoleniu wodnoprawnym i opłacalności.
+
+Nad kartami pasek akcji: **„Zabierz w pole (kod QR)”**, „Drukuj / PDF”, „Zapisz link” (`?report=…`), „Pobierz
+JSON”, „Zapisane raporty”. Mapa ma **dokładnie trzy widoki** (aktywny zawsze jeden): „Gdzie ucieka woda”
+(zagłębienia z pojemnością, linie spływu, punkty odpływu), „Wilgotność z satelity” (NDMI Sentinel-2 w obrębie
+pola), „Gleba” (kategorie IUNG). Zakładka **„Dlaczego?”** otwiera szczegóły: uzasadnienie każdej rekomendacji,
+składowe indeksu (z korektą radarową Sentinel-1), analizę 10 sezonów, prognozę AI P10/P50/P90 z formularzem
+„Douczaj model”, źródła z datami, czasy i ograniczenia.
+
+**Ekran 3 – Tryb Polowy (telefon, bez instalacji):** kod QR otwiera w przeglądarce telefonu ten sam raport w trybie
+wysokiego kontrastu: mapa z niebieską kropką GPS na tle działki, linii spływu i zagłębień, **lista 3–4 rzeczy do
+sprawdzenia w terenie** (np. odpływ w konkretnej części działki, zagłębienie, twardość gleby w koleinach,
+sąsiedztwo oczka/łąki) i szybki wpis pomiaru wilgotności. Przyciski mają co najmniej 48 × 48 px i są w dolnej
+części ekranu (strefa kciuka). Kod zawiera anonimowy klucz pomiarów w części adresu po `#` (nie trafia do
+serwera), więc pomiar z pola trafia do tej samej działki co na komputerze. Ten sam kod odczytuje też aplikacja
+mobilna Flutter (`mobile/`). Do testów z telefonem uruchom serwer z `.\run.ps1 -Lan`.
+
+**Zasady UX w interfejsie** (zgodnie ze specyfikacją): *Hick* – na starcie dwie decyzje, reszta w „Opcjach
+zaawansowanych”; *Fitts* – cele dotykowe ≥ 48 × 48 px, przycisk „Sprawdź wodę” tuż pod wyborem uprawy, w trybie
+polowym przyciski na dole ekranu; *Miller* – trzy karty wyniku, 2–3 kluczowe działania; *stopniowe ujawnianie* –
+uzasadnienia i wykresy w „Dlaczego?”; *Jakob* – znane wzorce (wyszukiwarka, karty, zakładki, pasek akcji);
+*Doherty* – dane pobierane w tle po wskazaniu działki, komunikaty o postępie; *Von Restorff* – jeden wyróżniony
+przycisk na ekranie; *WCAG* – stan sygnalizowany kolorem, ikoną i tekstem, kontrast w trybie polowym,
+etykiety ARIA, obsługa klawiaturą.
 
 API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {"parcel_id": "...", "crop": "ziemniak", "date": "2025-07-10"}`
 (opcjonalnie `"compaction": "none" | "moderate" | "strong"` – zagęszczenie gleby).
@@ -78,10 +116,11 @@ API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {
 ## 3. Funkcjonalności
 
 - **Wskazanie działki**: wyszukiwanie po identyfikatorze lub obrębie i numerze (ULDK GUGiK), kliknięcie na
-  ortofotomapie, „moja lokalizacja”; warstwy: ortofotomapa, granice działek (KIEG), kategorie gleb IUNG.
-  Karta działki pokazuje **klasy bonitacyjne z ewidencji gruntów** (np. „RIIIa – gleby orne dobre, wyższa
-  retencja”), które doprecyzowują retencję gleby w granicach kategorii IUNG.
-- **Zagęszczenie gleby („twardość”)**: w „Zaawansowanych opcjach analizy” rolnik może wskazać zagęszczenie
+  ortofotomapie (mapa ograniczona do Polski), „moja lokalizacja”. Karta działki pokazuje **klasy bonitacyjne z
+  ewidencji gruntów** (np. „RIIIa – gleby orne dobre, wyższa retencja”), które doprecyzowują retencję gleby w
+  granicach kategorii IUNG, oraz **sąsiedztwo cenne wodnie** (TUZ, oczka, cieki, rowy z EGiB w pierścieniu 50 m;
+  gleby organiczne i wody w promieniu 1 km).
+- **Zagęszczenie gleby („twardość”)**: w „Opcjach zaawansowanych” rolnik może wskazać zagęszczenie
   (koleiny, uwrocia, podeszwa płużna): brak / umiarkowane / silne. Raport pokazuje, ile wody użytecznej ubywa w
   strefie korzeni, jak rośnie spływ i liczba dni stresu na tej działce, a krok 2 dodaje zalecenia (ograniczenie
   przejazdów, stałe ścieżki, niższe ciśnienie w oponach, głęboszowanie przy suchej glebie, rośliny palowe).
@@ -97,16 +136,23 @@ API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {
     anomalia względem tego samego okresu w latach ubiegłych, mapa zmienności NDMI w obrębie pola,
   - **podatność 10 sezonów**: deficyt ETc−ETa, dni stresu, szacowany spadek plonu (FAO-33), potrzeby nawadniania,
     lata suszy wg KBW, prawdopodobieństwo stresu w poszczególnych miesiącach, ranking upraw wg częstości suszy.
-- **Krok 2 – retencja i agrotechnika** (tylko z wyników kroku 1): zatrzymanie wody w zagłębieniach (pojemność),
+- **Krok 2 – retencja i agrotechnika** (tylko z wyników kroku 1), **3 poziomy kosztów** (gleba → krajobraz →
+  inwestycja) i **Top 3 działań** z korzyścią w liczbach: zatrzymanie wody w zagłębieniach (pojemność),
   spowolnienie spływu (punkt odpływu, kierunek spadku), sterowany odpływ z drenowania/rowów, ochrona gleb
   organicznych, zadrzewienia, materia organiczna (efekt ilościowy), mulcz/uprawa uproszczona, zalecenia
-  specyficzne dla uprawy (np. odmiany ziemniaka tolerujące suszę, stres cieplny w okresie tuberyzacji).
+  specyficzne dla uprawy (np. odmiany ziemniaka tolerujące suszę, stres cieplny w okresie tuberyzacji),
+  ochrona sąsiadujących TUZ i oczek; blok **doboru upraw i płodozmianu** (3 najbezpieczniejsze uprawy z rankingu
+  KBW, zasady dla kategorii gleby, strefa pola, która szybciej przesycha).
 - **Krok 3 – nawadnianie**: decyzja (nawadniaj teraz / jeszcze nie / poza sezonem), dawka netto/brutto, m³/ha i
   na działkę, plan 14 dni, sezonowe zapotrzebowanie (mediana, rok suchy P80) → wielkość źródła wody, informacja
   o pozwoleniu wodnoprawnym, opłacalność dla zbóż.
 - **AI**: prognoza 14-dniowa wilgotności strefy korzeniowej (P10/P50/P90) + **douczanie na pomiarach rolnika**.
 - **Raport**: zapis w systemie (trwały link `?report=…`), druk/PDF (styl wydruku A4), JSON; lista „Zapisane raporty”.
-- **Mobilnie**: responsywny układ, PWA (manifest, service worker), duże przyciski.
+- **Mapa – 3 widoki**: „Gdzie ucieka woda” (zagłębienia, spływ, odpływ), „Wilgotność z satelity” (NDMI),
+  „Gleba” (IUNG); jeden aktywny, legenda zawsze widoczna.
+- **Tryb Polowy**: kod QR → raport na telefonie, GPS na tle działki, checklista 3–4 rzeczy do sprawdzenia w
+  terenie, szybki pomiar wilgotności (ten sam anonimowy klucz co na komputerze).
+- **Mobilnie**: responsywny układ, PWA (manifest, service worker), cele dotykowe ≥ 48 px.
 
 ## 4. Architektura
 
@@ -226,35 +272,35 @@ przygotowane z góry dla konkretnej działki). Raport wskazuje udział dni z pom
 
 ## 7. Model AI (prognoza wilgotności gleby) i douczanie
 
-**Architektura (propozycja ulepszająca DLinear / LSTM-attention):** hybryda
-`DLinear` (dekompozycja trend/sezonowość historii wilgotności) **+** koder `LSTM` zmiennych z przeszłości **+**
-dekoder z **uwagą czasową**, którego zapytaniami są **znane przyszłe zmienne** (prognoza opadu, ET0, temperatury
-i fizyczna projekcja bilansu wodnego), warunkowanie cechami statycznymi (kategoria gleby, położenie), wyjście
-**kwantylowe** P10/P50/P90 (strata pinball, monotoniczne kwantyle). Dlaczego hybryda:
-DLinear nie potrafi użyć prognozy pogody (a wilgotność gleby jest wymuszana pogodą), czysty LSTM-attention słabo
-wykorzystuje silną persystencję; cecha fizyczna (bilans FAO-56) czyni model *physics-guided*. Porównanie z
-gradient boostingiem, hybrydą „bilans wodny + GBM” i Temporal Fusion Transformerem na tych samych danych –
-podrozdział [7a](#7a-porównanie-podejść-predykcyjnych-benchmark) – w pełnym porównaniu najlepszy okazał się TFT.
+**Model produkcyjny: Temporal Fusion Transformer** (Lim i in. 2021) – zwycięzca benchmarku z podrozdziału
+[7a](#7a-porównanie-podejść-predykcyjnych-benchmark): sieci selekcji zmiennych, koder statyczny (kategoria gleby,
+położenie), LSTM koder–dekoder, interpretowalna atencja wielogłowicowa i wyjście kwantylowe P10/P50/P90; znane
+przyszłe zmienne (prognoza opadu, ET0, temperatury i fizyczna projekcja bilansu wodnego) są wejściem dekodera.
 
-- Rozmiar: **40 623 parametry**, eksport ONNX (~200 kB) → wnioskowanie w ms na CPU, także na telefonie
-  (ONNX Runtime Mobile) – gotowe pod aplikację mobilną.
-- Dane: NASA POWER 2005–2025, 120 punktów rolniczych w Polsce; cel: GWETROOT (wilgotność strefy korzeniowej).
-- Podział czasowy: trening 2005–2019, walidacja 2020–2022, test 2023–2025 (bez przecieku).
-- Wyniki na zbiorze testowym 2023–2025 (model z repozytorium, 10 epok na GPU w Google Colab):
-  MAE mediany **0,0065** vs **0,0159** dla prognozy „bez zmian” (persystencja) → **poprawa o 59%**;
-  dzień 1: 0,0041 vs 0,0040 (na 1 dzień persystencja jest równie dobra), dzień 14: 0,0084 vs 0,0249 – przewaga
-  rośnie z horyzontem; pokrycie przedziału P10–P90: 71% (nominalnie 80% – przedział nieco za wąski, co raport
-  uczciwie podaje). Szczegóły: `backend/data/model/model_meta.json`.
-- **Prognoza lokalna** powstaje przy ponownym uruchomieniu analizy po zebraniu co najmniej trzech
-  użytecznych dni pomiarów wilgotności na działce. Od sześciu dni aplikacja porównuje ostatni pomiar,
-  historyczną średnią i kalibrację liniową mediany sieci. Gdy przed pierwszym dniem oceny dostępnych
-  jest co najmniej 30 dni treningowych, dołącza regresja na osadzeniu dekodera. Sieć ONNX pozostaje
-  zamrożona. Wszystkie metody oceniane są na tych samych ostatnich 3–14 dniach pomiarowych, kolejno
-  na podstawie wcześniejszych odczytów. Wygrywa najmniejszy jednodniowy RMSE w punktach procentowych.
-  Zwycięska metoda wykorzystuje następnie wszystkie dostępne odczyty do prognozy. Porównanie używa
-  historycznej pogody i ocenia horyzont jednodniowy. Plan dawek wody wyznacza bilans FAO-56.
-- Trening: `python ml/build_dataset.py --n 120 && python ml/train.py --device auto` (CPU ~20 min, Colab T4 kilka
-  minut) lub notatnik `ml/train_colab.ipynb`.
+- **Wyniki (test 2023–2025, 129 960 prognoz × 14 dni):** RMSE **0,0043**, MAE **0,0022** wobec 0,0159 dla prognozy
+  „bez zmian” (**poprawa o 86%**; poprzedni model DLinear+LSTM: MAE 0,0065), pinball 0,00069, przedział P10–P90
+  pokrywa 88% obserwacji przy szerokości tylko 0,0064. Trening: 40 epok, RTX 5060 Ti 16 GB, 25 min.
+  Szczegóły: `backend/data/model/model_meta.json`.
+- **Eksport ONNX** (projekt tego wymaga – backend liczy bez PyTorcha przez ONNX Runtime, docelowo także na
+  telefonie): TFT jest trudniejszy w eksporcie niż LSTM – sieci selekcji zmiennych używają `einsum`, bramki GRN – GLU,
+  atencja – maski przyczynowej z −∞, a stan początkowy LSTM wynika z kontekstu statycznego. Wszystko to mapuje się
+  na standardowe operatory opset 17 przy dynamicznym rozmiarze paczki; `ml/train.py` porównuje ONNX z PyTorchem
+  dla paczek 1, 3 i 7 i przerywa eksport, gdy różnica przekracza 10⁻⁴ (obecnie 2,6·10⁻⁵). Model: ok. 3 MB, ok. 2 ms
+  na działkę na CPU.
+- **Douczanie na czujnikach działki (w aplikacji, bez GPU):** cała sieć jest **zamrożona**, douczana jest tylko
+  głowica kwantyli (`backend/app/ml/headtune.py`). Każda aktualizacja **miesza** pomiary rolnika (przeliczone na skalę
+  modelu kalibracją liniową) z buforem powtórek z danych bazowych (`replay_buffer.npz`, osadzenia 2000 okien
+  treningowych) i ma karę L2-SP za oddalanie się od wag bazowych – ochrona przed katastrofalnym zapominaniem
+  (Rolnick i in. 2019; Li i in. 2018). Douczona sieć staje do porównania z prostszymi metodami (ostatni pomiar,
+  średnia, kalibracja liniowa, regresja na osadzeniu) na późniejszych pomiarach – wygrywa najmniejszy błąd
+  jednodniowy, więc douczanie nie może pogorszyć wyniku.
+- **Douczanie ciągłe na nowych danych (GPU, `ml/finetune.py`):** poziomy zamrażania warstw (`--freeze none |
+  encoder | attention | head`), mieszanie danych bazowych w każdej paczce (`--replay-frac`), L2-SP i pomiar
+  zapominania na starym okresie. Eksperyment (nowe dane 2023–2024 z 6 lokalizacji, test 2025, stare dane 2020–2022):
+  wynik w `ml/results/finetune_experiment.md`.
+- Dane: NASA POWER 2005–2025, 120 punktów rolniczych; cel: GWETROOT (wilgotność strefy korzeniowej). Podział
+  czasowy: trening 2005–2019, walidacja 2020–2022, test 2023–2025 (bez przecieku).
+- Trening: `python ml/train.py --device auto` (GPU) lub notatnik `ml/train_colab.ipynb` (Google Colab).
 
 Model AI **uzupełnia** fizyczny bilans FAO-56 (zgodność kierunku zmian obu modeli jest raportowana jako miara
 wiarygodności); decyzje o dawkach liczy model fizyczny – jest interpretowalny i działa dla każdej uprawy.
@@ -272,7 +318,7 @@ Kod: [`ml/benchmark.py`](ml/benchmark.py), TFT: [`ml/tft.py`](ml/tft.py), wyniki
 | Hybryda: bilans wodny + LightGBM / CatBoost | prognoza bilansu wodnego FAO-56 startującego z bieżącego stanu wilgotności (asymilacja), kalibracja liniowa na punkt; GBM uczy się **reszty** bilansu (cechy: meteo, opóźnienia, klimatologia, stan i projekcja bilansu); kwantyle 0,1/0,5/0,9 |
 | Samodzielny GBM (LightGBM / XGBoost / CatBoost) | te same cechy meteo/opóźnień/klimatologii **bez fizyki**; cel: zmiana wilgotności względem dnia wydania; kwantyle 0,1/0,5/0,9 (XGBoost i CatBoost: jeden model wielokwantylowy) |
 | Temporal Fusion Transformer | pełna architektura Lim i in. (2021): sieci selekcji zmiennych, enkoder statyczny, LSTM enkoder-dekoder, interpretowalna atencja wielogłowicowa, wyjście kwantylowe; wejścia jak model produkcyjny |
-| DLinear + LSTM + atencja | obecny model aplikacji (wagi produkcyjne) i ten sam model trenowany w benchmarku |
+| DLinear + LSTM + atencja | poprzedni model aplikacji (wagi produkcyjne) i ten sam model trenowany w benchmarku |
 | Bazowe | persystencja („bez zmian”) i sam bilans wodny FAO-56 |
 
 **Metryki** (skala GWETROOT 0–1, wszystkie horyzonty łącznie): RMSE; MAPE z mianownikiem `max(|y|, 0,01)`
@@ -335,10 +381,9 @@ pogoda = obserwowana (idealna prognoza) dla wszystkich modeli; w działaniu bł�
 niepewność jednakowo. Cel to reanaliza MERRA-2, nie pomiar in situ.
 
 **Uruchomienie benchmarku**: Google Colab Pro – [`ml/benchmark_colab.ipynb`](ml/benchmark_colab.ipynb); własna karta
-NVIDIA – `python ml/benchmark.py --profile full --device auto` (Linux) lub `ml
-un_benchmark_gpu.ps1` (Windows);
-lokalnie na CPU – `python ml/benchmark.py --profile quick` (ok. 40 min). W aplikacji działa jeszcze model
-DLinear + LSTM + atencja (ONNX); wdrożenie TFT (trening produkcyjny + eksport ONNX) to następny krok.
+NVIDIA – `python ml/benchmark.py --profile full --device auto` (Linux) lub `ml\run_benchmark_gpu.ps1` (Windows);
+lokalnie na CPU – `python ml/benchmark.py --profile quick` (ok. 40 min). Na podstawie benchmarku
+modelem produkcyjnym jest TFT (trening produkcyjny, eksport ONNX i douczanie – rozdział 7).
 
 ## 8. Biblioteki, komponenty, usługi i narzędzia AI (licencje)
 

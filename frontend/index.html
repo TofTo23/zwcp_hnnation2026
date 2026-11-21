@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>HydroPlon – Asystent wody i nawadniania na Twojej działce</title>
-  <meta name="description" content="Nowoczesny asystent nawadniania i retencji wody dla działki rolnej: wskaż działkę, wybierz uprawę, sprawdź bilans wodny, suszę i zalecenia. Dane IMGW, Sentinel-2, IUNG, GUGiK.">
+  <title>HydroPlon – woda na Twojej działce</title>
+  <meta name="description" content="Sprawdź wodę na działce rolnej: diagnoza wilgotności, zatrzymanie wody bez podlewania, dobór upraw i plan nawadniania. Dane IMGW, Sentinel, IUNG, GUGiK.">
   <meta name="theme-color" content="#15803d">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -13,105 +13,118 @@
 </head>
 <body>
 <div class="hp">
-  <!-- Full-screen map -->
+  <!-- Full-screen 2D map -->
   <section class="mapwrap" aria-label="Mapa działki">
     <div id="map"></div>
     <div class="legend" id="map-legend" hidden></div>
+    <!-- exactly three map views, one active (Hick's law) -->
+    <div class="map-views hidden" id="map-views" role="radiogroup" aria-label="Widok mapy">
+      <button type="button" role="radio" data-view="water" aria-checked="true">Gdzie ucieka woda</button>
+      <button type="button" role="radio" data-view="ndmi" aria-checked="false">Wilgotność z satelity</button>
+      <button type="button" role="radio" data-view="soil" aria-checked="false">Gleba</button>
+    </div>
   </section>
 
   <header class="hp-top">
-    <div class="hp-brand hp-card"><span class="hp-ico hp-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/></svg></span>HydroPlon</div>
+    <div class="hp-brand hp-card"><span class="hp-ico hp-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/></svg></span>HydroPlon<span class="field-badge">Tryb polowy</span></div>
     <nav class="hp-tabs hp-card" aria-label="Nawigacja">
       <button class="head-tab active" type="button" id="tab-filters">Moje pole</button>
-      <button class="head-tab" type="button" id="tab-result" disabled>Zalecenie</button>
-      <button class="head-tab" type="button" id="tab-report" disabled>Raport</button>
+      <button class="head-tab" type="button" id="tab-result" disabled>Wynik</button>
+      <button class="head-tab" type="button" id="tab-report" disabled>Dlaczego?</button>
     </nav>
     <div class="hp-acts">
-      <button class="hp-round hp-card" id="btn-saved" type="button" title="Zapisane analizy" aria-label="Zapisane analizy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
+      <button class="hp-round hp-card" id="btn-saved" type="button" title="Zapisane raporty" aria-label="Zapisane raporty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
       <button class="hp-round hp-card" id="btn-help" type="button" title="Pomoc" aria-label="Pomoc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01"/></svg></button>
     </div>
   </header>
 
   <div class="hp-wrap">
+    <!-- Screen 1: two mandatory decisions – parcel and crop -->
     <aside class="hp-left hp-card" id="wizard" aria-label="Wybór działki i uprawy">
-      <h1>Czy dziś podlewać?</h1>
-      <p class="hp-sub">Wybierz uprawę, potem kliknij pole na mapie albo wpisz numer działki.</p>
-      <span class="hp-lbl" id="crop-lbl">1. Co rośnie na polu?</span>
-      <div id="crop-grid" aria-labelledby="crop-lbl"></div>
-      <p id="crop-hint" class="sr-only" aria-live="polite"></p>
-      <span class="hp-lbl">2. Gdzie jest pole?</span>
+      <h1>Sprawdź wodę na działce</h1>
+      <p class="hp-sub">Dwa kroki: wskaż działkę i wybierz uprawę.</p>
 
-      <form id="search-form" class="hp-search" autocomplete="off">
-        <input id="q" name="q" type="search" placeholder="np. Zielonka 273/12" aria-label="Numer działki" required minlength="3" maxlength="120">
+      <span class="hp-lbl" id="parcel-lbl">1. Gdzie jest pole?</span>
+      <form id="search-form" class="hp-search" autocomplete="off" aria-labelledby="parcel-lbl">
+        <input id="q" name="q" type="search" placeholder="np. 040708_2.0017.173/4 lub Zielonka 273/12" aria-label="Numer działki lub obręb i numer" required minlength="3" maxlength="120">
         <button class="hp-btn" type="submit">Szukaj</button>
       </form>
-      <button class="hp-btn ghost" type="button" id="btn-locate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Jestem na polu</button>
+      <button class="hp-btn ghost" type="button" id="btn-locate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Moja lokalizacja (GPS)</button>
+      <p class="hint">Albo kliknij działkę na mapie – granice działek widać po przybliżeniu.</p>
       <div class="hp-samples"><span>Przykłady:</span>
         <button type="button" class="chip-sample" data-q="Zielonka 273/12">Zielonka 273/12</button>
         <button type="button" class="chip-sample" data-q="302503_2.0017.16" title="woj. wielkopolskie, 11,9 ha">Skoraczew 16</button>
         <button type="button" class="chip-sample" data-q="140105_2.0003.148" title="woj. mazowieckie, 1,3 ha">Kolonia Bobrek 148</button>
-        <button type="button" class="chip-sample" data-q="121405_5.0008.4/5" title="woj. małopolskie, 0,55 ha">Kadzice 4/5</button>
       </div>
       <div id="search-results" class="results"></div>
 
+      <span class="hp-lbl" id="crop-lbl">2. Co rośnie na polu?</span>
+      <div id="crop-pop" class="crop-pop" role="radiogroup" aria-labelledby="crop-lbl"></div>
+      <div id="crop-grid"></div>
+      <p id="crop-hint" class="crop-hint" aria-live="polite"></p>
 
-      <button class="hp-btn big" id="btn-analyze" type="button" disabled>Sprawdź ponownie</button>
+      <button class="hp-btn big cta" id="btn-analyze" type="button" disabled>Sprawdź wodę na działce</button>
       <div id="progress" class="progress hidden" aria-live="polite"></div>
       <div id="error" class="error hidden" role="alert"></div>
 
       <details class="hp-more" id="adv-opts">
-        <summary>Data siewu i inne ustawienia</summary>
+        <summary>Opcje zaawansowane</summary>
         <div class="hp-more-body">
+          <span class="opt-lbl" id="comp-lbl">Zagęszczenie gleby („twardość”)</span>
+          <div class="seg" role="radiogroup" aria-labelledby="comp-lbl">
+            <label><input type="radio" name="compaction" value="none" checked><span>Brak</span></label>
+            <label><input type="radio" name="compaction" value="moderate"><span>Umiarkowane</span></label>
+            <label><input type="radio" name="compaction" value="strong"><span>Silne</span></label>
+          </div>
+          <p class="hint">Uwrocia, koleiny, podeszwa płużna – twarda warstwa na ok. 25–35 cm (sprawdzisz szpadlem).</p>
           <label for="planting">Data siewu / sadzenia (opcjonalnie)</label>
           <input type="date" id="planting">
-          <p class="hint">Bez podania przyjmujemy typowy termin dla Polski, skorygowany temperaturą.</p>
+          <p class="hint">Bez daty przyjmujemy typowy termin dla Polski, skorygowany temperaturą.</p>
           <label for="adate">Data analizy</label>
           <div class="row"><input type="date" id="adate"><button class="hp-btn ghost small" type="button" id="btn-today">Dziś</button></div>
-          <p class="hint">Domyślnie dzisiaj. Inna data = analiza archiwalna z ostatnich 10 lat.</p>
-          <label for="compaction">Zagęszczenie gleby (koleiny, uwrocia, podeszwa płużna)</label>
-          <select id="compaction">
-            <option value="none" selected>brak / nie wiem</option>
-            <option value="moderate">umiarkowane – twarda warstwa, woda stoi w koleinach</option>
-            <option value="strong">silne – podeszwa płużna, zastoiska, płytkie korzenie</option>
-          </select>
-          <p class="hint">Ubita gleba mieści mniej wody i korzenie wcześniej cierpią z suszy. Sprawdzisz to szpadlem – twarda warstwa na ok. 25–35 cm.</p>
+          <p class="hint">Domyślnie dziś. Dowolna data z ostatnich 10 lat = analiza archiwalna.</p>
         </div>
       </details>
     </aside>
 
     <div class="hp-info" id="infocol">
       <section id="parcel-card" class="hp-card hp-parcel hidden" aria-live="polite" aria-label="Wybrana działka"></section>
-      <div class="hp-bubbles hidden" id="bubbles" aria-label="Pogoda i gleba"></div>
+      <div class="hp-bubbles hidden" id="bubbles" aria-label="Pogoda"></div>
     </div>
 
+    <!-- Screen 2: three decision cards + "why" panel -->
     <div class="hp-right" id="rightcol">
-      <section class="hp-card hp-result result hidden" id="result" aria-live="polite"></section>
-      <div class="hp-insights" id="insights"></div>
+      <div class="hp-card act-bar hidden" id="actions" aria-label="Akcje raportu"></div>
+      <div class="result hidden" id="result" aria-live="polite">
+        <section class="hp-card k-card k1" id="card-diag" aria-label="Krok 1: stan wody"></section>
+        <section class="hp-card k-card k2" id="card-ret" aria-label="Krok 2: zatrzymanie wody i płodozmian"></section>
+        <section class="hp-card k-card k3" id="card-irr" aria-label="Krok 3: nawadnianie"></section>
+      </div>
       <details class="hp-card hp-advanced advanced hidden" id="advanced">
-        <summary><span>Pełny raport techniczny</span><small>Historia suszy, teren, prognoza AI – dla doradcy</small></summary>
+        <summary><span>Szczegóły, wykresy i AI (Dlaczego?)</span><small>Uzasadnienia, składowe oceny, 10 sezonów, prognoza AI, źródła i ograniczenia</small></summary>
         <div id="report" class="report"></div>
       </details>
     </div>
   </div>
+
+  <!-- Screen 3: field mode (opened from the QR code on a phone) -->
+  <section class="field-sheet hidden" id="field-sheet" aria-label="Tryb polowy"></section>
 </div>
 
-<!-- Modal Dialog -->
 <dialog id="dlg">
   <form method="dialog"><button class="close" aria-label="Zamknij">×</button></form>
   <div id="dlg-body"></div>
 </dialog>
 
-<!-- Help Template -->
 <template id="tpl-help">
   <h2>Jak korzystać z HydroPlon?</h2>
   <ol>
-    <li><b>Wskaż działkę</b> – kliknij ją bezpośrednio na mapie (przybliż, aż pojawią się żółte granice działek) albo wpisz numer, np. „Zielonka 273/12”.</li>
-    <li><b>Wybierz uprawę</b> – kliknij na chip z uprawą (np. Ziemniak, Pszenica ozima, Kukurydza).</li>
-    <li><b>Sprawdź, czy podlewać</b> – kliknij główny przycisk. Aplikacja przeanalizuje bilans wodny FAO-56, zdjęcia satelitarne Sentinel-2, glebę i prognozę pogody.</li>
+    <li><b>Wskaż działkę</b> – wpisz numer (np. 040708_2.0017.173/4 albo „Zielonka 273/12”), użyj GPS albo kliknij działkę na mapie.</li>
+    <li><b>Wybierz uprawę</b> – najpopularniejsze są na górze, pozostałe w liście „Inne uprawy”.</li>
+    <li><b>Kliknij „Sprawdź wodę na działce”</b> – wynik pokazujemy w trzech krokach: stan wody → jak zatrzymać wodę bez podlewania i co siać → plan nawadniania.</li>
   </ol>
-  <p>Analizujemy tylko <b>działki rolne</b> (grunty orne, łąki, pastwiska, sady) – sprawdzamy użytek w ewidencji gruntów GUGiK.</p>
-  <p>W panelu <b>Szczegółowy raport</b> znajdziesz pełną analizę: suszę wg metodyki IUNG SMSR, historię ostatnich 10 lat, model terenu z miejscami na retencję (zagłębienia, linie spływu) oraz prognozę AI wilgotności gleby.</p>
-  <p class="hint">Dane źródłowe: IMGW-PIB, NASA POWER, Open-Meteo, Sentinel-2 (Copernicus), IUNG-PIB, SoilGrids, GUGiK. Aplikacja nie zbiera danych osobowych.</p>
+  <p>Szczegóły, wykresy i prognoza AI są w panelu <b>„Dlaczego?”</b>. Przycisk <b>„Zabierz w pole”</b> pokazuje kod QR – po zeskanowaniu telefonem otwiera się Tryb Polowy z mapą GPS i listą rzeczy do sprawdzenia.</p>
+  <p class="hint">Dane: IMGW-PIB, NASA POWER, Open-Meteo, Sentinel-1 i Sentinel-2 (Copernicus), IUNG-PIB, SoilGrids, GUGiK. Bez kont i logowania – pomiary przypisujemy tylko do anonimowego klucza tego urządzenia.</p>
 </template>
 
 <script src="vendor/leaflet/leaflet.js"></script>

@@ -57,7 +57,7 @@ export function createMap(el, onClick) {
     exceptions: 'application/vnd.ogc.se_blank',
     // fewer, larger requests: faster on the slow KIEG service
     tileSize: 512,
-    minZoom: 14,
+    minZoom: 15,
     maxZoom: 19, bounds: PL_BOUNDS,
     attribution: 'Działki © GUGiK (KIEG)'
   });
@@ -74,19 +74,14 @@ export function createMap(el, onClick) {
   lightGroup.addTo(map);
   parcels.addTo(map);
 
-  const baseLayers = {
-    'Jasna mapa': lightGroup,
-    'Zdjęcie lotnicze (GUGiK)': orto,
-    'Mapa drogowa OpenStreetMap': osm
-  };
-
-  const overlayLayers = {
-    'Granice działek (KIEG)': parcels,
-    'Podatność gleb na suszę (IUNG)': soils
-  };
-
-  // Floating modern layers control
-  L.control.layers(baseLayers, overlayLayers, { collapsed: true, position: 'bottomright' }).addTo(map);
+  // No base-layer switcher (Hick's law: the map offers exactly three analysis views). The base follows the
+  // zoom: light map for the overview, orthophoto from zoom 15 – where parcels are clicked.
+  map.on('zoomend', () => {
+    const z = map.getZoom();
+    if (z >= 15 && !map.hasLayer(orto)) { orto.addTo(map); orto.bringToBack(); }
+    else if (z < 14 && map.hasLayer(orto) && !parcelLayer) map.removeLayer(orto);
+  });
+  void osm;
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
 
   // Markers of the example parcels on the start view (real, verified parcels)
@@ -164,7 +159,8 @@ export function refitParcel(ctx) {
     : { maxZoom: 17, padding: [30, 30] });
 }
 
-let parcelLayer = null, analysisLayer = null, ndmiLayer = null, gaugeLayer = null;
+let parcelLayer = null, analysisLayer = null, ndmiLayer = null, gaugeLayer = null, gpsLayer = null, gpsWatch = null;
+let currentView = 'water', viewsReady = false;
 
 export function showParcel(ctx, parcel) {
   const { map, layers } = ctx;
@@ -244,24 +240,76 @@ export function showAnalysis(ctx, report) {
   gaugeLayer = L.layerGroup();
   gauges.forEach(gq => L.marker([gq.lat, gq.lon]).bindPopup(`<b>Wodowskaz IMGW: ${gq.station}</b> (${gq.river})<br>stan wody: ${gq.level_cm ?? '–'} cm, ${gq.distance_km} km od działki<br><small>${gq.measured_at || ''}</small>`).addTo(gaugeLayer));
 
-  const lg = document.getElementById('map-legend');
-  lg.innerHTML = `<div class="legend-header">Elementy analizy terenu</div>
-    <div><span class="sw" style="background:#15803d"></span>granica działki</div>
-    <div><span class="sw" style="background:#38bdf8"></span>zagłębienie – potencjalna retencja</div>
-    <div><span class="sw" style="background:#67e8f9"></span>strefa najwilgotniejsza (TWI)</div>
-    <div><span class="sw" style="background:#2563eb"></span>linia spływu powierzchniowego</div>
-    <div><span class="sw" style="background:#ef4444;border-radius:50%"></span>punkt odpływu wody</div>
-    ${ndmiLayer ? `<div><label><input type="checkbox" id="chk-ndmi"> NDMI (uwodnienie Sentinel-2)</label></div>` : ''}`;
-
-  const chk = document.getElementById('chk-ndmi');
-  if (chk) chk.addEventListener('change', () => chk.checked ? ndmiLayer.addTo(map) : map.removeLayer(ndmiLayer));
+  ctx.report = report;
+  const ndmiBtn = document.querySelector('#map-views [data-view="ndmi"]');
+  if (ndmiBtn) { ndmiBtn.disabled = !ndmiLayer; ndmiBtn.title = ndmiLayer ? '' : 'Brak aktualnego bezchmurnego zdjęcia Sentinel-2'; }
+  document.getElementById('map-views')?.classList.remove('hidden');
+  if (!viewsReady) {
+    viewsReady = true;
+    document.querySelectorAll('#map-views [data-view]').forEach(b => b.addEventListener('click', () => setMapView(ctx, b.dataset.view)));
+  }
+  setMapView(ctx, currentView === 'ndmi' && !ndmiLayer ? 'water' : currentView);
 }
 
+const LEGEND = {
+  water: `<div class="legend-header">Gdzie ucieka woda (model terenu)</div>
+    <div><span class="sw" style="background:#38bdf8"></span>zagłębienie – miejsce na retencję</div>
+    <div><span class="sw" style="background:#67e8f9"></span>strefa najwilgotniejsza</div>
+    <div><span class="sw" style="background:#2563eb"></span>linia spływu wody</div>
+    <div><span class="sw" style="background:#ef4444;border-radius:50%"></span>punkt odpływu – miejsce na pas buforowy</div>`,
+  ndmi: `<div class="legend-header">Wilgotność roślin z satelity (NDMI)</div>
+    <div class="ndmi-scale"><span>sucho</span><i></i><span>wilgotno</span></div>
+    <div><small>Sentinel-2, ostatnie bezchmurne zdjęcie</small></div>`,
+  soil: `<div class="legend-header">Gleba – podatność na suszę (IUNG-PIB)</div>
+    <div><span class="sw" style="background:#FFFF54"></span>kat. I – bardzo podatne (gleby lekkie)</div>
+    <div><span class="sw" style="background:#FF9D00"></span>kat. II – podatne</div>
+    <div><span class="sw" style="background:#FD4200"></span>kat. III – średnio podatne</div>
+    <div><span class="sw" style="background:#804000"></span>kat. IV – mało podatne</div>
+    <div><span class="sw" style="background:#64CD6E"></span>gleby organiczne (torf, mursz)</div>
+    <div><span class="sw" style="background:#73B2FF"></span>wody</div>`,
+};
+
+// One of the three map views: 'water' (terrain: depressions, runoff, outlets), 'ndmi' (Sentinel-2), 'soil' (IUNG).
+export function setMapView(ctx, view) {
+  const { map, layers } = ctx;
+  currentView = view;
+  [analysisLayer, gaugeLayer, ndmiLayer, layers?.soils].forEach(l => l && map.hasLayer(l) && map.removeLayer(l));
+  if (view === 'water') { [analysisLayer, gaugeLayer].forEach(l => l && l.addTo(map)); }
+  if (view === 'ndmi' && ndmiLayer) ndmiLayer.addTo(map);
+  if (view === 'soil' && layers?.soils) layers.soils.addTo(map);
+  document.querySelectorAll('#map-views [data-view]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.view === view)));
+  const lg = document.getElementById('map-legend');
+  if (lg) { lg.innerHTML = LEGEND[view] || ''; lg.hidden = !ctx.report; }
+}
+
+// Field mode: live GPS position (blue dot + accuracy circle) over the parcel and the runoff layers.
+export function trackPosition(ctx, on, onFix) {
+  const { map } = ctx;
+  if (!on) {
+    if (gpsWatch !== null) navigator.geolocation.clearWatch(gpsWatch);
+    gpsWatch = null;
+    if (gpsLayer) map.removeLayer(gpsLayer);
+    gpsLayer = null;
+    return;
+  }
+  if (!navigator.geolocation) { onFix && onFix(null, 'Telefon nie udostępnia lokalizacji.'); return; }
+  let first = true;
+  gpsWatch = navigator.geolocation.watchPosition((pos) => {
+    const ll = [pos.coords.latitude, pos.coords.longitude];
+    if (gpsLayer) map.removeLayer(gpsLayer);
+    gpsLayer = L.featureGroup([
+      L.circle(ll, { radius: pos.coords.accuracy, color: '#2563eb', weight: 1, fillColor: '#3b82f6', fillOpacity: 0.12, interactive: false }),
+      L.circleMarker(ll, { radius: 9, color: '#ffffff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).bindTooltip('Tu jesteś'),
+    ]).addTo(map);
+    if (first) { map.setView(ll, Math.max(map.getZoom(), 17)); first = false; }
+    onFix && onFix(pos.coords, null);
+  }, () => onFix && onFix(null, 'Nie udało się pobrać pozycji – włącz lokalizację w telefonie.'),
+  { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+}
+
+// Kept for compatibility: the analysis layers now follow the selected map view.
 export function setAnalysisVisible(ctx, on) {
-  const { map } = ctx; const lg = document.getElementById('map-legend');
-  [analysisLayer, gaugeLayer].forEach(l => { if (!l) return; if (on) l.addTo(map); else map.removeLayer(l); });
-  if (!on && ndmiLayer) { map.removeLayer(ndmiLayer); const c = document.getElementById('chk-ndmi'); if (c) c.checked = false; }
-  if (lg) lg.hidden = !on || !analysisLayer;
+  if (on && ctx.report) setMapView(ctx, currentView);
 }
 
 export function focusFeature(ctx, kind) {
@@ -269,6 +317,7 @@ export function focusFeature(ctx, kind) {
   let target = null;
   analysisLayer.eachLayer(g => g.eachLayer && g.eachLayer(l => { if (!target && l.feature && l.feature.properties.kind === kind) target = l; }));
   if (target) {
+    if (currentView !== 'water') setMapView(ctx, 'water');
     document.querySelector('.mapwrap').scrollIntoView({ behavior: 'smooth' });
     if (target.getBounds) ctx.map.fitBounds(target.getBounds(), { maxZoom: 18 }); else ctx.map.setView(target.getLatLng(), 18);
     target.openPopup();
