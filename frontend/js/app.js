@@ -1,7 +1,6 @@
 import { wateringTools } from './watering.js';
 import { renderSensors } from './sensors.js';
 import { renderTerrain3D } from './terrain3d.js';
-import { createMap3DController } from './map3d.js';
 import { api } from './api.js';
 import { createMap, showParcel, showAnalysis, setAnalysisVisible, focusFeature } from './map.js';
 import { renderReport } from './report.js';
@@ -24,28 +23,6 @@ const mapCtx = createMap($('#map'), async (ll) => {
   if (mapCtx.map.getZoom() < 13) { mapCtx.map.setView(ll, 16); toast('Przybliżono mapę – kliknij teraz w swoją działkę.'); return; }
   await pickByPoint(ll.lat, ll.lng);
 });
-
-const map3dEl = $('#map-3d');
-const map3d = map3dEl ? createMap3DController(map3dEl, (lat, lon) => pickByPoint(lat, lon)) : null;
-const btnMap2d = $('#btn-map-2d');
-const btnMap3d = $('#btn-map-3d');
-if (map3d && btnMap2d && btnMap3d) {
-  btnMap2d.addEventListener('click', () => {
-    btnMap2d.classList.add('active');
-    btnMap3d.classList.remove('active');
-    map3d.deactivate(mapCtx.map);
-  });
-  btnMap3d.addEventListener('click', async () => {
-    btnMap3d.classList.add('active');
-    btnMap2d.classList.remove('active');
-    try {
-      await map3d.activate(mapCtx.map, state.parcel);
-    } catch (e) {
-      toast(e.message);
-      btnMap2d.click();
-    }
-  });
-}
 
 function toast(msg) {
   const d = document.createElement('div'); d.textContent = msg; d.className = 'toast';
@@ -77,7 +54,6 @@ async function setParcel(p) {
   state.parcel = p; state.landuse = null; showError('');
   renderSensors(p.id);
   showParcel(mapCtx, p);
-  map3d?.setParcel(p);
   $('#search-results').innerHTML = '';
   const c = $('#parcel-card'); c.classList.remove('hidden');
   c.innerHTML = parcelCard(p, null, true);
@@ -257,21 +233,31 @@ function showReport(rep) {
       region: rep.parcel.region || rep.parcel.commune,
       area_ha: rep.parcel.area_ha
     };
-    const qrData = encodeURIComponent(JSON.stringify(config));
-    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${qrData}`;
+    // QR generated locally (vendor/qrcode, MIT) – no third-party service, nothing leaves the browser
+    let qrSvg = '<p class="hint">Nie udało się wygenerować kodu QR.</p>';
+    try {
+      const qr = window.qrcode(0, 'M');
+      window.qrcode.stringToBytes = window.qrcode.stringToBytesFuncs['UTF-8'];
+      qr.addData(JSON.stringify(config), 'Byte');
+      qr.make();
+      qrSvg = qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true, alt: 'Kod QR konfiguracji działki' });
+    } catch (e) { /* shown as the hint above */ }
+    const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(window.location.hostname);
+    const lanHint = local ? `<p class="tip" style="text-align:left;margin-top:1rem">Ten kod zawiera adres <b>${esc(window.location.origin)}</b> – telefon nie połączy się z nim. Uruchom serwer poleceniem <code>.\\run.ps1 -Lan</code> i otwórz stronę pod adresem komputera w sieci Wi-Fi (wypisanym w konsoli), a potem wygeneruj kod ponownie.</p>` : '';
     const dlg = $('#dlg');
     $('#dlg-body').innerHTML = `
       <div style="text-align:center;padding:1rem 0;">
         <h2 style="font-size:1.3rem;margin-bottom:0.5rem">Połącz z aplikacją mobilną HydroPlon</h2>
         <p class="hint" style="margin-bottom:1.25rem">Zeskanuj kod QR aparatem w aplikacji mobilnej Flutter, aby przenieść tę działkę na swój telefon.</p>
         <div style="display:inline-block;padding:12px;background:#fff;border:1px solid #cbd5e1;border-radius:16px;box-shadow:0 4px 12px rgba(0,0,0,0.06)">
-          <img src="${qrUrl}" alt="Kod QR konfiguracji" width="220" height="220" style="display:block;border-radius:8px">
+          <div class="qr-box" style="width:220px;height:220px">${qrSvg}</div>
         </div>
         <div style="margin-top:1.25rem;background:#f5f7f5;padding:0.9rem;border-radius:12px;font-size:0.85rem;text-align:left;border:1px solid #e4e9e5;">
           <div><b>Działka:</b> ${esc(rep.parcel.id)} (${esc(rep.parcel.region || rep.parcel.commune)})</div>
           <div><b>Uprawa:</b> ${esc(rep.crop.name)} · ${rep.parcel.area_ha} ha</div>
           <div style="margin-top:0.4rem;color:#6b7c71;font-size:0.8rem">Konfiguracja automatycznie wczyta prognozę pogody i odczyty wilgotności gleby dla tego pola w aplikacji mobilnej.</div>
         </div>
+        ${lanHint}
         <div style="margin-top:1rem;display:flex;flex-wrap:wrap;gap:0.6rem;justify-content:center;">
           <a class="btn primary" href="https://github.com/TofTo23/zwcp_hnnation2026/releases/latest" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;gap:0.4rem;padding:0.6rem 1.1rem;border-radius:10px;background:#146c43;color:#fff;font-weight:600;font-size:0.85rem;">
             Pobierz aplikację Android (.apk)

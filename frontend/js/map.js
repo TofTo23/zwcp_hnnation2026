@@ -9,27 +9,35 @@ const EXAMPLES = [
   { id: '121405_5.0008.4/5', name: 'Kadzice 4/5', place: 'gm. Proszowice, woj. małopolskie', area: 0.55, lat: 50.24997, lon: 20.34944 }
 ];
 
+// The app works only for Polish cadastral parcels: the view and every tile layer are limited to Poland
+// (with a ~20 km margin), so no tiles outside the country are requested.
+const PL_BOUNDS = L.latLngBounds([48.95, 13.95], [54.95, 24.25]);
+
 export function createMap(el, onClick) {
-  // Center nicely on Poland with appropriate initial zoom and bounds
-  const map = L.map(el, { zoomControl: false, minZoom: 5, maxZoom: 19 }).setView([52.05, 19.3], 6.5);
+  const map = L.map(el, {
+    zoomControl: false, maxZoom: 19, maxBounds: PL_BOUNDS.pad(0.04), maxBoundsViscosity: 1.0,
+  });
+  map.fitBounds(PL_BOUNDS);
+  // cannot zoom out further than "whole Poland" on this screen
+  map.setMinZoom(Math.max(5, map.getBoundsZoom(PL_BOUNDS)));
 
   // Position zoom controls cleanly at bottom right (inspired by Dribbble design)
   L.control.zoom({ position: 'bottomright' }).addTo(map);
 
   // 1. Clean, minimalist Esri Light Gray Base (no API key required, no watermarks)
   const esriBase = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 16,
+    maxZoom: 16, bounds: PL_BOUNDS,
     attribution: 'Esri, HERE, Garmin, © OpenStreetMap contributors'
   });
   const esriRef = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 16,
+    maxZoom: 16, bounds: PL_BOUNDS,
     pane: 'overlayPane'
   });
   const lightGroup = L.layerGroup([esriBase, esriRef]);
 
   // 2. OpenStreetMap (full detailed road map)
   const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
+    maxZoom: 19, bounds: PL_BOUNDS,
     attribution: '© OpenStreetMap contributors'
   });
 
@@ -37,7 +45,7 @@ export function createMap(el, onClick) {
   const orto = L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution', {
     layers: 'Raster',
     format: 'image/jpeg',
-    maxZoom: 19,
+    maxZoom: 19, bounds: PL_BOUNDS,
     attribution: 'Ortofotomapa © GUGiK'
   });
 
@@ -47,7 +55,7 @@ export function createMap(el, onClick) {
     format: 'image/png',
     transparent: true,
     minZoom: 14,
-    maxZoom: 19,
+    maxZoom: 19, bounds: PL_BOUNDS,
     attribution: 'Działki © GUGiK (KIEG)'
   });
 
@@ -55,7 +63,7 @@ export function createMap(el, onClick) {
     layers: 'Susza:katgl_landuse2024',
     format: 'image/png',
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.55, bounds: PL_BOUNDS,
     attribution: 'Podatność gleb © IUNG-PIB'
   });
 
