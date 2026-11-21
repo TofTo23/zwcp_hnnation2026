@@ -53,11 +53,19 @@ python -m venv .venv
 docker compose up --build    # http://localhost:8000
 ```
 
-### Użycie
+### Użycie (widok domyślny – maksymalnie prosty)
+Domyślnie widać tylko **mapę, wybór uprawy i zalecenie podlewania na dziś** (czy podlać, ile mm, ile m³ na
+działkę, kiedy następny raz). Wszystkie pozostałe informacje (ocena wody w glebie, susza KBW, historia 10 lat,
+retencja na polu, mapa terenu, AI, źródła, raport do druku) są w zwijanym panelu **„Zaawansowane”**.
+
 1. Wpisz identyfikator działki (np. `040708_2.0017.173/4`) lub „obręb numer” (np. `Zielonka 273/12`), albo
    przybliż mapę i kliknij działkę (granice działek z KIEG pojawiają się od powiększenia 15).
-2. Wybierz uprawę (14 grup zgodnych z systemem SMSR IUNG-PIB + ziemniak wczesny); opcjonalnie datę siewu/sadzenia.
-3. Wybierz datę analizy (dziś lub dowolna z ostatnich 10 lat) → „Sprawdź sytuację wodną działki”.
+   Aplikacja od razu sprawdza, czy to **działka rolna** (użytki gruntowe EGiB z KIEG GUGiK: R, Ł, Ps, S…; gdy powiat
+   ich nie publikuje – mapa użytkowania IUNG-PIB). Działki zabudowane, leśne, drogi i wody są odrzucane z
+   wyjaśnieniem. Jednocześnie w tle pobierane są dane na dziś, więc analiza po wyborze uprawy trwa ~2–3 s.
+2. Wybierz uprawę (14 grup zgodnych z systemem SMSR IUNG-PIB + ziemniak wczesny) → „Sprawdź, czy podlewać”.
+3. Opcjonalnie w „Zaawansowanych ustawieniach”: data siewu/sadzenia oraz data analizy archiwalnej (ostatnie
+   10 lat – wymagana do weryfikacji przez jury; domyślnie zawsze dzisiaj).
 
 API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {"parcel_id": "...", "crop": "ziemniak", "date": "2025-07-10"}`.
 
@@ -119,6 +127,7 @@ Struktura katalogów: `backend/app` (API, źródła, analizy, ML runtime), `back
 | Kategoria | Źródło | Zakres / rozdzielczość | Tryb | Data pobrania |
 |---|---|---|---|---|
 | przestrzenne (działki) | ULDK GUGiK – GetParcelById/ByIdOrNr/ByXY | cała Polska, geometria EGiB | na żywo | – |
+| przestrzenne (użytkowanie) | KIEG GUGiK – użytki gruntowe i kontury klasyfikacyjne EGiB (GetFeatureInfo), fallback: mapa użytkowania IUNG-PIB | punkty w obrębie działki | na żywo (cache 30 dni) | – |
 | przestrzenne (mapa) | Geoportal ortofotomapa WMS, KIEG WMS (działki) | cała Polska | na żywo w przeglądarce | – |
 | meteorologiczne | **IMGW-PIB archiwum dobowe** (synop, klimat, opad) | 2005-01-01 – 2026-10-31; 522 stacje opadowe, 206 temperatur., 59 synop. (ET0 FAO-56 PM) | **pobrane wcześniej** (`backend/scripts/fetch_imgw_archive.py`) | 2026-11-21 |
 | meteorologiczne | IMGW-PIB API: synop (bieżące), hydro (wodowskazy), ostrzeżenia hydro i meteo | bieżące | na żywo (dla daty bieżącej) | – |
@@ -256,7 +265,9 @@ przejrzany i przetestowany przez zespół. Aplikacja nie wysyła danych do zewn�
   (cron `fetch_imgw_archive.py`), prekomputacja wskaźników Sentinel-2 na kafle (np. openEO/CDSE) zamiast odczytów
   per działka, PostGIS na wyniki i geometrie, CDN dla frontu, klucz komercyjny Open-Meteo lub własna instancja
   (open-source), ograniczenie zapytań per IP (już jest).
-- **Szybkość**: analiza zimna ~18–22 s, z cache ~1 s; obliczenia (bilans 20 lat × 3 warianty) < 1 s.
+- **Szybkość**: dane na dziś pobierane są w tle już po wskazaniu działki (`POST /api/prepare`), więc po wyborze
+  uprawy wynik jest po ~2–3 s; gotowe raporty są buforowane 30 min (powtórzenie natychmiast); analiza
+  archiwalna (bez pobierania w tle) ~16–22 s; obliczenia (bilans 20 lat × 3 warianty) < 1 s.
 - **Koszty (szacunek)**: 1 VM 4 vCPU/8 GB (~150–250 zł/mies.) obsłuży kilka tysięcy analiz dziennie z cache;
   przy skali krajowej 2–4 instancje + Redis + PostGIS (~1–2 tys. zł/mies.); Open-Meteo komercyjnie od ~30 €/mies.;
   pozostałe źródła bezpłatne.

@@ -101,3 +101,12 @@ def test_priority_flood_fills_pit_and_routes_flow():
 def test_bucket_bounds():
     r = bucket_rel_water(np.array([0, 50, 0, 0]), np.array([5, 5, 5, 5]), 100.0)
     assert np.all((r >= 0) & (r <= 1))
+
+
+def test_egib_landuse_codes():
+    from app.sources.landuse import GROUP, parse_codes
+    xml = ('<Attribute Name="Oznaczenie użytku">\n</Attribute><Attribute Name="Oznaczenie konturu">RI,RII,B</Attribute>'
+           '<Attribute Name="Oznaczenie konturu">E-PsIV, S-RIIIa, dr, Ls</Attribute>')
+    codes = parse_codes(xml)
+    assert codes == ["R", "R", "B", "Ps", "S", "dr", "Ls"]
+    assert [GROUP[c] for c in codes].count("rolne") == 4

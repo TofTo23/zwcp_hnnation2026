@@ -173,6 +173,24 @@ async def parcel_point(request: Request, lat: float = Query(..., ge=48.9, le=55.
         raise HTTPException(502, f"Usługa ULDK GUGiK niedostępna: {type(e).__name__}") from e
 
 
+class PrepareRequest(BaseModel):
+    parcel_id: str = Field(..., min_length=3, max_length=120)
+
+
+@app.post("/api/prepare")
+async def prepare(request: Request, body: PrepareRequest):
+    """Parcel selected: check that it is agricultural land and start background download of today's data."""
+    rate_limit(request)
+    try:
+        parcel = await pipeline.resolve_parcel(body.parcel_id.strip(), None, None)
+        lu = await pipeline.prepare(parcel)
+    except pipeline.AnalysisError as e:
+        raise HTTPException(422, str(e)) from e
+    return jresp({"parcel_id": parcel["id"], "landuse": lu,
+                  "message": None if lu.get("is_agricultural") is not False
+                  else pipeline.NOT_AGRI_MSG.format(detail=lu.get("detail"))})
+
+
 @app.post("/api/analyze")
 async def analyze(request: Request, body: AnalyzeRequest):
     rate_limit(request, cost=3)

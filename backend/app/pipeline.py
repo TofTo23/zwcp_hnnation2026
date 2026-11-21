@@ -17,11 +17,13 @@ from .analysis import assess, indices, recommend, vegetation
 from .analysis import waterbalance as wbm
 from .analysis.crops import CROPS
 from .analysis.meteo_fusion import fuse
+from .cache import cache
 from .config import settings
 from .ml import forecaster
-from .sources import imgw, openmeteo, power, sentinel, soil, terrain, uldk
+from .sources import imgw, landuse, openmeteo, power, sentinel, soil, terrain, uldk
 
 HORIZON = 14
+REPORT_VERSION = "report-v3"  # bump when analysis logic changes (invalidates cached reports)
 STAGE_LABEL = {-2: "okres jesienno-zimowy (uprawa ozima)", -1: "poza sezonem wegetacji uprawy"}
 
 
@@ -53,36 +55,59 @@ async def resolve_parcel(parcel_id: str | None, lat: float | None, lon: float | 
     raise AnalysisError("Podaj identyfikator działki albo wskaż punkt na mapie.")
 
 
-async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, crop_id: str,
-                  date: dt.date | None, planting_date: dt.date | None = None,
-                  observations: list[dict] | None = None) -> dict:
-    t0 = time.monotonic()
-    timings = {}
-    errors: dict[str, str] = {}
-    today = dt.date.today()
-    D = date or today
-    if D > today:
-        raise AnalysisError("Data analizy nie może być z przyszłości.")
-    if D < dt.date(today.year - 10, 1, 1):
-        raise AnalysisError("Data analizy musi mieścić się w ostatnich 10 latach.")
-    crop = CROPS.get(crop_id)
-    if crop is None:
-        raise AnalysisError("Nieznana uprawa.")
+NOT_AGRI_MSG = ("Wybrana działka nie jest działką rolną – {detail}. Asystent analizuje tylko grunty rolne "
+                "(grunty orne, łąki, pastwiska, sady). Wskaż inną działkę.")
+# data prefetched in the background right after the farmer selects a parcel (analysis date = today)
+_prefetch: dict[str, tuple[float, dt.date, asyncio.Task]] = {}
 
-    parcel = await resolve_parcel(parcel_id, lat, lon)
+
+def _check_parcel(parcel: dict) -> None:
     if parcel["area_ha"] > settings.max_parcel_area_ha:
         raise AnalysisError(f"Działka ma {parcel['area_ha']:.0f} ha – prototyp obsługuje do "
                             f"{settings.max_parcel_area_ha:.0f} ha.")
-    timings["parcel"] = round(time.monotonic() - t0, 2)
+
+
+async def prepare(parcel: dict) -> dict:
+    """Called when the farmer selects a parcel: land-use check (agricultural only) and, for agricultural
+    parcels, background download of all crop-independent data for today's date. The later analysis then
+    takes ~1-2 s instead of ~20 s."""
+    _check_parcel(parcel)
+    lu = await landuse.classify(parcel)
+    if lu.get("is_agricultural") is not False:
+        today = dt.date.today()
+        ent = _prefetch.get(parcel["id"])
+        fresh = ent and ent[1] == today and time.time() - ent[0] < 1800 and not (
+            ent[2].done() and (ent[2].cancelled() or ent[2].exception()))
+        if not fresh:
+            _prefetch[parcel["id"]] = (time.time(), today, asyncio.create_task(acquire(parcel, today)))
+        for k in [k for k, (ts, _, _) in _prefetch.items() if time.time() - ts > 3600]:
+            _prefetch.pop(k, None)
+    return lu
+
+
+async def _data_for(parcel: dict, D: dt.date, t0: float) -> tuple[dict, dict]:
+    ent = _prefetch.get(parcel["id"])
+    if ent and ent[1] == D and time.time() - ent[0] < 1800:
+        try:
+            remaining = max(settings.analysis_budget_s - (time.monotonic() - t0), 3)
+            return await asyncio.wait_for(asyncio.shield(ent[2]), timeout=remaining)
+        except Exception:  # noqa: BLE001 – fall back to a fresh acquisition
+            pass
+    return await acquire(parcel, D)
+
+
+async def acquire(parcel: dict, D: dt.date) -> tuple[dict, dict]:
+    """Parallel, time-boxed download of all crop-independent source data for the parcel and date."""
+    t0 = time.monotonic()
+    errors: dict[str, str] = {}
+    today = dt.date.today()
     geom = parcel["geometry"]
     lon_c, lat_c = parcel["centroid"]
     teryt_pow = parcel["id"][:4]
     recent = D >= today - dt.timedelta(days=3)
     end = D + dt.timedelta(days=HORIZON)
-    start = max(dt.date(2005, 1, 1), dt.date(D.year - 21, 1, 1))
     arch = imgw.archive()
     power_end = min(end, today - dt.timedelta(days=1))
-
     tasks = {
         "power": _guard("NASA POWER", power.fetch(lat_c, lon_c, power_end), 20, errors),
         "iung": _guard("IUNG-PIB kategorie gleb", soil.iung_categories(geom), 15, errors),
@@ -100,6 +125,42 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
         tasks["mwarn"] = _guard("IMGW ostrzeżenia meteo", imgw.meteo_warnings(teryt_pow), 8, errors)
     names = list(tasks)
     res = dict(zip(names, await asyncio.gather(*tasks.values())))
+    return res, errors
+
+
+async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, crop_id: str,
+                  date: dt.date | None, planting_date: dt.date | None = None,
+                  observations: list[dict] | None = None) -> dict:
+    t0 = time.monotonic()
+    timings = {}
+    today = dt.date.today()
+    D = date or today
+    if D > today:
+        raise AnalysisError("Data analizy nie może być z przyszłości.")
+    if D < dt.date(today.year - 10, 1, 1):
+        raise AnalysisError("Data analizy musi mieścić się w ostatnich 10 latach.")
+    crop = CROPS.get(crop_id)
+    if crop is None:
+        raise AnalysisError("Nieznana uprawa.")
+    rkey = cache.key(REPORT_VERSION, parcel_id, lat, lon, crop_id, D.isoformat(),
+                     planting_date.isoformat() if planting_date else None, observations or [])
+    hit = cache.get(rkey)
+    if hit is not None:
+        return hit
+
+    parcel = await resolve_parcel(parcel_id, lat, lon)
+    _check_parcel(parcel)
+    lu = await landuse.classify(parcel)
+    if lu.get("is_agricultural") is False:
+        raise AnalysisError(NOT_AGRI_MSG.format(detail=lu.get("detail")))
+    timings["parcel"] = round(time.monotonic() - t0, 2)
+    lon_c, lat_c = parcel["centroid"]
+    recent = D >= today - dt.timedelta(days=3)
+    end = D + dt.timedelta(days=HORIZON)
+    start = max(dt.date(2005, 1, 1), dt.date(D.year - 21, 1, 1))
+    arch = imgw.archive()
+    res, errors = await _data_for(parcel, D, t0)
+    errors = dict(errors)
     timings["data_fetch"] = round(time.monotonic() - t0, 2)
 
     # ---------- meteorology ----------
@@ -356,8 +417,68 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
         "data_sources": _sources(arch, imgw_s, met, res, errors, iung, prof, terr, s2, sat, D, recent),
         "limitations": _limitations(errors, met, terr, prof, sat, recent, iung, ml),
         "timings_s": {**timings, "total": round(time.monotonic() - t0, 2)},
+        "landuse": lu,
     }
+    report["advice"] = _simple_advice(crop, wb_state, plan, P, ET0, ia, parcel["area_ha"], met["horizon_kind"], D)
+    cache.set(rkey, report, ttl=1800 if D >= today - dt.timedelta(days=1) else 7 * 86400)
     return report
+
+
+def _simple_advice(crop, wbs, plan, P, ET0, ia, area, horizon_kind, D) -> dict:
+    """One plain-language watering decision for the default (simple) view."""
+    rain3 = float(P[ia + 1:ia + 4].sum())
+    rain14 = float(P[ia + 1:ia + 15].sum())
+    et7 = float(ET0[ia + 1:ia + 8].sum())
+    eff = crop.irrigation_efficiency
+    is_today = D >= dt.date.today() - dt.timedelta(days=1)
+    day = "dziś" if is_today else f"w dniu {D.strftime('%d.%m.%Y')}"
+    base = {"water_pct": wbs["rel_water_pct"] if wbs["in_season"] else wbs["profile_fill_pct"],
+            "water_label": "woda dostępna dla korzeni" if wbs["in_season"] else "zapas wody w glebie",
+            "stage": wbs["stage_name"], "rain_next3_mm": round(rain3), "rain_next14_mm": round(rain14),
+            "et0_next7_mm": round(et7), "forecast_source": horizon_kind, "events": plan.get("events", []),
+            "method": crop.irrigation_typical, "notes": []}
+    if crop.id in ("zboza_ozime", "zboza_jare", "rzepak", "straczkowe"):
+        base["notes"].append("Dla zbóż, rzepaku i strączkowych nawadnianie rzadko się opłaca – ważniejsze jest "
+                             "zatrzymanie wody w glebie (Zaawansowane → rekomendacje).")
+    if not wbs["in_season"]:
+        return {**base, "decision": "off", "headline": "Nie podlewaj – uprawa nie rośnie teraz na polu",
+                "reason": (f"{crop.name}: {wbs['stage_name']}. " + (
+                    "Gleba jest w pełni nawilżona." if (wbs["profile_deficit_mm"] or 0) < 5 else
+                    f"W glebie jest {wbs['profile_fill_pct']:.0f}% możliwego zapasu wody (brakuje ok. "
+                    f"{wbs['profile_deficit_mm']:.0f} mm do pełnego nawilżenia).")),
+                "tip": "Zadbaj o zatrzymanie wody z deszczu i śniegu na polu – podpowiedzi w panelu Zaawansowane."}
+    if plan.get("late_stage_stop"):
+        return {**base, "decision": "off", "headline": "Nie podlewaj – rośliny dojrzewają",
+                "reason": (f"Faza: {wbs['stage_name']}. Podlewanie na tym etapie prawie nie zwiększa plonu, a może "
+                           "opóźnić zbiór."), "tip": None}
+    dose = plan.get("dose_net_mm") or 0.0
+    if plan.get("irrigate_now"):
+        gross = dose / eff
+        tip = None
+        if rain3 >= max(5.0, dose * 0.5) and horizon_kind == "prognoza":
+            tip = (f"W prognozie na 3 dni jest {rain3:.0f} mm deszczu – jeśli to pewna prognoza, możesz podlać "
+                   f"mniej (o tyle mm) albo poczekać 1 dzień.")
+        return {**base, "decision": "now", "headline": f"Podlej {day}: około {dose:.0f} mm",
+                "dose_net_mm": round(dose), "dose_gross_mm": round(gross), "m3_per_ha": round(gross * 10),
+                "m3_parcel": round(gross * 10 * area),
+                "reason": (f"Rośliny zużyły już {plan['depletion_pct']:.0f}% wody dostępnej w strefie korzeni "
+                           f"({wbs['stage_name']}). W ciągu 3 dni " + ("prognoza daje" if is_today else "spadło") + f" tylko {rain3:.0f} mm deszczu."),
+                "tip": tip or "Podlewaj rano lub wieczorem, przy słabym wietrze."}
+    nxt = plan.get("next_irrigation_date")
+    if nxt:
+        nd = plan.get("next_dose_net_mm") or 0
+        days = (dt.date.fromisoformat(nxt) - D).days
+        return {**base, "decision": "later", "headline": f"{day.capitalize()} nie podlewaj – następne podlewanie za ok. {days} dni",
+                "next_date": nxt, "dose_net_mm": round(nd), "dose_gross_mm": round(nd / eff),
+                "m3_per_ha": round(nd / eff * 10), "m3_parcel": round(nd / eff * 10 * area),
+                "reason": (f"W glebie jest jeszcze {wbs['rel_water_pct']:.0f}% wody dostępnej dla korzeni. "
+                           f"Jeśli do {nxt} nie spadnie więcej deszczu niż w prognozie ({rain14:.0f} mm w 14 dni), "
+                           f"podlej ok. {nd:.0f} mm."),
+                "tip": "Sprawdź aplikację ponownie za 2–3 dni – prognoza pogody się zmienia."}
+    return {**base, "decision": "none", "headline": "Nie podlewaj – w ciągu 14 dni nie będzie potrzeby",
+            "reason": (f"W glebie jest {wbs['rel_water_pct']:.0f}% wody dostępnej dla korzeni, a prognoza daje "
+                       f"{rain14:.0f} mm deszczu w 14 dni przy parowaniu ok. {et7:.0f} mm w tydzień."),
+            "tip": None}
 
 
 def _causes(spi30, spi90, et0_30, et0_pct, prof, iung, wbs, crop, runoff_y, hwarn, situation) -> list[str]:

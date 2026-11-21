@@ -56,7 +56,7 @@ export function showAnalysis(ctx, report) {
   const { map } = ctx;
   [analysisLayer, ndmiLayer, gaugeLayer].forEach(l => l && map.removeLayer(l));
   const terr = report.step1_assessment.terrain;
-  analysisLayer = L.layerGroup().addTo(map);
+  analysisLayer = L.layerGroup();
   if (terr && terr.features) {
     L.geoJSON(terr.features, {
       style: f => STY[f.properties.kind] || {},
@@ -85,10 +85,9 @@ export function showAnalysis(ctx, report) {
     ndmiLayer = L.imageOverlay(cv.toDataURL(), [[la0, lo0], [la1, lo1]], { opacity: 0.75, className: 'pixelated' });
   }
   const gauges = report.step1_assessment.hydrology?.gauges || [];
-  gaugeLayer = L.layerGroup().addTo(map);
+  gaugeLayer = L.layerGroup();
   gauges.forEach(gq => L.marker([gq.lat, gq.lon]).bindPopup(`<b>Wodowskaz IMGW: ${gq.station}</b> (${gq.river})<br>stan wody: ${gq.level_cm ?? '–'} cm, ${gq.distance_km} km od działki<br><small>${gq.measured_at || ''}</small>`).addTo(gaugeLayer));
   const lg = document.getElementById('map-legend');
-  lg.hidden = false;
   lg.innerHTML = `<div><span class="sw" style="background:#ffd400"></span>granica działki</div>
     <div><span class="sw" style="background:#3d8bfd"></span>zagłębienie – retencja</div>
     <div><span class="sw" style="background:#7fd3ea"></span>strefa najwilgotniejsza</div>
@@ -97,6 +96,13 @@ export function showAnalysis(ctx, report) {
     ${ndmiLayer ? `<div><label><input type="checkbox" id="chk-ndmi"> NDMI (Sentinel-2): <span class="sw" style="background:#b2182b"></span>sucho … <span class="sw" style="background:#3182bd"></span>wilgotno</label></div>` : ''}`;
   const chk = document.getElementById('chk-ndmi');
   if (chk) chk.addEventListener('change', () => chk.checked ? ndmiLayer.addTo(map) : map.removeLayer(ndmiLayer));
+}
+
+export function setAnalysisVisible(ctx, on) {
+  const { map } = ctx; const lg = document.getElementById('map-legend');
+  [analysisLayer, gaugeLayer].forEach(l => { if (!l) return; if (on) l.addTo(map); else map.removeLayer(l); });
+  if (!on && ndmiLayer) { map.removeLayer(ndmiLayer); const c = document.getElementById('chk-ndmi'); if (c) c.checked = false; }
+  if (lg) lg.hidden = !on || !analysisLayer;
 }
 
 export function focusFeature(ctx, kind) {
