@@ -150,6 +150,8 @@ def _read_item(item: dict, geom: dict, want_grid: bool) -> dict | None:
 
 
 async def read_many(items: list[dict], geom: dict, deadline: float, grid_first: bool = False) -> list[dict]:
+    if not items:
+        return []
     loop = asyncio.get_running_loop()
     futs = [loop.run_in_executor(_pool, _read_item, it, geom, grid_first and i == 0) for i, it in enumerate(items)]
     out = []
