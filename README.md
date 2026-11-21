@@ -226,7 +226,7 @@ Wszystkie podejścia liczone na **identycznych** danych, podziale, wejściach i 
 prognoza GWETROOT na 1–14 dni, trening 2005–2019, walidacja 2020–2022 (wczesne zatrzymanie, kalibracja
 przedziałów), test 2023–2025 = **129 840 prognoz × 14 dni** (każdy dzień wydania, każdy punkt).
 Kod: [`ml/benchmark.py`](ml/benchmark.py), TFT: [`ml/tft.py`](ml/tft.py), wyniki:
-[`ml/results/benchmark_quick.md`](ml/results/benchmark_quick.md) (+ `.json` z RMSE wg horyzontu i lokalizacji).
+[`ml/results/benchmark_full.md`](ml/results/benchmark_full.md) (+ `.json` z RMSE wg horyzontu i lokalizacji).
 
 | Podejście | Co dokładnie |
 |---|---|
