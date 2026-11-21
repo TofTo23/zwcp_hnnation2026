@@ -107,6 +107,16 @@ def predict(dates, ia, precip, et0, tmax, tmin, gwet_root, gwet_top, wb, lat, lo
     wb_dir = float(wb["rel_water"][min(t + H, len(dates) - 1)] - wb["rel_water"][t])
     ml_dir = float(qv[-1, 1] - now_val)
     agree = (np.sign(wb_dir) == np.sign(ml_dir)) or (abs(wb_dir) < 0.03 and abs(ml_dir) < 0.01)
+    def ptxt(p):
+        if p is None:
+            return "?"
+        if p <= 2:
+            return "najniżej w ostatnich 10 latach"
+        if p >= 98:
+            return "najwyżej w ostatnich 10 latach"
+        return f"{p:.0f}. percentyl wieloletni"
+
+    trend = 'spadek' if ml_dir < -0.005 else 'wzrost' if ml_dir > 0.005 else 'stabilizację'
     res = {
         "model": meta["model"], "trained_at": meta.get("trained_at"), "target": meta["target"],
         "test_skill_vs_persistence": meta.get("test_metrics", {}).get("skill_vs_persistence"),
@@ -114,9 +124,10 @@ def predict(dates, ia, precip, et0, tmax, tmin, gwet_root, gwet_top, wb, lat, lo
         "test_coverage_80": meta.get("test_metrics", {}).get("coverage_q10_q90"),
         "issued_from": dates[t].isoformat(), "current_value": round(now_val, 3), "current_percentile": p_now,
         "trajectory": traj,
-        "summary": (f"Model AI przewiduje {'spadek' if ml_dir < -0.005 else 'wzrost' if ml_dir > 0.005 else 'stabilizację'} "
-                    f"wilgotności strefy korzeniowej w ciągu {H} dni: z {p_now:.0f}. do {end['percentile']:.0f}. percentyla "
-                    f"wieloletniego (przedział 80%: {end['q10']:.2f}–{end['q90']:.2f})."
+        "summary": (f"Model AI przewiduje {trend} wilgotności strefy korzeniowej w ciągu {H} dni "
+                    f"(z {now_val:.2f} do {end['q50']:.2f}, przedział 80%: {end['q10']:.2f}–{end['q90']:.2f}); "
+                    f"na tle tego samego okresu w 10 latach – obecnie: {ptxt(p_now)}, za {H} dni: "
+                    f"{ptxt(end['percentile'])}."
                     if p_now is not None and end["percentile"] is not None else None),
         "agreement_with_fao56": bool(agree),
         "agreement_text": ("kierunek zmian zgodny z bilansem wodnym FAO-56 – wyższa wiarygodność prognozy"

@@ -151,3 +151,4 @@ dialog .close { float: right; border: 0; background: none; font-size: 1.6rem; cu
 .sec, .card, .rec { overflow-wrap: anywhere; }
 .sec table { display: block; overflow-x: auto; }
 @media print { .sec table { display: table; } }
+.sec td, .sec th { overflow-wrap: normal; word-break: normal; }

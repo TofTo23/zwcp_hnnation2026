@@ -1,0 +1,109 @@
+{
+ "model": "HybridForecaster (DLinear + LSTM + temporal attention, quantile outputs)",
+ "target": "NASA POWER GWETROOT (root-zone soil wetness, MERRA-2) \u2013 next 14 days",
+ "L": 60,
+ "H": 14,
+ "past_channels": [
+  "gwet_root",
+  "gwet_top",
+  "precip",
+  "et0",
+  "tmax",
+  "tmin",
+  "phys",
+  "doy_sin",
+  "doy_cos"
+ ],
+ "future_channels": [
+  "precip",
+  "et0",
+  "tmax",
+  "tmin",
+  "phys",
+  "doy_sin",
+  "doy_cos"
+ ],
+ "quantiles": [
+  0.1,
+  0.5,
+  0.9
+ ],
+ "norm": {
+  "tmin": [
+   4.354579925537109,
+   8.131697654724121
+  ],
+  "gwet_top": [
+   0.5478576421737671,
+   0.13240525126457214
+  ],
+  "phys": [
+   0.7109267932028147,
+   0.2982252131926645
+  ],
+  "gwet_root": [
+   0.48982179164886475,
+   0.1355302333831787
+  ],
+  "tmax": [
+   12.90918254852295,
+   10.037616729736328
+  ],
+  "et0": [
+   1.8105249404907227,
+   1.6006035804748535
+  ],
+  "precip": [
+   1.8371895551681519,
+   3.506913661956787
+  ]
+ },
+ "parameters": 40623,
+ "trained_at": "2026-11-21T13:00:20",
+ "device": "cpu",
+ "epochs_run": 10,
+ "n_locations": 120,
+ "split": {
+  "train": "2005-2019",
+  "val": "2020-2022",
+  "test": "2023-2025"
+ },
+ "test_metrics": {
+  "mae_q50": 0.0063,
+  "mae_persistence": 0.016,
+  "skill_vs_persistence": 0.607,
+  "coverage_q10_q90": 0.733,
+  "mae_by_horizon": [
+   0.0035,
+   0.0043,
+   0.0047,
+   0.0051,
+   0.0055,
+   0.0059,
+   0.0062,
+   0.0066,
+   0.0068,
+   0.0072,
+   0.0075,
+   0.0079,
+   0.0081,
+   0.0085
+  ],
+  "mae_persistence_by_horizon": [
+   0.0039,
+   0.0069,
+   0.0091,
+   0.011,
+   0.0128,
+   0.0146,
+   0.016,
+   0.0176,
+   0.0187,
+   0.0202,
+   0.0213,
+   0.0227,
+   0.0237,
+   0.0251
+  ]
+ }
+}

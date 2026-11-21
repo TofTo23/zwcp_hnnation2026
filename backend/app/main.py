@@ -72,6 +72,8 @@ async def security_headers(request: Request, call_next):
     resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     resp.headers["Permissions-Policy"] = "geolocation=(self), camera=(), microphone=()"
     resp.headers["Content-Security-Policy"] = CSP
+    if not request.url.path.startswith("/api/"):
+        resp.headers["Cache-Control"] = "no-cache"  # always revalidate (ETag) -> fresh UI after deployments
     return resp
 
 
