@@ -333,11 +333,21 @@ def gbm_fit_predict(kind, D, tr, va, te, P, args, hybrid):
         dev = "cuda" if gpu else "cpu"
         dtr = xgb.QuantileDMatrix(Xtr, ytr_r)
         dva = xgb.QuantileDMatrix(Xva, yva_r, ref=dtr)
-        bst = xgb.train(dict(objective="reg:quantileerror", quantile_alpha=np.array(QS), tree_method="hist",
-                             device=dev, learning_rate=P["gbm_lr"], max_depth=8, min_child_weight=50,
-                             subsample=0.8, colsample_bytree=0.8, reg_lambda=1.0),
-                        dtr, num_boost_round=P["gbm_rounds"], evals=[(dva, "val")], early_stopping_rounds=100,
-                        verbose_eval=False)
+
+        def fit(device):
+            return xgb.train(dict(objective="reg:quantileerror", quantile_alpha=np.array(QS), tree_method="hist",
+                                  device=device, learning_rate=P["gbm_lr"], max_depth=8, min_child_weight=50,
+                                  subsample=0.8, colsample_bytree=0.8, reg_lambda=1.0),
+                             dtr, num_boost_round=P["gbm_rounds"], evals=[(dva, "val")], early_stopping_rounds=100,
+                             verbose_eval=False)
+        try:
+            bst = fit(dev)
+        except Exception as e:  # noqa: BLE001 – e.g. GPU architecture not supported by the wheel
+            if dev == "cpu":
+                raise
+            log("  XGBoost GPU niedostępny:", str(e)[:120], "-> CPU")
+            dev = "cpu"
+            bst = fit(dev)
         info["trees"] = int(bst.best_iteration + 1)
         info["device"] = dev
         del dtr, dva
