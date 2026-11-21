@@ -1,0 +1,123 @@
+{
+ "env": {
+  "new_period": [
+   "2023-01-01",
+   "2024-12-31"
+  ],
+  "test_period": [
+   "2025-01-01",
+   "2025-12-31"
+  ],
+  "new_locations": [
+   14,
+   15,
+   58,
+   70,
+   72,
+   93
+  ],
+  "old_eval": "2020–2022 (lokalizacje spoza nowych danych)",
+  "device": "cuda",
+  "when": "2026-11-21T20:47"
+ },
+ "results": {
+  "base": {
+   "new_test": {
+    "rmse": 0.003841561698305165,
+    "mae": 0.0018679186484062828,
+    "mae_persistence": 0.015354774215004661,
+    "pinball": 0.0005828103900181198,
+    "coverage_q10_q90": 0.9033752705627706,
+    "width_q10_q90": 0.006066721860012967,
+    "n_windows": 2112
+   },
+   "old": {
+    "rmse": 0.0042686544896400344,
+    "mae": 0.0021498216188430906,
+    "mae_persistence": 0.015461853992730519,
+    "pinball": 0.0006912603369125655,
+    "coverage_q10_q90": 0.8855119099688279,
+    "width_q10_q90": 0.006319353874593789,
+    "n_windows": 41154
+   }
+  },
+  "Pełne douczanie bez ochrony": {
+   "new_test": {
+    "rmse": 0.0038368903809203898,
+    "mae": 0.0018890929263230267,
+    "mae_persistence": 0.015354774215004661,
+    "pinball": 0.0005957950970805674,
+    "coverage_q10_q90": 0.8340773809523809,
+    "width_q10_q90": 0.006246431113837601,
+    "n_windows": 2112
+   },
+   "old": {
+    "rmse": 0.004279338521342398,
+    "mae": 0.0021800798024071808,
+    "mae_persistence": 0.015461853992730519,
+    "pinball": 0.0006988603078165346,
+    "coverage_q10_q90": 0.8214146863002382,
+    "width_q10_q90": 0.0064738137679359944,
+    "n_windows": 41154
+   },
+   "trainable_params": 722886,
+   "train_s": 1.2,
+   "epochs": 4,
+   "freeze": "none",
+   "replay_frac": 0.0,
+   "l2sp": 0.0
+  },
+  "Zamrożony koder + mieszanie 50% + L2-SP": {
+   "new_test": {
+    "rmse": 0.0038383108159711593,
+    "mae": 0.0018920645166140098,
+    "mae_persistence": 0.015354774215004661,
+    "pinball": 0.0005916343807846589,
+    "coverage_q10_q90": 0.8056006493506493,
+    "width_q10_q90": 0.006296941808936916,
+    "n_windows": 2112
+   },
+   "old": {
+    "rmse": 0.004270959043163435,
+    "mae": 0.002174604080496337,
+    "mae_persistence": 0.015461853992730519,
+    "pinball": 0.0006971267901228585,
+    "coverage_q10_q90": 0.8055509271794444,
+    "width_q10_q90": 0.006531238413557882,
+    "n_windows": 41154
+   },
+   "trainable_params": 65171,
+   "train_s": 1.6,
+   "epochs": 6,
+   "freeze": "encoder",
+   "replay_frac": 0.5,
+   "l2sp": 0.001
+  },
+  "Tylko górne warstwy + mieszanie 50%": {
+   "new_test": {
+    "rmse": 0.003842311923719979,
+    "mae": 0.0018735273954865737,
+    "mae_persistence": 0.015354774215004661,
+    "pinball": 0.0005839668463467819,
+    "coverage_q10_q90": 0.8843005952380952,
+    "width_q10_q90": 0.006108832033552648,
+    "n_windows": 2112
+   },
+   "old": {
+    "rmse": 0.004268456183956556,
+    "mae": 0.0021561856216504712,
+    "mae_persistence": 0.015461853992730519,
+    "pinball": 0.0006922024836341967,
+    "coverage_q10_q90": 0.8664875485111672,
+    "width_q10_q90": 0.006364412531328575,
+    "n_windows": 41154
+   },
+   "trainable_params": 25411,
+   "train_s": 0.9,
+   "epochs": 4,
+   "freeze": "attention",
+   "replay_frac": 0.5,
+   "l2sp": 0.0
+  }
+ }
+}

@@ -1,6 +1,8 @@
 {
- "model": "HybridForecaster (DLinear + LSTM + temporal attention, quantile outputs)",
- "target": "NASA POWER GWETROOT (root-zone soil wetness, MERRA-2) \u2013 next 14 days",
+ "model": "Temporal Fusion Transformer (Lim i in. 2021), wyjście kwantylowe",
+ "arch": "tft",
+ "d_model": 64,
+ "target": "NASA POWER GWETROOT (root-zone soil wetness, MERRA-2) – next 14 days",
  "L": 60,
  "H": 14,
  "past_channels": [
@@ -29,80 +31,89 @@
   0.9
  ],
  "norm": {
-  "gwet_root": [
-   0.48982173204421997,
-   0.1355302333831787
-  ],
-  "tmin": [
-   4.354579925537109,
-   8.131697654724121
-  ],
-  "tmax": [
-   12.90918254852295,
-   10.037618637084961
-  ],
   "precip": [
    1.83719003200531,
    3.506913900375366
   ],
-  "phys": [
-   0.7109267932028147,
-   0.2982252131926645
+  "gwet_root": [
+   0.48982173204421997,
+   0.1355302333831787
   ],
   "gwet_top": [
    0.5478575825691223,
    0.13240525126457214
   ],
+  "tmin": [
+   4.354579925537109,
+   8.131697654724121
+  ],
+  "phys": [
+   0.7109267932028147,
+   0.2982252131926645
+  ],
   "et0": [
    1.8105247020721436,
    1.600603699684143
+  ],
+  "tmax": [
+   12.90918254852295,
+   10.037618637084961
   ]
  },
- "parameters": 40623,
- "trained_at": "2026-11-21T12:16:32",
- "device": "cuda",
- "epochs_run": 10,
+ "parameters": 722886,
+ "trained_at": "2026-11-21T20:47:14",
+ "device": "NVIDIA GeForce RTX 5060 Ti",
+ "epochs_run": 40,
+ "train_seconds": 1505,
  "n_locations": 120,
  "split": {
   "train": "2005-2019",
   "val": "2020-2022",
   "test": "2023-2025"
  },
+ "onnx": {
+  "opset": 17,
+  "parity_max_abs_diff": 2.6166439056396484e-05,
+  "dynamic_batch": true
+ },
  "test_metrics": {
-  "mae_q50": 0.0065,
+  "rmse": 0.0043,
+  "mae_q50": 0.0022,
   "mae_persistence": 0.0159,
-  "skill_vs_persistence": 0.593,
-  "coverage_q10_q90": 0.714,
+  "skill_vs_persistence": 0.864,
+  "pinball": 0.00069,
+  "coverage_q10_q90": 0.884,
+  "width_q10_q90": 0.0064,
   "mae_by_horizon": [
-   0.0041,
-   0.0047,
-   0.005,
-   0.0055,
-   0.0057,
-   0.0061,
-   0.0064,
-   0.0069,
-   0.007,
-   0.0073,
-   0.0076,
-   0.008,
-   0.0081,
-   0.0084
+   0.0015,
+   0.0016,
+   0.0018,
+   0.0019,
+   0.002,
+   0.0021,
+   0.0021,
+   0.0022,
+   0.0023,
+   0.0024,
+   0.0024,
+   0.0025,
+   0.0026,
+   0.0026
   ],
   "mae_persistence_by_horizon": [
-   0.004,
-   0.007,
-   0.0093,
-   0.0112,
-   0.0129,
+   0.0041,
+   0.0071,
+   0.0094,
+   0.0113,
+   0.013,
    0.0145,
-   0.016,
+   0.0161,
    0.0174,
-   0.0187,
+   0.0188,
    0.0201,
    0.0213,
    0.0225,
-   0.0238,
+   0.0237,
    0.0249
   ]
  }

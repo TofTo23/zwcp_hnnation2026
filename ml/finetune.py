@@ -71,13 +71,15 @@ def load_base(dev, base_dir: Path = MODEL_DIR):
 
 
 def run_variant(name, base, data, new_tr, new_va, old_va, replay, args, dev, log):
+    """Fine-tunes a copy of the base model with one protection setting."""
     model = copy.deepcopy(base).to(dev)
     level, frac, alpha = args["freeze"], args["replay_frac"], args["l2sp"]
     n_train = apply_freeze(model, level)
     ref = {n: p.detach().clone() for n, p in model.named_parameters()}
-    va = np.concatenate([new_va, old_va[np.random.default_rng(3).permutation(len(old_va))[:len(new_va)]]])
+    va = new_va if args["val_new_only"] else np.concatenate(
+        [new_va, old_va[np.random.default_rng(3).permutation(len(old_va))[:len(new_va)]]])
     log(f"== {name}: zamrożenie={level}, mieszanie={frac:.0%}, L2-SP={alpha:g}, trenowane parametry {n_train}")
-    model, secs, eps = T.train_loop(model, data, new_tr, va, args["epochs"], args["batch"], args["lr"], 3,
+    model, secs, eps = T.train_loop(model, data, new_tr, va, args["epochs"], args["batch"], args["lr"], args["patience"],
                                     extra_loss=l2sp(model, ref, alpha) if alpha > 0 else None,
                                     mix=(replay, frac) if frac > 0 else None, log=log)
     return model, {"trainable_params": n_train, "train_s": round(secs, 1), "epochs": eps}
@@ -103,6 +105,10 @@ def main():
     ap.add_argument("--compare", action="store_true", help="run the forgetting experiment (several variants)")
     ap.add_argument("--out", default=None, help="save the fine-tuned model (ONNX, .pt, meta, replay) here")
     ap.add_argument("--base-dir", default=str(MODEL_DIR), help="folder with the base model (train.py output)")
+    ap.add_argument("--patience", type=int, default=3, help="early stopping patience (99 = train all epochs)")
+    ap.add_argument("--val-new-only", action="store_true",
+                    help="select the epoch on new data only (naive practice; default: new + old data)")
+    ap.add_argument("--tag", default=None, help="name of the results file in ml/results/")
     args = ap.parse_args()
     dev = torch.device("cuda" if (args.device == "auto" and torch.cuda.is_available()) else
                        (args.device if args.device != "auto" else "cpu"))
@@ -140,7 +146,8 @@ def main():
     chosen = None
     for name, v in variants.items():
         model, info = run_variant(name, base, data, new_tr, new_va, old_va, replay,
-                                  {**v, "epochs": args.epochs, "batch": args.batch, "lr": args.lr}, dev, log)
+                                  {**v, "epochs": args.epochs, "batch": args.batch, "lr": args.lr,
+                                   "patience": args.patience, "val_new_only": args.val_new_only}, dev, log)
         results[name] = {**score(model), **info, **v}
         r, b = results[name], results["base"]
         log(f"   RMSE nowe dane {b['new_test']['rmse']:.4f} → {r['new_test']['rmse']:.4f}; "
@@ -151,15 +158,19 @@ def main():
 
     res_dir = ROOT / "ml" / "results"
     res_dir.mkdir(parents=True, exist_ok=True)
-    tag = "finetune_experiment" if args.compare else "finetune"
+    tag = args.tag or ("finetune_experiment" if args.compare else "finetune")
     env = {"new_period": [args.new_from, args.new_to], "test_period": [args.test_from, args.test_to],
            "new_locations": None if not args.new_locs else list(map(int, locs)),
            "old_eval": "2020–2022" + (" (lokalizacje spoza nowych danych)" if args.new_locs else ""),
-           "device": str(dev), "when": dt.datetime.now().isoformat(timespec="minutes")}
+           "device": str(dev), "when": dt.datetime.now().isoformat(timespec="minutes"),
+           "lr": args.lr, "epochs": args.epochs, "patience": args.patience,
+           "epoch_selection": "nowe dane" if args.val_new_only else "nowe + stare dane"}
     (res_dir / f"{tag}.json").write_text(json.dumps({"env": env, "results": results}, indent=1, ensure_ascii=False),
                                          encoding="utf-8")
     lines = [f"Nowe dane {args.new_from} – {args.new_to} ({'wszystkie lokalizacje' if not args.new_locs else f'{args.new_locs} lokalizacji'}), "
-             f"test nowych danych {args.test_from} – {args.test_to}; stare dane: {env['old_eval']}.", "",
+             f"test nowych danych {args.test_from} – {args.test_to}; stare dane: {env['old_eval']}. "
+             f"Krok uczenia {args.lr:g}, do {args.epochs} epok, wybór epoki na: {env['epoch_selection']}"
+             f"{', bez wczesnego zatrzymania' if args.patience >= 99 else ''}.", "",
              "| Wariant | Trenowane parametry | RMSE – nowe dane | RMSE – stare dane | Zapominanie | Pinball – nowe | Trening [s] |",
              "|---|---|---|---|---|---|---|"]
     b = results["base"]
