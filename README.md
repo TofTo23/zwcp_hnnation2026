@@ -177,10 +177,11 @@ rozważane: TiDE, TSMixer; cięższe (TFT, PatchTST) nie dają przewagi przy tej
   (ONNX Runtime Mobile) – gotowe pod aplikację mobilną.
 - Dane: NASA POWER 2005–2025, 120 punktów rolniczych w Polsce; cel: GWETROOT (wilgotność strefy korzeniowej).
 - Podział czasowy: trening 2005–2019, walidacja 2020–2022, test 2023–2025 (bez przecieku).
-- Wyniki na zbiorze testowym 2023–2025 (model z repozytorium, 10 epok na CPU):
-  MAE mediany **0,0063** vs **0,0160** dla prognozy „bez zmian” (persystencja) → **poprawa o 61%**;
-  dzień 1: 0,0035 vs 0,0039, dzień 14: 0,0085 vs 0,0251; pokrycie przedziału P10–P90: 73% (nominalnie 80% –
-  przedział nieco za wąski, co raport uczciwie podaje). Szczegóły: `backend/data/model/model_meta.json`.
+- Wyniki na zbiorze testowym 2023–2025 (model z repozytorium, 10 epok na GPU w Google Colab):
+  MAE mediany **0,0065** vs **0,0159** dla prognozy „bez zmian” (persystencja) → **poprawa o 59%**;
+  dzień 1: 0,0041 vs 0,0040 (na 1 dzień persystencja jest równie dobra), dzień 14: 0,0084 vs 0,0249 – przewaga
+  rośnie z horyzontem; pokrycie przedziału P10–P90: 71% (nominalnie 80% – przedział nieco za wąski, co raport
+  uczciwie podaje). Szczegóły: `backend/data/model/model_meta.json`.
 - **Douczanie na danych rolnika** (w aplikacji, sekcja „Douczaj model”): sieć zamrożona, dopasowanie warstwy
   wyjściowej w formie zamkniętej (regresja grzbietowa): < 30 pomiarów → kalibracja liniowa `a + b·prognoza`;
   ≥ 30 pomiarów → regresja na 32-wymiarowym osadzeniu dekodera. Raport pokazuje błąd LOO, więc widać, czy

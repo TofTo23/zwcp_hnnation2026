@@ -32,7 +32,7 @@ def _load():
     so = ort.SessionOptions()
     so.intra_op_num_threads = 2
     sess = ort.InferenceSession(str(path), sess_options=so, providers=["CPUExecutionProvider"])
-    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta = json.loads(meta_path.read_text(encoding="utf-8-sig"))  # tolerate BOM (files edited on Windows)
     meta["norm"] = {k: tuple(v) for k, v in meta["norm"].items()}
     return sess, meta
 
