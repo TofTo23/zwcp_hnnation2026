@@ -13,7 +13,7 @@ from typing import Literal
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
@@ -231,5 +231,9 @@ if settings.frontend_dir.exists():
     @app.get("/")
     async def index():
         return FileResponse(settings.frontend_dir / "index.html")
+
+    @app.get("/jury")
+    async def jury_entry():
+        return RedirectResponse(url="/?jury=1", status_code=302)
 
     app.mount("/", StaticFiles(directory=settings.frontend_dir), name="static")

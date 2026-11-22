@@ -13,6 +13,9 @@
 </head>
 <body data-view="home">
 
+<!-- Dedicated Jury Verification Dock (visible only at /jury or ?jury=1) -->
+<aside id="jury-dock" class="jury-dock hidden" aria-label="Panel weryfikacji Jury KOWR"></aside>
+
 <!-- ============ top bar (start and map-picking screens) ============ -->
 <header class="topbar topbar-simple">
   <a class="brand" href="./" data-home aria-label="HydroPlon – strona startowa"><img class="brand-logo" src="icons/logo.svg" alt="" width="30" height="38">HydroPlon</a>
@@ -51,17 +54,37 @@
         <input type="date" id="home-date">
       </div>
       <button type="submit" class="btn btn-primary btn-lg" id="home-run"><span data-ico="drop"></span>Sprawdź wilgotność gleby</button>
+      <details class="f-full opt-more" id="home-opt">
+        <summary>Opcjonalnie: twarda gleba w koleinach lub data siewu</summary>
+        <div class="opt-grid">
+          <div>
+            <label for="home-compaction">Czy po deszczu woda stoi w koleinach?</label>
+            <select id="home-compaction" class="sel" data-comp>
+              <option value="none" selected>Nie (gleba pulchna / typowa)</option>
+              <option value="moderate">Trochę (zastoiska w koleinach)</option>
+              <option value="strong">Mocno (zbita podeszwa płużna 25–35 cm)</option>
+            </select>
+          </div>
+          <div>
+            <label for="home-planting">Data siewu / sadzenia</label>
+            <input type="date" id="home-planting" data-planting>
+          </div>
+        </div>
+      </details>
       <p class="hint f-full">Numer działki znajdziesz w ewidencji gruntów lub dokumentach gospodarstwa – wpisz go z nazwą obrębu albo pełny identyfikator (np. 040301_2.0010.273/12).</p>
       <div class="f-full results" id="home-results" aria-live="polite"></div>
       <div class="f-full progress hidden" id="home-progress" aria-live="polite"></div>
       <div class="f-full error hidden" id="home-error" role="alert"></div>
     </form>
 
-    <button type="button" class="map-banner" data-go="pick" data-focus="addr-q">
-      <span class="mb-ico" data-ico="map"></span>
-      <span class="mb-title">Nie znasz numeru? Wybierz działkę na mapie</span>
-      <span class="mb-go" aria-hidden="true" data-ico="arrowRight"></span>
-    </button>
+    <div class="home-alt-row">
+      <button type="button" class="btn btn-ghost gps-home-btn" id="home-gps"><span data-ico="gps"></span>Jestem na polu (użyj GPS)</button>
+      <button type="button" class="map-banner" data-go="pick" data-focus="addr-q">
+        <span class="mb-ico" data-ico="map"></span>
+        <span class="mb-title">Nie znasz numeru? Wybierz działkę na mapie</span>
+        <span class="mb-go" aria-hidden="true" data-ico="arrowRight"></span>
+      </button>
+    </div>
 
     <h2 class="sec-title">Po wybraniu działki otrzymasz</h2>
     <div class="feat-grid">
@@ -105,6 +128,23 @@
         <div class="crop-chips" id="pick-crop" role="radiogroup" aria-labelledby="pick-crop-l"></div>
         <label for="pick-date">Data analizy</label>
         <input type="date" id="pick-date">
+        <details class="opt-more" id="pick-opt">
+          <summary>Twarda gleba / data siewu (opcjonalnie)</summary>
+          <div class="opt-grid opt-grid-1">
+            <div>
+              <label for="pick-compaction">Czy po deszczu woda stoi w koleinach?</label>
+              <select id="pick-compaction" class="sel" data-comp>
+                <option value="none" selected>Nie (gleba pulchna / typowa)</option>
+                <option value="moderate">Trochę (zastoiska w koleinach)</option>
+                <option value="strong">Mocno (zbita podeszwa płużna 25–35 cm)</option>
+              </select>
+            </div>
+            <div>
+              <label for="pick-planting">Data siewu / sadzenia</label>
+              <input type="date" id="pick-planting" data-planting>
+            </div>
+          </div>
+        </details>
         <button type="button" class="btn btn-primary btn-lg btn-block" id="pick-run" disabled>Sprawdź wilgotność gleby</button>
         <div class="progress hidden" id="pick-progress" aria-live="polite"></div>
         <div class="error hidden" id="pick-error" role="alert"></div>
@@ -115,6 +155,8 @@
   <!-- ============ Screen: result (map + four cards) ============ -->
   <section class="page page-result" id="v-result" aria-label="Wynik dla działki">
     <header class="print-head" id="print-head"></header>
+    <div class="hist-banner hidden" id="hist-banner" role="status"></div>
+    <div class="offline-banner hidden" id="offline-banner" role="status"></div>
     <div class="res-progress progress hidden" id="res-progress" aria-live="polite"></div>
     <div class="error hidden" id="res-error" role="alert"></div>
     <div class="res-grid">
@@ -122,6 +164,7 @@
         <div class="map-card" id="res-map-slot">
           <div class="map-tabs" role="radiogroup" aria-label="Widok mapy">
             <button type="button" role="radio" data-view="water" aria-checked="true">Spływ wody</button>
+            <button type="button" role="radio" data-view="ndmi" aria-checked="false">Wilgotność z satelity</button>
             <button type="button" role="radio" data-view="soil" aria-checked="false">Kategorie gleb</button>
           </div>
           <button type="button" class="map-round chip-wide" id="btn-wide" aria-pressed="false" title="Powiększ mapę" aria-label="Powiększ mapę"><span data-ico="expand"></span></button>
@@ -134,6 +177,7 @@
         <section class="card c-state" id="card-state" aria-label="1. Stan wody"></section>
         <section class="card c-retain" id="card-retain" aria-label="2. Jak zatrzymać wodę"></section>
         <details class="card c-irr" id="card-irr"></details>
+        <button type="button" class="btn btn-ghost btn-block det-jump" data-go="details"><span data-ico="doc"></span>Dlaczego takie zalecenia? Wykresy 10 lat, źródła, AI i ograniczenia →</button>
       </div>
     </div>
   </section>

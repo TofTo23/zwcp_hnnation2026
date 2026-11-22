@@ -188,9 +188,11 @@ button.map-banner:hover { background: var(--green-50); }
 .map-round[aria-pressed="true"] { background: #1d6fd8; color: #fff; }
 .sw { display: inline-block; width: 16px; height: 12px; border-radius: 3px; }
 .sw-parcel { background: rgba(200, 242, 107, .35); border: 2px solid var(--lime); }
-.map-tabs { position: absolute; z-index: 700; top: 14px; left: 14px; max-width: calc(100% - 84px); display: grid; grid-auto-flow: column; grid-auto-columns: auto; gap: 4px; background: #fff; border-radius: 10px; padding: 4px; box-shadow: var(--shadow); }
-.map-tabs button { border: 0; background: none; border-radius: 8px; min-height: 42px; padding: 0 1.4rem; font-weight: 600; cursor: pointer; color: var(--text-2); }
+.map-tabs { position: absolute; z-index: 700; top: 14px; left: 14px; max-width: calc(100% - 76px); display: flex; flex-wrap: wrap; gap: 4px; background: #fff; border-radius: 10px; padding: 4px; box-shadow: var(--shadow); }
+.map-tabs button { border: 0; background: none; border-radius: 8px; min-height: 40px; padding: 0 .95rem; font-size: .9rem; font-weight: 600; cursor: pointer; color: var(--text-2); white-space: nowrap; }
 .map-tabs button[aria-checked="true"] { background: var(--green); color: #fff; }
+.map-tabs button.is-cloudy { border: 1px dashed #c3c9c1; color: var(--muted); }
+.map-tabs button.is-cloudy[aria-checked="true"] { background: var(--text-2); color: #fff; border-style: solid; border-color: var(--text-2); }
 .map-tabs button:disabled { opacity: .45; cursor: not-allowed; }
 .leaflet-bottom.leaflet-right { bottom: 46px; }
 .leaflet-bottom.leaflet-left { bottom: 46px; }
@@ -618,4 +620,81 @@ dialog .c-irr { box-shadow: none; border: 0; padding: 0; }
   .st-bad, .dq-q { white-space: normal; }
   .dq-bar { width: 40px; }
   a.link { text-decoration: none; color: var(--text-2); }
+}
+
+/* ---------------- UX Audit upgrades, Quick Wins & Dedicated Jury Mode ---------------- */
+.home-alt-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .8rem; margin-top: 1rem; align-items: stretch; }
+.home-alt-row .map-banner { margin-top: 0; }
+.gps-home-btn { min-height: 52px; border: 1.5px solid var(--green); color: var(--green-d); padding: 0 1.15rem; }
+.gps-home-btn:hover { background: var(--green-50); }
+
+.opt-more { background: #f8faf8; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .35rem .85rem; margin-top: .35rem; }
+.opt-more > summary { font-weight: 650; font-size: .88rem; color: var(--green-d); padding: .4rem 0; cursor: pointer; }
+.opt-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .7fr); gap: .8rem; padding: .4rem 0 .6rem; align-items: end; }
+.opt-grid-1 { grid-template-columns: minmax(0, 1fr); }
+
+.prog-steps { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .3rem; }
+.prog-steps li { display: flex; align-items: center; gap: .5rem; font-size: .85rem; color: var(--muted); }
+.prog-steps li i {
+  width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  font-style: normal; font-weight: 800; font-size: .72rem; flex: none;
+  background: #e2e6df; color: var(--text-2);
+}
+.prog-steps li.done { color: var(--green-d); font-weight: 600; }
+.prog-steps li.done i { background: var(--green); color: #fff; }
+.prog-steps li.active { color: #164e63; font-weight: 700; }
+.prog-steps li.active i { background: #dbeafe; color: #1d4ed8; }
+
+.hist-banner {
+  background: #eef2ff; border: 1.5px solid #818cf8; color: #312e81;
+  border-radius: var(--radius-sm); padding: .65rem 1rem; margin-bottom: .9rem; font-size: .92rem;
+}
+.offline-banner {
+  background: #fffbeb; border: 1.5px solid #f59e0b; color: #78350f;
+  border-radius: var(--radius-sm); padding: .6rem 1rem; margin-bottom: .9rem; font-size: .9rem; font-weight: 600;
+}
+
+.st-ends { display: flex; justify-content: space-between; font-size: .72rem; color: var(--muted); margin: 0 0 .25rem; }
+.st-radar-note {
+  margin: .65rem 0 0; display: flex; gap: .5rem; align-items: flex-start;
+  background: #f6f8f7; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: .55rem .75rem; font-size: .84rem; color: var(--text-2);
+}
+.st-radar-note svg { color: var(--blue); margin-top: .12rem; }
+.det-jump { min-height: 46px; font-size: .92rem; border-color: var(--green-200); color: var(--green-d); }
+.det-jump:hover { background: var(--green-50); border-color: var(--green); }
+.qr-cta-wrap { margin: .65rem 0 0; }
+
+/* Dedicated Jury Verification Dock (/jury or ?jury=1) */
+.jury-dock {
+  position: relative; z-index: 1250;
+  background: #142219; color: #f4f6f3; border-bottom: 2px solid #74b857;
+  padding: .5rem 1.2rem; font-size: .82rem;
+}
+.jd-inner {
+  max-width: 1380px; margin: 0 auto; display: flex; flex-wrap: wrap;
+  align-items: center; justify-content: space-between; gap: .5rem .9rem;
+}
+.jd-left { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.jd-tag { background: #1f5f2e; color: #fff; font-weight: 800; padding: .2rem .55rem; border-radius: 5px; font-size: .75rem; letter-spacing: .03em; }
+.jd-sla { color: #d3ded5; }
+.jd-sla b { color: #9de879; }
+.jd-scenarios, .jd-tools { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.jd-btn, .jd-tool, .jd-exit {
+  border: 1px solid #354c3d; background: #1d3124; color: #f4f6f3; border-radius: 999px;
+  padding: .28rem .7rem; font: 600 .78rem Inter, sans-serif; cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+.jd-btn:hover:not(:disabled), .jd-tool:hover:not(:disabled) { border-color: #9de879; color: #fff; }
+.jd-btn.active { background: #1f5f2e; border-color: #9de879; color: #fff; }
+.jd-tool.active { background: #b54708; border-color: #fbbf24; color: #fff; }
+.jd-btn:disabled, .jd-tool:disabled { opacity: .45; cursor: not-allowed; }
+.jd-exit { background: #fff; color: #17241b; border-color: #fff; }
+
+@media (max-width: 760px) {
+  .home-alt-row { grid-template-columns: minmax(0, 1fr); }
+  .opt-grid { grid-template-columns: minmax(0, 1fr); }
+  .map-tabs { max-width: calc(100% - 28px); }
+}
+@media print {
+  .jury-dock, .det-jump, .qr-cta-wrap { display: none !important; }
 }

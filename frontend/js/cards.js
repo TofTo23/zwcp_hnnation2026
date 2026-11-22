@@ -36,15 +36,19 @@ export function renderState(el, r) {
   const title = isToday(r.analysis_date) ? 'Stan wody dziś' : `Stan wody na ${fmtDate(r.analysis_date)}`;
   const causes = (d.causes || []).slice(0, 2);
   const u = r.data_quality?.index_uncertainty;
+  const satComp = r.step1_assessment?.situation?.components?.satellite;
+  const s1Radar = r.step1_assessment?.sentinel1?.short;
+  const satMissing = Boolean(satComp && (satComp.score === null || satComp.score === undefined));
   el.innerHTML = `<div class="st-top"><div>
       ${head(1, title, infoTip(TIP_STATE))}
       <span class="risk ${rk.cls}">${ICONS[rk.cls === 'r-low' ? 'ok' : 'warn']}${esc(rk.txt)}</span></div>
       <div class="st-score" role="img" aria-label="Zapas wody w glebie ${score ?? 'brak'} na 100${u ? `, zakres ${u.low}–${u.high}` : ''}">
         <div><b>${esc(u ? u.display : (score ?? '–'))}</b><small>/100</small></div>
         <div class="st-bar ${rk.cls}">${u ? `<span class="st-range" style="left:${u.low}%;width:${u.high - u.low}%"></span>` : ''}<i style="width:${Math.max(3, Math.min(100, score ?? 0))}%"></i></div>
+        <div class="st-ends"><span>0 (susza)</span><span>100 (pełny zapas)</span></div>
         <small>Zapas wody w glebie${u ? ` · zakres ${u.low}–${u.high}` : ''}</small></div></div>
     ${causes.length ? `<p class="st-why">${causes.map(esc).join(' ')}</p>` : ''}
-    ${!isToday(r.analysis_date) ? '<p class="small muted">Analiza archiwalna – wynik dla wybranej daty, nie na dziś.</p>' : ''}
+    ${satMissing ? `<p class="st-radar-note">${ICONS.info}<span>Satelita optyczny w chmurach lub poza sezonem – ${esc((s1Radar || 'uwzględniono radar Sentinel-1 (widzi przez chmury) i bilans wody').replace(/\.+$/, ''))}.</span></p>` : ''}
 `;
 }
 
@@ -133,7 +137,7 @@ export function flashcard(m, { done = false, field = false } = {}) {
     </div>
   </div>
   <div class="fc-acts">
-    ${m.map_feature && m.map_feature !== 'ndmi_grid' ? `<button type="button" class="btn btn-ghost" data-map="${esc(m.map_feature)}">${ICONS.pin}Pokaż na mapie</button>` : ''}
+    ${m.map_feature ? `<button type="button" class="btn btn-ghost" data-map="${esc(m.map_feature)}">${ICONS.pin}Pokaż na mapie</button>` : ''}
     ${field ? `<button type="button" class="btn ${done ? 'btn-done' : 'btn-primary'}" data-done aria-pressed="${done}">${ICONS.check}${done ? 'Zrobione' : 'Oznacz jako zrobione'}</button>` : ''}
   </div>`;
 }

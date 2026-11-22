@@ -259,7 +259,11 @@ export function showAnalysis(ctx, r) {
   scaleSymbols(ctx);
   ndmiLayer = buildNdmi(r);
   const nb = document.querySelector('.map-tabs [data-view="ndmi"]');
-  if (nb) { nb.disabled = !ndmiLayer; nb.title = ndmiLayer ? '' : 'Brak aktualnego bezchmurnego zdjęcia Sentinel-2 dla tej działki'; }
+  if (nb) {
+    nb.classList.toggle('is-cloudy', !ndmiLayer);
+    nb.textContent = ndmiLayer ? 'Wilgotność z satelity' : 'Satelita (chmury)';
+    nb.title = ndmiLayer ? '' : 'Brak bezchmurnego zdjęcia Sentinel-2 – kliknij, aby sprawdzić ocenę radarową Sentinel-1';
+  }
   setMapView(ctx, currentView === 'ndmi' && !ndmiLayer ? 'water' : currentView);
 }
 
@@ -286,6 +290,12 @@ function legend(view) {
       <p>${flat ? 'Teren jest prawie płaski – woda raczej stoi w zagłębieniach, niż spływa.' : `Niebieskie strzałki pokazują, dokąd spływa woda po deszczu (spadek średnio ${String(terr.slope_mean_pct).replace('.', ',')}%, w kierunku ${esc(terr.downslope_direction || '–')}).`} Źródło: ${esc(terr.source || 'NMT GUGiK')}.</p>`;
   }
   if (view === 'ndmi') {
+    if (!ndmiLayer) {
+      const satLbl = s1.situation?.components?.satellite?.label
+        || 'Zachmurzenie lub okres poza sezonem wegetacji – brak aktualnego zdjęcia optycznego Sentinel-2.';
+      const s1Txt = s1.sentinel1?.short || 'Stan wilgotności gleby uzupełniono radarem Sentinel-1 (widzi przez chmury) i bilansem wodnym.';
+      return `<p><b>Satelita w chmurach:</b> ${esc(satLbl)} ${esc(s1Txt)}</p>`;
+    }
     return `<div class="lg-items"><span><i class="lg-sq" style="background:#b9772f"></i>Niższa</span><span><i class="lg-sq" style="background:#6cc3c0"></i>Pośrednia</span><span><i class="lg-sq" style="background:#1f78b4"></i>Wyższa</span></div>
       <p>Względna wilgotność roślin w obrębie działki (NDMI, Sentinel-2${ndmiInfo ? ` z ${new Date(ndmiInfo.date).toLocaleDateString('pl-PL')}` : ''}), nie bezpośredni pomiar wody w glebie.</p>`;
   }
@@ -320,6 +330,12 @@ export function bindViewTabs(ctx) {
 }
 
 export function focusFeature(ctx, kind) {
+  if (kind === 'ndmi_grid') {
+    setMapView(ctx, 'ndmi');
+    ctx.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    refitParcel(ctx);
+    return true;
+  }
   if (!waterLayer) return false;
   let target = null;
   waterLayer.eachLayer(g => g.eachLayer && g.eachLayer(l => { if (!target && l.feature && l.feature.properties.kind === kind) target = l; }));
