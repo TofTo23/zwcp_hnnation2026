@@ -40,7 +40,7 @@ export function renderState(el, r) {
   const s1Radar = r.step1_assessment?.sentinel1?.short;
   const satMissing = Boolean(satComp && (satComp.score === null || satComp.score === undefined));
   el.innerHTML = `<div class="st-top"><div>
-      ${head(1, title, infoTip(TIP_STATE))}
+      <div class="c-head c-head-tight"><h2>${esc(title)}</h2>${infoTip(TIP_STATE)}</div>
       <span class="risk ${rk.cls}">${ICONS[rk.cls === 'r-low' ? 'ok' : 'warn']}${esc(rk.txt)}</span></div>
       <div class="st-score" role="img" aria-label="Zapas wody w glebie ${score ?? 'brak'} na 100${u ? `, zakres ${u.low}–${u.high}` : ''}">
         <div><b>${esc(u ? u.display : (score ?? '–'))}</b><small>/100</small></div>
@@ -157,7 +157,14 @@ export function renderIrrigation(el, r) {
   const se = r.step3_irrigation?.season;
   const area = r.parcel.area_ha;
   const gross = a.dose_gross_mm || a.dose_net_mm;
-  el.innerHTML = `<summary>${head(3, 'Nawadnianie', `<span class="c-chev">${ICONS.chev}</span>`)}
+  const irrBadgeMap = {
+    now: ['tag-irr-now', 'Podlej teraz'],
+    later: ['tag-later', 'Zaplanuj'],
+    none: ['tag-irr-ok', 'Nie trzeba'],
+  };
+  const [irrCls, irrLbl] = irrBadgeMap[a.decision] || ['tag-later', 'Poza sezonem'];
+  const irrRight = `<span class="tag ${irrCls}">${irrLbl}</span><span class="c-chev">${ICONS.chev}</span>`;
+  el.innerHTML = `<summary>${head(3, 'Nawadnianie', irrRight)}
       <p class="irr-sum">${esc(irrigationSummary(r))}</p></summary>
     <div class="irr-body">
       ${a.dose_net_mm ? `<div class="irr-amt"><div><small>Dawka dla roślin</small><b>${n0(a.dose_net_mm)} mm</b><span>= ${n0(a.dose_net_mm)} l/m²</span></div>
