@@ -101,8 +101,8 @@ rekomendacje z uzasadnieniem i źródłem, nawadnianie, tabele KBW i 10 sezonów
 **Tryb Polowy (telefon, z kodu QR, bez instalacji).** Działka i uprawa, „Zapisano z QR”, ryzyko suszy (np.
 „NISKIE (64/100)”, „Brak opadu od 14 dni”), **„Co zrobić na tym polu”: 3 najważniejsze sposoby na zatrzymanie
 wody + lista rozwijana z pozostałymi; dotknięcie otwiera fiszki** (przesuwanie palcem między fiszkami, „Oznacz jako
-zrobione”). Mapa z pozycją GPS („Tu jesteś”) i trybem pełnoekranowym, „Zagęszczenie gleby (doucz AI)”: Luźna /
-Umiarkowana / Twarda – wybór przelicza wodę dostępną dla korzeni, pomiar z czujnika, a na dole „Plan podlewania” i
+zrobione”). Mapa z pozycją GPS („Tu jesteś”) i trybem pełnoekranowym, **plan podlewania** (dawka dla uprawy,
+przeliczenie na m³, wykres zapasu wody, plan 14 dni, woda na sezon), pomiar z czujnika, a na dole „Plan podlewania” i
 „Raport PDF”. Kod QR zawiera anonimowy klucz pomiarów w części adresu po `#` (nie trafia do serwera), więc pomiar z
 pola trafia do tej samej działki co na komputerze. Ten sam kod odczytuje aplikacja mobilna Flutter (`mobile/`).
 Do testów z telefonem uruchom serwer z `.\run.ps1 -Lan`.
@@ -125,7 +125,7 @@ API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {
   ewidencji gruntów** (np. „RIIIa – gleby orne dobre, wyższa retencja”), które doprecyzowują retencję gleby w
   granicach kategorii IUNG, oraz **sąsiedztwo cenne wodnie** (TUZ, oczka, cieki, rowy z EGiB w pierścieniu 50 m;
   gleby organiczne i wody w promieniu 1 km).
-- **Zagęszczenie gleby („twardość”)**: w Trybie Polowym („Zagęszczenie gleby (doucz AI)”) rolnik może wskazać zagęszczenie
+- **Zagęszczenie gleby („twardość”)**: parametr analizy `compaction` w API (`POST /api/analyze`) pozwala wskazać zagęszczenie
   (koleiny, uwrocia, podeszwa płużna): brak / umiarkowane / silne. Raport pokazuje, ile wody użytecznej ubywa w
   strefie korzeni, jak rośnie spływ i liczba dni stresu na tej działce, a krok 2 dodaje zalecenia (ograniczenie
   przejazdów, stałe ścieżki, niższe ciśnienie w oponach, głęboszowanie przy suchej glebie, rośliny palowe).
@@ -164,7 +164,7 @@ API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {
 - **Mapa – 3 widoki**: „Spływ wody” (strzałki kierunku spływu, zagłębienia z pojemnością, spływ, odpływ),
   „Wilgotność gleby” (względne NDMI w obrębie pola), „Kategorie gleb” (IUNG); jeden aktywny, legenda pod mapą.
 - **Tryb Polowy**: kod QR → raport na telefonie, GPS na tle działki, 3 najważniejsze sposoby zatrzymania wody +
-  lista pozostałych, fiszki z opisem i „dlaczego działa”, zagęszczenie gleby, szybki pomiar wilgotności (ten sam
+  lista pozostałych, fiszki z opisem i „dlaczego działa”, plan podlewania, szybki pomiar wilgotności (ten sam
   anonimowy klucz co na komputerze).
 - **Mobilnie**: responsywny układ, PWA (manifest, service worker), cele dotykowe ≥ 48 px.
 

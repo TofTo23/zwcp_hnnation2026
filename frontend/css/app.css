@@ -429,6 +429,8 @@ tr.drought td { background: #fff4e8; }
 .fm-mapwrap #field-map-slot { height: 230px; }
 #field-map-slot.fs { position: fixed; inset: 0; z-index: 3500; height: 100%; border-radius: 0; }
 .fm-full { cursor: pointer; min-height: 44px; }
+.fm-plan .c-head h2 { font-size: 1.2rem; }
+.fm-plan .fm-obs { border-top: 1px solid var(--border-2); margin-top: .7rem; padding-top: .3rem; }
 .fm-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: .6rem 0; }
 .fm-seg button { min-height: 52px; border: 1.5px solid var(--green); color: var(--green-d); background: #fff; border-radius: var(--radius-sm); font-weight: 650; cursor: pointer; }
 .fm-seg button[aria-checked="true"] { background: var(--green); color: #fff; }

@@ -446,7 +446,6 @@ function daysWithoutRain(rep) {
   let n = 0; for (let i = ia; i >= 0 && (pr[i] ?? 0) < 1; i--) n++;
   return n;
 }
-const COMPACTION = [['none', 'Luźna'], ['moderate', 'Umiarkowana'], ['strong', 'Twarda']];
 function renderFieldMeasures(rep) {
   const box = $('#fm-measures'); if (!box) return;
   const { top, rest, all } = allMeasures(rep);
@@ -462,7 +461,6 @@ function renderField(rep) {
   const d = rep.step1_assessment?.diagnosis || {};
   const dry = daysWithoutRain(rep);
   const se = rep.step2_recommendations?.season;
-  const comp = rep.step1_assessment?.soil?.compaction?.level || 'none';
   $('#v-field').innerHTML = `
     <header class="fm-head"><a class="fm-brand" href="./" data-home>${ICONS.drop}HydroPlon – Tryb Polowy</a>
       <div class="fm-sub">Działka ${esc(rep.parcel.parcel)} • ${esc(cropName(rep.crop.id))}</div>
@@ -474,9 +472,7 @@ function renderField(rep) {
       <div class="map-chip chip-tl">Spływ wody</div>
       <button type="button" class="map-chip chip-br fm-full" id="fm-full">${ICONS.expand}<span>Pełny ekran</span></button>
       <button type="button" class="map-round chip-gps" id="fm-gps" aria-pressed="false" title="Moja pozycja" aria-label="Moja pozycja">${ICONS.gps}</button></div></section>
-    <section class="fm-card"><h2>Zagęszczenie gleby (doucz AI)</h2>
-      <div class="fm-seg" role="radiogroup" aria-label="Zagęszczenie gleby">${COMPACTION.map(([v, t]) => `<button type="button" role="radio" aria-checked="${comp === v}" data-comp="${v}">${t}</button>`).join('')}</div>
-      <p class="small muted">Wbij szpadel: twarda warstwa na 25–35 cm lub koleiny = zagęszczenie. Wybór przelicza wodę dostępną dla korzeni.</p>
+    <section class="fm-card fm-plan" id="fm-plan-card"><details class="c-irr" id="fm-irr" open></details>
       <details class="fm-obs"><summary>Dodaj pomiar z czujnika wilgotności${ICONS.chev}</summary>
         <form id="fs-obs"><label for="fs-val">Wilgotność gleby (% obj.)</label>
           <div class="row"><input id="fs-val" type="number" inputmode="decimal" min="0" max="100" step="0.1" required><button class="btn btn-primary" type="submit">Zapisz</button></div></form></details></section>
@@ -498,17 +494,11 @@ function renderField(rep) {
     $('#fm-full span').textContent = on ? 'Zamknij' : 'Pełny ekran';
     setTimeout(() => { mapCtx.map.invalidateSize(); refitParcel(mapCtx, 18); }, 60);
   });
-  $$('[data-comp]').forEach(b => b.addEventListener('click', async () => {
-    if (b.dataset.comp === state.compaction) return;
-    state.compaction = b.dataset.comp;
-    toast('Przeliczam z nowym zagęszczeniem gleby…');
-    await runAnalysis('res');
-    toast(`Zapisano: zagęszczenie ${b.textContent.toLowerCase()} – wynik przeliczony.`);
-  }));
+  // irrigation plan in place of the former soil compaction choice; the bottom button jumps to it
+  renderIrrigation($('#fm-irr'), rep);
   $('#fm-plan').addEventListener('click', () => {
-    const d2 = document.createElement('details'); d2.className = 'card c-irr'; d2.open = true;
-    $('#dlg-body').replaceChildren(d2); renderIrrigation(d2, rep);
-    $('#dlg').showModal();
+    $('#fm-irr').open = true;
+    $('#fm-plan-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   $('#fs-obs').addEventListener('submit', async (ev) => {
     ev.preventDefault();
