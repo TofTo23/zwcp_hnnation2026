@@ -83,7 +83,7 @@ działce”, **„Analiza szczegółowa”** i „Otwórz w telefonie (QR)”. M
 (strzałki kierunku spływu z NMT, zagłębienia z pojemnością w m³, linie spływu, punkty odpływu) i **Kategorie gleb**
 (IUNG-PIB); pod mapą legenda z jednym zdaniem objaśnienia. Strzałki, punkty odpływu i etykiety zmniejszają się przy
 oddalaniu i rosną przy przybliżaniu (przy dużym oddaleniu etykiety są ukryte). Ikona rozszerzenia w prawym górnym
-rogu mapy powiększa ją na prawie cały ekran – kolumna kart zwija się do wąskiego paska „Wyniki”, który ją przywraca.
+rogu mapy powiększa ją na prawie cały ekran – karty wyników przenoszą się wtedy pod mapę, na dół strony.
 Nad przyciskami +/− jest przycisk własnej lokalizacji (GPS). Mapa wyniku i trybu polowego jest zablokowana wokół działki: można ją oddalić najwyżej do ok. 1 km od działki i nie da się jej przesunąć dalej. Karty:
 1. **Stan wody dziś** – ryzyko suszy (kolor + ikona + tekst), wskaźnik 0–100 „Zapas wody w glebie”, przyczyny
    w liczbach; ikona „i” przy tytule po najechaniu wyjaśnia, z czego liczony jest wskaźnik.
@@ -98,7 +98,7 @@ Nad przyciskami +/− jest przycisk własnej lokalizacji (GPS). Mapa wyniku i tr
    **Dobór uprawy i płodozmian** jest jedną z fiszek w „Pozostałych sposobach”: 3 najbezpieczniejsze uprawy na tej
    działce (najrzadziej susza w 10 latach), część pola, która szybciej przesycha, i główna zasada płodozmianu.
 
-**Analiza szczegółowa.** „Wróć do prostego raportu”, „Eksport JSON”, „Pobierz PDF” (wydruk do PDF), a w nim kolejno:
+**Analiza szczegółowa.** „Wróć”, „Eksport JSON”, „Pobierz PDF” (wydruk do PDF), a w nim kolejno:
 **historia suszy** z 10 lat (miesiące największego ryzyka, lata suszy KBW, średni spadek plonu), **wilgotność strefy
 korzeniowej** – prognoza AI na 14 dni z przedziałem P10–P90 (opis pod ikoną „i”), **lista wszystkich sposobów**
 zatrzymania wody w glebie, agrotechniki i opcjonalnego nawadniania – w każdej kolumnie od działań możliwych teraz do

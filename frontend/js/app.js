@@ -51,7 +51,6 @@ function setWide(on) {
   setTimeout(() => { fitPoland(mapCtx); refitParcel(mapCtx); }, 220);
 }
 $('#btn-wide').addEventListener('click', () => setWide(!document.body.classList.contains('map-wide')));
-$('#res-rail').addEventListener('click', () => setWide(false));
 // own position on the result map (button above the zoom controls)
 $('#res-gps').addEventListener('click', () => {
   const b = $('#res-gps'); const on = b.getAttribute('aria-pressed') !== 'true';

@@ -177,7 +177,7 @@ button.map-banner:hover { background: var(--green-50); }
 .chip-bl { bottom: 14px; left: 14px; }
 .chip-br { bottom: 14px; right: 14px; }
 /* own location: just above the zoom buttons (bottom right) */
-.chip-gps { position: absolute; z-index: 650; bottom: 166px; right: 10px; }
+.chip-gps { position: absolute; z-index: 650; bottom: 180px; right: 10px; } /* above +/− also with touch borders */
 .map-round { width: 44px; height: 44px; border-radius: var(--radius-sm); background: #fff; border: 0; box-shadow: var(--shadow); display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--text); }
 .map-round[aria-pressed="true"] { background: #1d6fd8; color: #fff; }
 .sw { display: inline-block; width: 16px; height: 12px; border-radius: 3px; }
@@ -213,13 +213,11 @@ button.map-banner:hover { background: var(--green-50); }
 .res-map { position: sticky; top: 92px; }
 .chip-wide { position: absolute; z-index: 700; top: 14px; right: 14px; }
 .chip-wide[aria-pressed="true"] { background: var(--green); color: #fff; }
-.res-rail { display: none; }
-body.map-wide .res-grid { grid-template-columns: minmax(0, 1fr) 56px; }
-body.map-wide .res-cards { display: none; }
-body.map-wide .res-rail { display: flex; flex-direction: column; align-items: center; gap: .6rem; padding: 1rem .2rem; min-height: 220px;
-  background: #fff; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; font-weight: 650; color: var(--green-d); }
-body.map-wide .res-rail span:last-child { writing-mode: vertical-rl; transform: rotate(180deg); }
+/* enlarged map: full width, the result cards move below it (bottom of the page) */
+body.map-wide .res-grid { grid-template-columns: minmax(0, 1fr); }
+body.map-wide .res-map { position: static; }
 body.map-wide #res-map-slot { height: calc(100vh - 175px); }
+body.map-wide .res-cards { grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); align-items: start; }
 #res-map-slot { height: calc(100vh - 230px); min-height: 460px; border-radius: var(--radius) var(--radius) 0 0; }
 .map-legend { background: #fff; border: 1px solid var(--border); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); padding: .85rem 1.2rem; }
 .lg-items { display: flex; flex-wrap: wrap; gap: .4rem 1.6rem; font-size: .88rem; font-weight: 500; }
@@ -264,9 +262,11 @@ details > summary::-webkit-details-marker { display: none; }
 .m-row.done b, .fm-m.done b { text-decoration: line-through; text-decoration-color: #9fb59f; }
 .m-ico { color: var(--green); display: flex; }
 /* when the measure can be done – top-right corner of the tile */
-.m-corner { position: absolute; top: .45rem; right: .55rem; }
-.m-row:has(.m-corner) .m-body, .fm-m:has(.m-corner) .m-body { padding-right: 4.5rem; }
-.m-row:has(.m-corner) { padding-top: 1.1rem; }
+/* the tag sits in its own column at the top right of the tile, so it never covers the title */
+.m-row .m-ico, .fm-m .m-ico { order: 1; }
+.m-row .m-body, .fm-m .m-body { order: 2; }
+.m-corner { order: 3; align-self: flex-start; white-space: nowrap; margin-top: -.2rem; }
+.m-row .m-go, .fm-m .m-go { order: 4; }
 .m-ico svg { width: 1.45em; height: 1.45em; }
 .m-body { flex: 1; min-width: 0; display: grid; gap: .3rem; }
 .m-body b { font-weight: 650; }
@@ -494,9 +494,9 @@ tr.drought td { background: #fff4e8; }
 .fm-rest > summary { display: flex; justify-content: space-between; align-items: center; font-weight: 650; color: var(--green-d); min-height: 48px; padding: 0 .2rem; }
 .fm-rest[open] > summary svg { transform: rotate(180deg); }
 .fm-rest .fm-m { margin-top: .5rem; }
-.fm-mapwrap #field-map-slot { height: 230px; }
+.fm-mapwrap #field-map-slot { height: 310px; } /* room for the full-screen chip, GPS and +/− without overlaps */
 #field-map-slot.fs { position: fixed; inset: 0; z-index: 3500; height: 100%; border-radius: 0; }
-.fm-full { cursor: pointer; min-height: 44px; }
+.fm-full { cursor: pointer; min-height: 44px; top: 14px; right: 14px; bottom: auto; }
 .fm-plan .c-head h2 { font-size: 1.2rem; }
 .fm-plan .fm-obs { border-top: 1px solid var(--border-2); margin-top: .7rem; padding-top: .3rem; }
 .fm-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: .6rem 0; }
@@ -539,6 +539,8 @@ dialog .c-irr { box-shadow: none; border: 0; padding: 0; }
   .topbar { position: static; }
   .map-tabs button { font-size: .85rem; min-height: 40px; padding: 0 .9rem; }
   .tagline { display: none; }
+  .leaflet-control-scale { display: none; }
+  .m-corner { white-space: normal; max-width: 6.2rem; text-align: right; } /* narrow map: the scale bar would cover the attribution */
   .brand { font-size: 1.25rem; }
   #tb-crop { flex: 1 1 140px; }
   .topbar-result .btn { flex: 1 1 auto; padding: .5rem .7rem; font-size: .9rem; }
