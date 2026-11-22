@@ -477,7 +477,7 @@ function renderFieldMeasures(rep) {
   const box = $('#fm-measures'); if (!box) return;
   const { top, rest, all } = allMeasures(rep);
   const row = (m, i) => `<button type="button" class="fm-m${isDone(m) ? ' done' : ''}" data-m="${i}"><span class="m-ico">${measureIcon(m.title)}</span>
-    <span class="m-body"><b>${esc(m.short || m.title)}</b>${m.timing ? `<span class="tag ${m.timing.now ? 'tag-now' : 'tag-later'}">${esc(tagText(m.timing))}</span>` : ''}</span>
+    ${m.timing ? `<span class="tag m-corner ${m.timing.now ? 'tag-now' : 'tag-later'}">${esc(tagText(m.timing))}</span>` : ''}<span class="m-body"><b>${esc(m.short || m.title)}</b></span>
     <span class="m-go">${isDone(m) ? ICONS.check : ICONS.chevR}</span></button>`;
   box.innerHTML = `${top.map(row).join('')}
     ${rest.length ? `<details class="fm-rest"><summary>Pozostałe sposoby (${rest.length})${ICONS.chev}</summary>${rest.map((m, i) => row(m, top.length + i)).join('')}</details>` : ''}`;

@@ -7,6 +7,8 @@ import { ICONS } from './icons.js';
 // The app works only for Polish cadastral parcels: view and tiles limited to Poland. At the smallest zoom the
 // country fills the map and only thin strips of the neighbouring countries are visible.
 const PL_BOUNDS = L.latLngBounds([49.0, 14.12], [54.84, 24.15]);
+// the map area: Poland with a wider strip of the neighbouring countries, so border areas are easy to see
+const VIEW_BOUNDS = PL_BOUNDS.pad(0.18);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = (v) => (v === null || v === undefined) ? '–' : Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 0 });
 
@@ -29,14 +31,14 @@ export function createMap(el, onClick) {
   L.control.zoom({ position: 'bottomright', zoomInTitle: 'Przybliż', zoomOutTitle: 'Oddal' }).addTo(map);
 
   const light = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 16, bounds: PL_BOUNDS.pad(0.1), attribution: 'Esri, © OpenStreetMap' });
+    maxZoom: 16, bounds: VIEW_BOUNDS.pad(0.05), attribution: 'Esri, © OpenStreetMap' });
   const lightRef = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 16, bounds: PL_BOUNDS.pad(0.1), pane: 'overlayPane' });
+    maxZoom: 16, bounds: VIEW_BOUNDS.pad(0.05), pane: 'overlayPane' });
   const base = L.layerGroup([light, lightRef]).addTo(map);
   // aerial photos for picking the field: Esri World Imagery (global CDN, reliable). The GUGiK orthophoto WMTS
   // blocks clients that send many requests (returns error pictures instead of tiles), so it is not used here.
   const orto = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 20, maxNativeZoom: 18, bounds: PL_BOUNDS.pad(0.05), keepBuffer: 4, attribution: 'Zdjęcia lotnicze © Esri, Maxar, Earthstar Geographics' });
+    maxZoom: 20, maxNativeZoom: 18, bounds: VIEW_BOUNDS.pad(0.05), keepBuffer: 4, attribution: 'Zdjęcia lotnicze © Esri, Maxar, Earthstar Geographics' });
   const parcels = L.tileLayer.wms('https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow', {
     layers: 'dzialki,numery_dzialek', format: 'image/png', transparent: true, exceptions: 'application/vnd.ogc.se_blank',
     tileSize: 512, minZoom: 15, maxZoom: 19, bounds: PL_BOUNDS, attribution: 'Działki © GUGiK (KIEG)' });
@@ -68,10 +70,10 @@ export function fitPoland(ctx, reset = false) {
   map.invalidateSize();
   // smallest zoom at which the map view lies entirely inside the Poland box: zoomed out fully, the map fills the
   // whole area (no empty margins); the box includes only thin strips of the neighbouring countries
-  const z = Math.max(4.5, map.getBoundsZoom(PL_BOUNDS, true));
+  const z = Math.max(4, map.getBoundsZoom(VIEW_BOUNDS, true));
   // set directly: map.setMinZoom() would start an animated zoom that ends after (and overrides) a parcel fit
   map.options.minZoom = z;
-  map.setMaxBounds(PL_BOUNDS);
+  map.setMaxBounds(VIEW_BOUNDS);
   if (reset || !(map.getZoom() >= z)) map.setView(PL_BOUNDS.getCenter(), z, { animate: false });
 }
 

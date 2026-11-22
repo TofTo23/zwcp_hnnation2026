@@ -76,10 +76,10 @@ gleby”** uruchamia analizę.
 Dane działki są pobierane w tle już po kliknięciu, więc wynik jest po 1–3 s. **Kontury wybranych działek aplikacja
 trzyma w pamięci strony** (do 60 działek, nic nie jest zapisywane w przeglądarce – po odświeżeniu znikają): są
 widoczne na mapie, a kliknięcie w taką działkę albo wpisanie jej numeru nie wymaga ponownego zapytania do ULDK. Mapa nie pozwala oddalić się dalej niż do widoku
-całej Polski (z wąskim pasem krajów sąsiednich).
+całej Polski (z szerszym pasem krajów sąsiednich, żeby obszary przygraniczne były dobrze widoczne).
 
 **Wynik – mapa i cztery karty.** U góry: logo (powrót na stronę startową), numer działki, uprawa, „Sprawdź wodę na
-działce”, **„Raport”** (analiza szczegółowa) i „Otwórz w telefonie (QR)”. Mapa ma dwa widoki: **Spływ wody**
+działce”, **„Analiza szczegółowa”** i „Otwórz w telefonie (QR)”. Mapa ma dwa widoki: **Spływ wody**
 (strzałki kierunku spływu z NMT, zagłębienia z pojemnością w m³, linie spływu, punkty odpływu) i **Kategorie gleb**
 (IUNG-PIB); pod mapą legenda z jednym zdaniem objaśnienia. Strzałki, punkty odpływu i etykiety zmniejszają się przy
 oddalaniu i rosną przy przybliżaniu (przy dużym oddaleniu etykiety są ukryte). Ikona rozszerzenia w prawym górnym
@@ -89,7 +89,7 @@ Nad przyciskami +/− jest przycisk własnej lokalizacji (GPS). Karty:
    w liczbach; ikona „i” przy tytule po najechaniu wyjaśnia, z czego liczony jest wskaźnik.
 2. **Jak zatrzymać wodę** – **3 sposoby dobrane do obecnej pory roku** (miesiąc i okres rolniczy są w prawym górnym
    rogu karty; np. w listopadzie: resztki pożniwne i ściernisko na zimę, zamknięcie zastawek, obornik do 30 XI), każdy
-   z oznaczeniem „Teraz” lub „Zaplanuj: miesiące” i krótkim „Dlaczego?” z danymi działki. Pozostałe sposoby są w
+   z oznaczeniem „Teraz” lub „Zaplanuj: miesiące” w prawym górnym rogu kafelka i krótkim „Dlaczego?” z danymi działki. Pozostałe sposoby są w
    liście rozwijanej. Kliknięcie sposobu otwiera **fiszkę**: co zrobić teraz, korzyść i dokładny opis, a po
    odwróceniu – dlaczego to działa i co pokazały dane tej działki.
 3. **Plan nawadniania (opcjonalnie)** – tylko ilość wody: jedno zdanie („Jeśli posiadasz deszczownię: zalecana
@@ -99,11 +99,11 @@ Nad przyciskami +/− jest przycisk własnej lokalizacji (GPS). Karty:
    miejsce wybranej uprawy w rankingu, część pola, która szybciej przesycha, zasady płodozmianu zatrzymującego wodę
    i zalecenia odmianowe.
 
-**Raport – analiza szczegółowa.** „Wróć do prostego raportu”, „Eksport JSON”, „Pobierz PDF” (wydruk do PDF), a w nim kolejno:
+**Analiza szczegółowa.** „Wróć do prostego raportu”, „Eksport JSON”, „Pobierz PDF” (wydruk do PDF), a w nim kolejno:
 **historia suszy** z 10 lat (miesiące największego ryzyka, lata suszy KBW, średni spadek plonu), **wilgotność strefy
-korzeniowej** – prognoza AI na 14 dni z przedziałem P10–P90 (opis pod ikoną „i”), pod wykresami **podsumowanie**
-(ryzyko suszy, zapas wody z zakresem, przyczyny, 3 działania na teraz, nawadnianie), **lista wszystkich sposobów**
-zatrzymania wody w glebie, agrotechniki i opcjonalnego nawadniania (każda pozycja otwiera fiszkę) oraz rozwijana
+korzeniowej** – prognoza AI na 14 dni z przedziałem P10–P90 (opis pod ikoną „i”), **lista wszystkich sposobów**
+zatrzymania wody w glebie, agrotechniki i opcjonalnego nawadniania – w każdej kolumnie od działań możliwych teraz do
+tych z najodleglejszym terminem (każda pozycja otwiera fiszkę) – oraz rozwijana
 sekcja **„Źródła danych, aktualność i niepewność”** (w PDF drukowana w całości). Pełne dane (składowe wskaźnika,
 tabele KBW i 10 sezonów) są w eksporcie JSON.
 
@@ -154,7 +154,7 @@ API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {
   spowolnienie spływu (punkt odpływu, kierunek spadku), sterowany odpływ z drenowania/rowów, ochrona gleb
   organicznych, zadrzewienia, materia organiczna (efekt ilościowy), mulcz/uprawa uproszczona, zalecenia
   specyficzne dla uprawy (np. odmiany ziemniaka tolerujące suszę, stres cieplny w okresie tuberyzacji),
-  ochrona sąsiadujących TUZ i oczek, międzyplon, zatrzymanie śniegu, „zamknięcie wilgoci” wiosną; blok **doboru
+  ochrona sąsiadujących TUZ i oczek, międzyplon, zatrzymanie śniegu (tylko gdy na polu leży śnieg), „zamknięcie wilgoci” wiosną; blok **doboru
   upraw i płodozmianu** (3 najbezpieczniejsze uprawy z rankingu KBW, zasady dla kategorii gleby, strefa pola, która
   szybciej przesycha). **Dopasowanie do okresu rolniczego:** każde działanie ma miesiące, w których da się je wykonać,
   i konkretny krok na bieżący okres (np. listopad – późna jesień: ściernisko na zimę, zastawki, obornik do 30 XI);

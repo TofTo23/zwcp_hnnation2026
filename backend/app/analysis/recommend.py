@@ -520,7 +520,8 @@ def build(ctx: dict) -> dict:
                 "'Międzyplony ozime lub wsiewki śródplonowe' (PS WPR 2023–2027).",
             level=1, benefit="okryta gleba zimą: mniej spływu i parowania, więcej próchnicy"))
     snow = wbs.get("snow_mm") or 0
-    if not crop.perennial and (cat in (1, 2, 3) or (ctx1 and ctx1.get("forest", 1) < 0.15)):
+    # only when there is snow on the field (water balance snow store) – otherwise the advice is not actionable
+    if not crop.perennial and snow >= 1 and (cat in (1, 2, 3) or (ctx1 and ctx1.get("forest", 1) < 0.15)):
         recs["agrotechnika"].append(_r(
             "agrotechnika", 2, "Zatrzymaj śnieg na polu",
             "Zostaw na zimę wysokie ściernisko (15–25 cm) albo pasy nieskoszonych roślin (np. kukurydzy, "

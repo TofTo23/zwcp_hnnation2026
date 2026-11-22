@@ -220,8 +220,5 @@ def assess(*, D, today, dates, met, imgw_s, arch_meta, res, sat, s1_info, terr, 
 
     return {
         "sources": rows, "index_uncertainty": unc, "missing": missing, "not_considered": not_considered,
-        "method": ("Jakość danych: Q = f·s·c, gdzie f = exp(−Δt/τ) to aktualność (Δt – wiek najnowszych danych, τ – "
-                   "czas zmienności zmiennej), s = exp(−d/L) to reprezentatywność przestrzenna, c – kompletność. "
-                   "Niepewność rośnie z wiekiem danych: σ(Δt) = √(σ₀² + (λ·Δt)²). Niepewność wyniku łączy niepewności "
-                   "wskaźników z wagami i rozbieżność metod; zakres podano dla 90% i zaokrąglono do 5 pkt."),
+        "method": ("Jakość spada z wiekiem danych i odległością pomiaru od działki; niepewność wyniku rośnie, gdy dane są stare lub wskaźniki się nie zgadzają."),
     }
