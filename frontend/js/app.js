@@ -66,8 +66,6 @@ function setView(view, push = true) {
   if ((view === 'result' || view === 'details' || view === 'field') && !state.report) view = 'home';
   state.view = view;
   document.body.dataset.view = view;
-  // result / field: map locked to ~1 km around the parcel; picking a parcel: the whole of Poland
-  mapCtx.lock = (view === 'result' || view === 'field') && !!state.report;
   if (SLOT[view] && $(SLOT[view])) moveMap(mapCtx, $(SLOT[view]));
   showCadastre(mapCtx, view === 'pick');
   if (view === 'details') renderDetailsView();
