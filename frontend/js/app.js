@@ -15,13 +15,17 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const params = new URLSearchParams(location.search);
 const FIELD = params.get('tryb') === 'pole';
-const STORE = 'hydroplon.reports';
 const DEFAULT_CROP = 'zboza_ozime';
 const state = { parcel: null, landuse: null, neighbors: null, crop: null, report: null, compaction: 'none', date: null, view: 'home', detailsFor: null };
 const iso = (d) => d.toISOString().slice(0, 10);
 
-function store(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* private mode */ } }
-function load(key, def) { try { return JSON.parse(localStorage.getItem(key)) ?? def; } catch { return def; } }
+// no accounts and no saved data: ticks of done measures live only in this page's memory
+const MEM = new Map();
+function store(key, val) { MEM.set(key, val); }
+// remove what earlier versions kept in this browser (report list, parcel outlines, ticks); the anonymous key of
+// the farmer's sensor measurements (hydroplon.key) stays
+try { Object.keys(localStorage).filter(k => /^hydroplon\.(reports|parcels|done\.|check\.)/.test(k)).forEach(k => localStorage.removeItem(k)); } catch { /* private mode */ }
+function load(key, def) { return MEM.has(key) ? MEM.get(key) : def; }
 function fillIcons(root = document) { root.querySelectorAll('[data-ico]').forEach(e => { if (!e.innerHTML) e.innerHTML = ICONS[e.dataset.ico] || ''; }); }
 fillIcons();
 
@@ -41,6 +45,15 @@ const mapCtx = createMap(mapEl, async (ll) => {
   await pickByPoint(ll.lat, ll.lng);
 });
 bindViewTabs(mapCtx);
+function setWide(on) {
+  document.body.classList.toggle('map-wide', on);
+  const b = $('#btn-wide'); b.setAttribute('aria-pressed', String(on));
+  b.querySelector('span:last-child').textContent = on ? 'Pokaż wyniki' : 'Powiększ mapę';
+  b.title = on ? 'Zmniejsz mapę i pokaż karty wyników' : 'Powiększ mapę na prawie cały ekran';
+  setTimeout(() => { mapCtx.map.invalidateSize(); refitParcel(mapCtx); }, 220);
+}
+$('#btn-wide').addEventListener('click', () => setWide(!document.body.classList.contains('map-wide')));
+$('#res-rail').addEventListener('click', () => setWide(false));
 showSaved(mapCtx, P.all(), null);
 
 /* ---------------- views and navigation ---------------- */
@@ -57,13 +70,20 @@ function setView(view, push = true) {
   if (view === 'pick' && !state.parcel && !state.addr) setTimeout(() => { if (!state.parcel && !state.addr) fitPoland(mapCtx, true); }, 60);
   window.scrollTo({ top: 0 });
   if (push && !FIELD) {
-    const url = view === 'home' ? location.pathname : view === 'pick' ? '?mapa' : `?report=${state.report.id}${view === 'details' ? '&widok=raport' : ''}`;
+    const url = view === 'home' ? location.pathname : view === 'pick' ? '?mapa' : resultUrl(view);
     history.pushState({ view }, '', url);
   }
 }
+function resultUrl(view) {
+  const r = state.report; const u = new URLSearchParams({ dzialka: r.parcel.id, uprawa: r.crop.id });
+  if (!isToday(r.analysis_date)) u.set('data', r.analysis_date);
+  if (view === 'details') u.set('widok', 'raport');
+  return `?${u}`;
+}
+const isToday = (d) => d >= iso(new Date(Date.now() - 86400000));
 window.addEventListener('popstate', () => {
   const p = new URLSearchParams(location.search);
-  setView(p.has('mapa') ? 'pick' : p.get('report') ? (p.get('widok') === 'raport' ? 'details' : 'result') : 'home', false);
+  setView(p.has('mapa') ? 'pick' : p.get('dzialka') ? (p.get('widok') === 'raport' ? 'details' : 'result') : 'home', false);
 });
 document.addEventListener('click', (e) => {
   const home = e.target.closest('[data-home]');
@@ -87,21 +107,56 @@ const FALLBACK_CROPS = [
 const shortName = (n) => n.replace(/\s*\(.*\)\s*$/, '');
 let CROPS = FALLBACK_CROPS;
 const cropName = (id) => shortName((CROPS.find(c => c.id === id) || {}).name || id);
-function fillCropSelects() {
-  const groups = [];
-  CROPS.forEach(c => { let g = groups.find(x => x.name === c.group); if (!g) { g = { name: c.group || 'Inne', items: [] }; groups.push(g); } g.items.push(c); });
-  const opts = groups.map(g => `<optgroup label="${esc(g.name)}">${g.items.map(c => `<option value="${esc(c.id)}">${esc(shortName(c.name))}</option>`).join('')}</optgroup>`).join('');
-  ['#home-crop', '#pick-crop'].forEach(s => { $(s).innerHTML = `<option value="">Wybierz uprawę</option>${opts}`; });
-  $('#tb-crop').innerHTML = opts;
-  syncCrop();
+// the three most common crops in Poland (cereals, rapeseed, maize); the rest after "Pozostałe uprawy"
+const POPULAR = ['zboza_ozime', 'rzepak', 'kukurydza_ziarno'];
+const MORE = '__more';
+const CROP_SELECTS = ['#home-crop', '#pick-crop', '#tb-crop'];
+function fillCropSelect(sel, full) {
+  const blank = sel.id === 'tb-crop' ? '' : '<option value="">Wybierz uprawę</option>';
+  const opt = (c) => `<option value="${esc(c.id)}">${esc(shortName(c.name))}</option>`;
+  if (full) {
+    const groups = [];
+    CROPS.forEach(c => { let g = groups.find(x => x.name === c.group); if (!g) { g = { name: c.group || 'Inne', items: [] }; groups.push(g); } g.items.push(c); });
+    sel.innerHTML = blank + groups.map(g => `<optgroup label="${esc(g.name)}">${g.items.map(opt).join('')}</optgroup>`).join('');
+  } else {
+    const shown = POPULAR.map(id => CROPS.find(c => c.id === id)).filter(Boolean);
+    const cur = CROPS.find(c => c.id === state.crop);
+    if (cur && !POPULAR.includes(cur.id)) shown.push(cur);
+    sel.innerHTML = blank + shown.map(opt).join('') + `<option value="${MORE}">Pozostałe uprawy…</option>`;
+  }
+  sel.dataset.full = full ? '1' : '';
 }
+function fillCropSelects() { CROP_SELECTS.forEach(s => fillCropSelect($(s), false)); syncCrop(); }
 function syncCrop() {
-  ['#home-crop', '#pick-crop'].forEach(s => { $(s).value = state.crop || ''; });
-  $('#tb-crop').value = state.crop || DEFAULT_CROP;
+  CROP_SELECTS.forEach(s => {
+    const sel = $(s);
+    if (sel.dataset.full !== '1' && state.crop && !POPULAR.includes(state.crop)) fillCropSelect(sel, false);
+    sel.value = s === '#tb-crop' ? (state.crop || DEFAULT_CROP) : (state.crop || '');
+  });
 }
-['#home-crop', '#pick-crop'].forEach(s => $(s).addEventListener('change', (e) => { state.crop = e.target.value || null; syncCrop(); }));
-$('#tb-crop').addEventListener('change', (e) => { state.crop = e.target.value; if (state.parcel) runAnalysis('res'); });
+CROP_SELECTS.forEach(s => $(s).addEventListener('change', (e) => {
+  const sel = e.target;
+  if (sel.value === MORE) { // show the full list and open it again
+    fillCropSelect(sel, true); sel.value = s === '#tb-crop' ? (state.crop || DEFAULT_CROP) : (state.crop || '');
+    try { sel.showPicker?.(); } catch { sel.focus(); }
+    return;
+  }
+  state.crop = sel.value || null; syncCrop();
+  if (s === '#tb-crop' && state.parcel) runAnalysis('res');
+}));
 api.crops().then(c => { if (Array.isArray(c) && c.length) CROPS = c; }).catch(() => {}).finally(fillCropSelects);
+
+// analysis date (today by default, any day of the last 10 years = archive analysis) – next to the crop choice
+const DATE_INPUTS = ['#home-date', '#pick-date'];
+DATE_INPUTS.forEach(s => {
+  const el = $(s); const t = new Date();
+  el.max = iso(t); el.min = iso(new Date(t.getFullYear() - 10, 0, 1)); el.value = iso(t);
+  el.addEventListener('change', () => {
+    const v = el.value; state.date = v && v < iso(t) ? v : null;
+    DATE_INPUTS.forEach(o => { $(o).value = state.date || iso(t); });
+    if (state.parcel) api.prepare(state.parcel.id, state.date).catch(() => {});
+  });
+});
 
 /* ---------------- parcel choice ---------------- */
 function neighborhoodText(lu, nb) {
@@ -255,10 +310,7 @@ async function runAnalysis(where = 'res') {
   try {
     const rep = await api.analyze({ parcel_id: state.parcel.id, crop: state.crop, date: state.date, compaction: state.compaction });
     stop(); showReport(rep);
-    const saved = load(STORE, []).filter(x => x.id !== rep.id);
-    saved.unshift({ id: rep.id, parcel: rep.parcel.id, crop: rep.crop.name, date: rep.analysis_date, headline: rep.advice?.headline });
-    store(STORE, saved.slice(0, 30));
-  } catch (e) { stop(); showError(where, e.message); } finally {
+  } catch (e) { stop(); showError(where, e.message); if (FIELD) renderFieldError(e.message); } finally {
     running = false;
     $$('#home-run, #tb-run').forEach(b => { b.disabled = false; });
     $('#pick-run').disabled = !state.parcel;
@@ -283,24 +335,13 @@ function showReport(rep) {
   renderState($('#card-state'), rep);
   renderRetain($('#card-retain'), rep, { onOpen: (list, i) => openFlash(list, i), isDone });
   renderIrrigation($('#card-irr'), rep);
-  addDatePicker($('#card-irr'), rep);
   renderMore($('#card-more'), rep);
   clearAddress(mapCtx);
   showParcel(mapCtx, rep.parcel, false);
   showAnalysis(mapCtx, rep);
   if (FIELD) renderField(rep);
   setView(FIELD ? 'field' : state.view === 'details' ? 'details' : 'result', !FIELD && !['result', 'details'].includes(state.view));
-  if (!FIELD) history.replaceState({ view: state.view }, '', `?report=${rep.id}${state.view === 'details' ? '&widok=raport' : ''}`);
-}
-
-// analysis for another day (10-year archive) – inside the irrigation card, e.g. to see a summer situation
-function addDatePicker(el, rep) {
-  const body = el.querySelector('.irr-body'); if (!body) return;
-  const today = new Date();
-  const f = document.createElement('form'); f.className = 'date-form';
-  f.innerHTML = `<label for="an-date">Sprawdź inny dzień (archiwum 10 lat)</label><div class="row"><input type="date" id="an-date" min="${iso(new Date(today.getFullYear() - 10, 0, 1))}" max="${iso(today)}" value="${esc(rep.analysis_date)}"><button class="btn btn-ghost" type="submit">Przelicz</button></div>`;
-  f.addEventListener('submit', (ev) => { ev.preventDefault(); const v = f.querySelector('input').value; state.date = v && v < iso(today) ? v : null; runAnalysis('res'); });
-  body.appendChild(f);
+  if (!FIELD) history.replaceState({ view: state.view }, '', resultUrl(state.view));
 }
 
 /* ---------------- flashcards ---------------- */
@@ -318,7 +359,7 @@ function drawFlash() {
   const card = $('#fc-card');
   card.classList.remove('flipped');
   card.innerHTML = flashcard(m, { done: isDone(m), field: FIELD });
-  $('#fc-count').textContent = `Sposób ${fc.i + 1} z ${fc.list.length}`;
+  $('#fc-count').textContent = `${fc.i + 1}/${fc.list.length}`;
   $('#fc-prev').disabled = fc.i === 0; $('#fc-next').disabled = fc.i === fc.list.length - 1;
   card.querySelectorAll('[data-flip]').forEach(b => b.addEventListener('click', () => card.classList.toggle('flipped')));
   card.querySelector('[data-done]')?.addEventListener('click', () => { toggleDone(m); drawFlash(); refreshLists(); });
@@ -379,7 +420,8 @@ async function bindObservations(el, rep) {
 function fieldUrl(rep) {
   const u = new URL(location.pathname, location.origin);
   // api/parcel/crop/… also let the HydroPlon Flutter app read the same code
-  Object.entries({ report: rep.id, tryb: 'pole', api: location.origin, parcel: rep.parcel.id, crop: rep.crop.id,
+  Object.entries({ tryb: 'pole', api: location.origin, parcel: rep.parcel.id, crop: rep.crop.id,
+    ...(isToday(rep.analysis_date) ? {} : { date: rep.analysis_date }),
     crop_name: rep.crop.name, region: rep.parcel.region || rep.parcel.commune, area_ha: rep.parcel.area_ha,
     ...(rep.crop.planting_date ? { planting_date: rep.crop.planting_date } : {}) }).forEach(([k, v]) => u.searchParams.set(k, v));
   u.hash = `k=${api.key()}`; // anonymous measurement key – the fragment is never sent to the server
@@ -403,14 +445,7 @@ function showQr(rep) {
       <p><a class="link" href="${esc(url)}" target="_blank" rel="noopener">Otwórz Tryb Polowy na tym urządzeniu</a></p></div>`;
   $('#dlg').showModal();
 }
-function savedDialog() {
-  const local = load(STORE, []);
-  $('#dlg-body').innerHTML = '<h2>Zapisane raporty</h2>' + (local.length ? `<div class="tbl-wrap"><table><thead><tr><th>Data</th><th>Działka</th><th>Uprawa</th><th></th></tr></thead><tbody>${local.map(r => `<tr><td>${esc(r.date)}</td><td>${esc(r.parcel)}</td><td>${esc(r.crop)}</td><td><button class="link" data-id="${esc(r.id)}">otwórz</button></td></tr>`).join('')}</tbody></table></div>` : '<p>Nie masz jeszcze zapisanych raportów na tym urządzeniu.</p>');
-  $('#dlg-body').querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', async () => { $('#dlg').close(); await openReport(b.dataset.id); }));
-  $('#dlg').showModal();
-}
 function onAction(act) {
-  if (act === 'saved') { savedDialog(); return; }
   const rep = state.report; if (!rep) return;
   if (act === 'details') setView('details');
   else if (act === 'qr') showQr(rep);
@@ -425,14 +460,13 @@ function onAction(act) {
 }
 window.addEventListener('beforeprint', () => { if (state.report && state.view !== 'details') { state.view = 'details'; document.body.dataset.view = 'details'; renderDetailsView(); } });
 
-async function openReport(id, view = 'result') {
-  try {
-    const rep = await api.report(id);
-    state.view = view;
-    showReport(rep);
-  } catch (e) {
-    if (FIELD) renderFieldError(e.message); else { setView('home', false); showError('home', 'Nie udało się otworzyć raportu: ' + e.message); }
-  }
+// a link or QR code carries the inputs of the analysis – it is simply computed again (data are cached)
+function openFromUrl(pid, crop, date, view) {
+  state.parcel = { id: pid }; state.crop = crop || DEFAULT_CROP; state.date = date || null; state.view = view;
+  DATE_INPUTS.forEach(o => { $(o).value = state.date || iso(new Date()); });
+  if (FIELD) $('#v-field').innerHTML = '<div class="fm-card"><h2>Wczytuję działkę…</h2><div class="progress" id="field-progress"></div></div>';
+  if (FIELD) document.body.dataset.view = 'field';
+  runAnalysis(FIELD ? 'field' : 'res');
 }
 
 /* ---------------- field mode (phone, opened from the QR code) ---------------- */
@@ -510,10 +544,11 @@ function renderField(rep) {
 }
 
 /* ---------------- start ---------------- */
-const rid = params.get('report');
+const pid = params.get('dzialka') || params.get('parcel');
+const okDate = (d) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null);
 if (FIELD) document.body.classList.add('field-mode');
-if (rid && /^[a-f0-9]{6,32}$/.test(rid)) openReport(rid, params.get('widok') === 'raport' ? 'details' : 'result');
-else if (FIELD) renderFieldError('Brak identyfikatora raportu w adresie.');
+if (pid && pid.length <= 120) openFromUrl(pid, params.get('uprawa') || params.get('crop'), okDate(params.get('data') || params.get('date')), params.get('widok') === 'raport' ? 'details' : 'result');
+else if (FIELD) renderFieldError('Brak numeru działki w adresie.');
 else if (params.has('mapa')) setView('pick', false);
 else setView('home', false);
 

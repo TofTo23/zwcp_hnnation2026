@@ -340,7 +340,7 @@ export function renderReport(el, r, handlers) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `raport_${r.parcel.id.replace(/[^\w.-]/g, '_')}_${r.analysis_date}.json`; a.click();
   });
   el.querySelector('[data-act=link]').addEventListener('click', async () => {
-    const url = `${location.origin}${location.pathname}?report=${r.id}`;
+    const url = location.href; // the link carries parcel, crop and date – the analysis is computed again
     try { await navigator.clipboard.writeText(url); handlers.toast('Skopiowano link do raportu.'); } catch { handlers.toast(url); }
   });
   handlers.bindObservations(el, r);

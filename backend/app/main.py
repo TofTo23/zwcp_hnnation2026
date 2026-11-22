@@ -109,7 +109,6 @@ class AnalyzeRequest(BaseModel):
     planting_date: dt.date | None = None
     # soil compaction declared by the farmer (wheel ruts, headlands, plough pan) -> Saxton-Rawls DF 1.0/1.1/1.2
     compaction: Literal["none", "moderate", "strong"] = "none"
-    save: bool = True
 
     @field_validator("parcel_id")
     @classmethod
@@ -258,25 +257,7 @@ async def analyze(request: Request, body: AnalyzeRequest):
                                      observations=obs, compaction=body.compaction)
     except pipeline.AnalysisError as e:
         raise HTTPException(422, str(e)) from e
-    rep = jsonable(rep)
-    if body.save:
-        reports.save(rep)
-    return jresp(rep)
-
-
-@app.get("/api/reports")
-async def list_reports(parcel_id: str | None = Query(None, max_length=120)):
-    return reports.list_for(parcel_id)
-
-
-@app.get("/api/reports/{report_id}")
-async def get_report(report_id: str):
-    if not report_id.isalnum() or len(report_id) > 32:
-        raise HTTPException(400, "Nieprawidłowy identyfikator raportu.")
-    rep = reports.get(report_id)
-    if not rep:
-        raise HTTPException(404, "Nie znaleziono raportu.")
-    return jresp(rep)
+    return jresp(jsonable(rep))
 
 
 @app.get("/api/observations/{parcel_id:path}")

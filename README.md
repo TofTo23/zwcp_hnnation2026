@@ -60,25 +60,29 @@ docker compose up --build    # http://localhost:8000
 ### Użycie
 
 **Start – „Zatrzymaj wodę na swoim polu.”** Jedno pole „Numer działki” (z nazwą obrębu, np. `Zielonka 273/12`, albo
-pełny identyfikator, np. `040301_2.0010.273/12`), lista „Uprawa (opcjonalnie)” i przycisk **„Sprawdź wodę na
-działce”**. Bez wybranej uprawy przyjmujemy zboża ozime (najczęstsza uprawa) – można ją zmienić na ekranie wyniku.
+pełny identyfikator, np. `040301_2.0010.273/12`), lista „Uprawa (opcjonalnie)” z trzema najpopularniejszymi
+uprawami (zboża ozime, rzepak, kukurydza na ziarno) i pozycją **„Pozostałe uprawy…”**, która rozwija pełną listę,
+**„Data analizy”** (domyślnie dziś; dowolny dzień z ostatnich 10 lat = analiza archiwalna) i przycisk **„Sprawdź wodę
+na działce”**. Bez wybranej uprawy przyjmujemy zboża ozime – można ją zmienić na ekranie wyniku.
 Kto nie zna numeru, wpisuje **adres lub miejscowość** w pasku „Nie znasz numeru? Wybierz działkę na mapie” – mapa
 przybliża się na tę okolicę (wyszukiwarka adresów OpenStreetMap ograniczona do Polski). Adres wpisany zamiast numeru
 działki też przenosi na mapę.
 
 **Wskaż działkę na mapie.** Wyszukiwarka okolicy, zdjęcia lotnicze od powiększenia 13, granice działek KIEG od 15,
 przycisk GPS. Po kliknięciu pola panel „Potwierdź wybrane pole” pokazuje numer i powierzchnię działki, użytek gruntu,
-klasę bonitacyjną i obiekty cenne wodnie w sąsiedztwie; przycisk **„Sprawdź wilgotność gleby”** uruchamia analizę.
+klasę bonitacyjną i obiekty cenne wodnie w sąsiedztwie, a niżej uprawę i datę analizy; przycisk **„Sprawdź wilgotność
+gleby”** uruchamia analizę.
 Dane działki są pobierane w tle już po kliknięciu, więc wynik jest po 1–3 s. **Kontury wybranych działek aplikacja
-zapamiętuje** (w pamięci i w przeglądarce, do 60 działek): są widoczne na mapie, a kliknięcie w zapamiętaną działkę
-albo wpisanie jej numeru nie wymaga ponownego zapytania do ULDK. Mapa nie pozwala oddalić się dalej niż do widoku
+trzyma w pamięci strony** (do 60 działek, nic nie jest zapisywane w przeglądarce – po odświeżeniu znikają): są
+widoczne na mapie, a kliknięcie w taką działkę albo wpisanie jej numeru nie wymaga ponownego zapytania do ULDK. Mapa nie pozwala oddalić się dalej niż do widoku
 całej Polski (z wąskim pasem krajów sąsiednich).
 
 **Wynik – mapa i cztery karty.** U góry: logo (powrót na stronę startową), numer działki, uprawa, „Sprawdź wodę na
-działce”, **„Raport”** (analiza szczegółowa) i „Otwórz w telefonie (QR)”. Mapa ma trzy widoki: **Spływ wody**
-(strzałki kierunku spływu z NMT, zagłębienia z pojemnością w m³, linie spływu, punkty odpływu), **Wilgotność gleby**
-(względne NDMI z Sentinel-2 z etykietami części suchszej i wilgotniejszej) i **Kategorie gleb** (IUNG-PIB);
-pod mapą legenda z jednym zdaniem objaśnienia. Karty:
+działce”, **„Raport”** (analiza szczegółowa) i „Otwórz w telefonie (QR)”. Mapa ma dwa widoki: **Spływ wody**
+(strzałki kierunku spływu z NMT, zagłębienia z pojemnością w m³, linie spływu, punkty odpływu) i **Kategorie gleb**
+(IUNG-PIB); pod mapą legenda z jednym zdaniem objaśnienia. Strzałki, punkty odpływu i etykiety zmniejszają się przy
+oddalaniu i rosną przy przybliżaniu (przy dużym oddaleniu etykiety są ukryte). Przycisk **„Powiększ mapę”**
+rozszerza mapę na prawie cały ekran – kolumna kart zwija się do wąskiego paska „Wyniki”, który ją przywraca. Karty:
 1. **Stan wody dziś** – ryzyko suszy (kolor + ikona + tekst), wskaźnik 0–100 „Zapas wody w glebie”, przyczyny
    w liczbach.
 2. **Jak zatrzymać wodę** – **3 sposoby dobrane do obecnej pory roku** (np. w listopadzie: resztki pożniwne i
@@ -86,10 +90,9 @@ pod mapą legenda z jednym zdaniem objaśnienia. Karty:
    miesiące” i krótkim „Dlaczego?” z danymi działki. Pozostałe sposoby są w liście rozwijanej, a dobór uprawy i
    płodozmian – w osobnej sekcji. Kliknięcie sposobu otwiera **fiszkę**: co zrobić teraz, korzyść, a po odwróceniu
    – dlaczego to działa i co pokazały dane tej działki.
-3. **Plan nawadniania (opcjonalnie)** – jedno zdanie („Jeśli posiadasz deszczownię: zalecana dawka …”), po
-   rozwinięciu przeliczenie mm → l/m² → m³ na działkę, **zapotrzebowanie uprawy na wodę** (wysokie / średnie /
-   niskie), wykres zapasu wody, plan 14 dni, woda na cały sezon, wydajność źródła i pozwolenie wodnoprawne oraz
-   analiza dowolnego dnia z ostatnich 10 lat.
+3. **Plan nawadniania (opcjonalnie)** – tylko ilość wody: jedno zdanie („Jeśli posiadasz deszczownię: zalecana
+   dawka …”), a po rozwinięciu dawka dla roślin (mm = l/m²), dawka z deszczowni ze stratami, m³ na całą działkę i
+   ilość wody na cały sezon (typowy i suchy rok). Dawki zależą od uprawy (pkt 3).
 4. **Szczegóły, historia 10 lat, model AI i źródła danych** – skrót i przejście do analizy szczegółowej.
 
 **Raport – analiza szczegółowa.** „Wróć do prostego raportu”, „Eksport JSON”, „Pobierz PDF” (wydruk do PDF) i cztery
@@ -160,9 +163,12 @@ API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {
   krytycznych po silnym przesuszeniu, 1,4 × RAW). Przykład dla tej samej działki: potrzeby sezonowe ziemniaka
   ok. 250 mm, zbóż ozimych ok. 90 mm.
 - **AI**: prognoza 14-dniowa wilgotności strefy korzeniowej (P10/P50/P90) + **douczanie na pomiarach rolnika**.
-- **Raport**: zapis w systemie (trwały link `?report=…`), druk/PDF (styl wydruku A4), JSON; lista „Zapisane raporty”.
-- **Mapa – 3 widoki**: „Spływ wody” (strzałki kierunku spływu, zagłębienia z pojemnością, spływ, odpływ),
-  „Wilgotność gleby” (względne NDMI w obrębie pola), „Kategorie gleb” (IUNG); jeden aktywny, legenda pod mapą.
+- **Raport**: aplikacja działa bez logowania i **nie prowadzi bazy raportów** – raport jest liczony na żądanie, a rolnik
+  zapisuje go jako PDF (wydruk A4) lub JSON. Link do wyniku zawiera tylko dane wejściowe
+  (`?dzialka=…&uprawa=…&data=…`), więc po otwarciu analiza liczy się ponownie (dane źródłowe są w pamięci podręcznej).
+  Na serwerze zostają wyłącznie opcjonalne pomiary z czujnika, przypisane do anonimowego klucza urządzenia.
+- **Mapa – 2 widoki**: „Spływ wody” (strzałki kierunku spływu, zagłębienia z pojemnością, spływ, odpływ) i
+  „Kategorie gleb” (IUNG); legenda pod mapą, symbole skalowane z powiększeniem, tryb powiększonej mapy.
 - **Tryb Polowy**: kod QR → raport na telefonie, GPS na tle działki, 3 najważniejsze sposoby zatrzymania wody +
   lista pozostałych, fiszki z opisem i „dlaczego działa”, plan podlewania, szybki pomiar wilgotności (ten sam
   anonimowy klucz co na komputerze).

@@ -10,7 +10,6 @@ const n0 = (v) => ok(v) ? Number(v).toLocaleString('pl-PL', { maximumFractionDig
 const n1 = (v) => ok(v) ? Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 1 }) : '–';
 const n2 = (v) => ok(v) ? Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 2 }) : '–';
 const fmtDate = (s) => s ? new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString('pl-PL') : '–';
-const DAY = (s) => new Date(s + 'T12:00:00').toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'numeric' });
 const isToday = (d) => d >= new Date(Date.now() - 86400000).toISOString().slice(0, 10);
 let charts = [];
 function destroyCharts(group) { charts = charts.filter(c => { if (c.group === group) { c.chart.destroy(); return false; } return true; }); }
@@ -134,61 +133,20 @@ function irrigationSummary(r) {
   return `${a.headline || 'Nie nawadniaj'}. Teraz najważniejsze jest zatrzymanie wody na polu.`;
 }
 
+// only the amount of water: the dose now (mm, l/m², m³ for the parcel) and the water needed in a season
 export function renderIrrigation(el, r) {
   const a = r.advice || {};
-  const pol = r.step3_irrigation?.policy;
-  const plan = r.step3_irrigation?.plan || {};
   const se = r.step3_irrigation?.season;
-  const ch = r.chart || {};
   const area = r.parcel.area_ha;
-  const hasChart = Array.isArray(ch.dates) && ch.dates.length > 2 && a.decision !== 'off';
-  const events = a.events || plan.events || [];
-  const gross = a.dose_gross_mm;
-  destroyCharts('irr');
+  const gross = a.dose_gross_mm || a.dose_net_mm;
   el.innerHTML = `<summary>${head(3, 'Plan nawadniania (opcjonalnie)', `<span class="c-chev">${ICONS.chev}</span>`)}
       <p class="irr-sum">${esc(irrigationSummary(r))}</p></summary>
     <div class="irr-body">
-      ${a.dose_net_mm ? `<p class="irr-calc">${n0(a.dose_net_mm)} mm = ${n0(a.dose_net_mm)} l/m² dla roślin${gross && gross !== a.dose_net_mm ? ` • z deszczowni ustaw ok. ${n0(gross)} mm (straty)` : ''} • ${n2(area)} ha × ${n0(gross || a.dose_net_mm)} l/m² ≈ ${n0(a.m3_parcel)} m³</p>` : ''}
-      ${pol ? `<p class="irr-pol"><b>${esc(r.crop.name)}: zapotrzebowanie na nawadnianie ${esc(pol.label)}</b> – ${esc(pol.text)}. Pojedyncza dawka do ${n0(pol.max_dose_mm)} mm.</p>` : ''}
-      <p class="small muted">${esc(a.reason || '')}</p>
-      <p class="small">Nawadnianie uzupełnia retencję. Najpierw ogranicz spływ i parowanie; dawkę dostosuj do pogody i obserwacji pola.</p>
-      ${hasChart ? `<div class="chart-h"><b>Woda w glebie – 30 dni wstecz i 14 dni naprzód</b><span><i class="l-blue"></i>zapas dla korzeni <i class="l-red"></i>próg stresu</span></div>
-        <div class="chartbox small"><canvas id="irr-canvas" aria-label="Wykres zapasu wody w glebie"></canvas></div>` : ''}
-      ${events.length ? `<h3 class="h3">Plan na 14 dni</h3><ul class="irr-plan">${events.map(e => `<li><span>${DAY(e.date)}</span><b>${n0(e.net_mm)} mm</b><small>brutto ${n0(e.gross_mm ?? e.net_mm)} mm</small></li>`).join('')}</ul>` : ''}
-      ${se ? `<h3 class="h3">Woda na cały sezon</h3><div class="irr-season">
-          <div><small>Typowy rok (mediana)</small><b>${n0(se.median_mm)} mm</b><span>${n0(se.m3_ha_median)} m³/ha</span></div>
-          <div><small>Rok suchy (P80)</small><b>${n0(se.p80_mm)} mm</b><span>${n0(se.m3_parcel_p80)} m³ na działkę</span></div>
-          ${se.capacity_m3_day ? `<div><small>Wydajność źródła wody</small><b>${n1(se.capacity_m3_day)} m³/dobę</b><span>ok. ${n1(se.capacity_m3_h_10h)} m³/h przy 10 h pracy</span></div>` : ''}</div>
-        ${se.permit_text ? `<p class="note ${se.permit_required ? 'warn' : ''}">${ICONS[se.permit_required ? 'warn' : 'info']}<span>${esc(se.permit_text)}</span></p>` : ''}
-        ${se.profitability ? `<p class="note">${ICONS.info}<span>${esc(se.profitability)}</span></p>` : ''}` : ''}
+      ${a.dose_net_mm ? `<div class="irr-amt"><div><small>Dawka dla roślin</small><b>${n0(a.dose_net_mm)} mm</b><span>= ${n0(a.dose_net_mm)} l/m²</span></div>
+        <div><small>Z deszczowni (ze stratami)</small><b>${n0(gross)} mm</b><span>${n0(a.m3_per_ha)} m³/ha</span></div>
+        <div><small>Cała działka (${n2(area)} ha)</small><b>${n0(a.m3_parcel)} m³</b><span>${n2(area)} ha × ${n0(gross)} l/m²</span></div></div>` : ''}
+      ${se ? `<p class="irr-season-line">Na cały sezon: typowo <b>${n0(se.median_mm)} mm</b> (${n0(se.m3_ha_median)} m³/ha), w roku suchym <b>${n0(se.p80_mm)} mm</b> (${n0(se.m3_parcel_p80)} m³ na działkę).</p>` : ''}
     </div>`;
-  if (hasChart) {
-    const draw = () => { if (!charts.some(c => c.group === 'irr')) waterChart(el.querySelector('#irr-canvas'), ch); };
-    el.addEventListener('toggle', () => { if (el.open) draw(); });
-    if (el.open) draw();
-  }
-}
-
-function waterChart(canvas, ch) {
-  const ai = ch.analysis_index ?? ch.dates.length - 1;
-  const i0 = Math.max(0, ai - 30), iEnd = Math.min(ch.dates.length, ai + 15);
-  const idx = [...Array(iEnd - i0).keys()].map(k => k + i0);
-  const labels = idx.map(i => { const d = new Date(ch.dates[i] + 'T12:00:00Z'); return `${d.getUTCDate()}.${String(d.getUTCMonth() + 1).padStart(2, '0')}`; });
-  const today = idx.indexOf(ai);
-  addChart('irr', canvas, { type: 'line',
-    data: { labels, datasets: [
-      { label: 'Zapas wody', data: idx.map(i => i <= ai ? ch.rel_water[i] : null), borderColor: '#1f6fb2', backgroundColor: 'rgba(31,111,178,.12)', fill: true, tension: .35, pointRadius: 0, borderWidth: 3 },
-      { label: 'Prognoza z planem', data: idx.map(i => i >= ai ? (ch.rel_water_plan?.[i] ?? ch.rel_water[i]) : null), borderColor: '#1f6fb2', borderDash: [6, 5], tension: .35, pointRadius: 0, borderWidth: 2.5 },
-      ...(Array.isArray(ch.threshold) ? [{ label: 'Próg stresu', data: idx.map(i => ch.threshold[i]), borderColor: '#b42318', borderDash: [3, 4], pointRadius: 0, borderWidth: 1.5 }] : [])] },
-    options: { responsive: true, maintainAspectRatio: false, animation: false,
-      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${n0(c.parsed.y)}%` } } },
-      scales: { y: { min: 0, max: 100, ticks: { callback: (v) => v + '%', stepSize: 50 }, grid: { color: '#e7ebe5' } }, x: { ticks: { maxTicksLimit: 6, maxRotation: 0 }, grid: { display: false } } } },
-    plugins: [{ id: 'today', afterDatasetsDraw(c) {
-      if (today < 0) return;
-      const x = c.scales.x.getPixelForValue(today); const { top, bottom } = c.chartArea; const g = c.ctx;
-      g.save(); g.strokeStyle = '#1b2a1e'; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x, top); g.lineTo(x, bottom); g.stroke();
-      g.fillStyle = '#1b2a1e'; g.font = '600 11px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('dziś', x, top + 10); g.restore();
-    } }] });
 }
 
 /* ---------------- card 4: details, history, AI, sources ---------------- */

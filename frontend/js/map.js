@@ -10,8 +10,18 @@ const PL_BOUNDS = L.latLngBounds([49.0, 14.12], [54.84, 24.15]);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = (v) => (v === null || v === undefined) ? '–' : Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 0 });
 
+let outletMarkers = [];
 let parcelLayer = null, savedLayer = null, addrLayer = null, waterLayer = null, ndmiLayer = null, gpsLayer = null, gpsWatch = null;
 let currentView = 'water', report = null, ndmiInfo = null;
+
+// Map symbols (flow arrows, outlet points, labels) shrink when zooming out and grow when zooming in, so that the
+// parcel stays readable at every scale: factor 1 at zoom 16, halved every 2 zoom levels (0.3–1.3).
+function scaleSymbols(ctx) {
+  const k = Math.max(0.3, Math.min(1.3, Math.pow(2, (ctx.map.getZoom() - 16) / 2)));
+  ctx.el.style.setProperty('--sym', k.toFixed(2));
+  ctx.el.classList.toggle('sym-small', k < 0.5);
+  outletMarkers.forEach(m => m.setRadius(Math.max(3, 7 * k)).setStyle({ weight: Math.max(1, 2 * k) }));
+}
 
 export function createMap(el, onClick) {
   const map = L.map(el, { zoomControl: false, maxZoom: 19, zoomSnap: 0.25, zoomDelta: 1, maxBoundsViscosity: 1.0, attributionControl: true });
@@ -44,6 +54,7 @@ export function createMap(el, onClick) {
     document.querySelectorAll('[data-basemap]').forEach(b => { b.textContent = map.hasLayer(orto) ? 'Zdjęcia lotnicze (Esri)' : 'Mapa poglądowa'; });
   };
   map.on('zoomend', syncBase);
+  map.on('zoomend', () => scaleSymbols(ctx));
   map.on('click', (e) => onClick && onClick(e.latlng));
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
   fitPoland(ctx);
@@ -211,11 +222,12 @@ export function showAnalysis(ctx, r) {
   report = r; ndmiInfo = null;
   const terr = r.step1_assessment.terrain || {};
   waterLayer = L.layerGroup();
+  outletMarkers = [];
   const feats = terr.features?.features || [];
   if (feats.length) {
     L.geoJSON(terr.features, {
       style: f => STY[f.properties.kind] || {},
-      pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#e2553b', fillOpacity: 1 }),
+      pointToLayer: (f, ll) => { const m = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#e2553b', fillOpacity: 1 }); outletMarkers.push(m); return m; },
       onEachFeature: (f, layer) => {
         const p = f.properties;
         layer.bindPopup(p.kind === 'depression' ? `<b>Naturalne zagłębienie</b><br>pow. ok. ${n0(p.area_m2)} m², głęb. do ${p.max_depth_m} m<br>pojemność ok. ${n0(p.volume_m3)} m³ – miejsce na retencję`
@@ -233,6 +245,7 @@ export function showAnalysis(ctx, r) {
   if (terr.downslope_azimuth_deg !== null && terr.downslope_azimuth_deg !== undefined && (terr.slope_mean_pct ?? 0) >= 0.3) {
     flowArrows(r.parcel, terr.downslope_azimuth_deg).forEach(m => m.addTo(waterLayer));
   }
+  scaleSymbols(ctx);
   ndmiLayer = buildNdmi(r);
   const nb = document.querySelector('.map-tabs [data-view="ndmi"]');
   if (nb) { nb.disabled = !ndmiLayer; nb.title = ndmiLayer ? '' : 'Brak aktualnego bezchmurnego zdjęcia Sentinel-2 dla tej działki'; }

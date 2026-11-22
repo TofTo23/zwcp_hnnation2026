@@ -58,8 +58,6 @@ export const api = {
   prepare: (parcelId, date) => call('/api/prepare', { method: 'POST', body: JSON.stringify({ parcel_id: parcelId, date: date || null }) }, 30000),
   // body.compaction: 'none' | 'moderate' | 'strong' – soil compaction declared by the farmer
   analyze: (body) => call('/api/analyze', { method: 'POST', body: JSON.stringify({ compaction: 'none', ...body }) }, 90000),
-  report: (id) => call('/api/reports/' + encodeURIComponent(id)),
-  reports: () => call('/api/reports'),
   observations: (pid) => call('/api/observations/' + encodeURIComponent(pid)),
   addObservations: (pid, observations) => call('/api/observations/' + encodeURIComponent(pid), { method: 'POST', body: JSON.stringify({ observations }) }),
   clearObservations: (pid) => call('/api/observations/' + encodeURIComponent(pid), { method: 'DELETE' }),

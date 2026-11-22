@@ -1,16 +1,8 @@
-// Parcel outlines kept in memory and in this browser (localStorage): a parcel chosen once is shown again on the
-// map, found again by a click inside it or by its number without asking the cadastral service (ULDK) again.
-const KEY = 'hydroplon.parcels';
+// Parcel outlines kept only in the memory of this page (nothing is written to the browser's storage): a parcel
+// chosen once in this session is shown again on the map and found again by a click inside it or by its number
+// without asking the cadastral service (ULDK) again. Reloading the page forgets them.
 const MAX = 60;
 const mem = new Map();
-
-function readStore() {
-  try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; }
-}
-function writeStore() {
-  try { localStorage.setItem(KEY, JSON.stringify([...mem.values()].slice(-MAX))); } catch { /* quota / private mode */ }
-}
-readStore().forEach(p => { if (p && p.id && p.geometry) mem.set(p.id, p); });
 
 const slim = (p) => ({ id: p.id, voivodeship: p.voivodeship, county: p.county, commune: p.commune, region: p.region,
   parcel: p.parcel, area_ha: p.area_ha, geometry: p.geometry, saved: Date.now() });
@@ -20,7 +12,6 @@ export function remember(p) {
   mem.delete(p.id); // keep the newest last
   mem.set(p.id, slim(p));
   while (mem.size > MAX) mem.delete(mem.keys().next().value);
-  writeStore();
 }
 
 export const all = () => [...mem.values()];

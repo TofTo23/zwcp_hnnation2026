@@ -17,7 +17,6 @@
 <header class="topbar topbar-simple">
   <a class="brand" href="./" data-home aria-label="HydroPlon – strona startowa"><span class="brand-ico" data-ico="drop"></span>HydroPlon</a>
   <span class="tagline">Asystent retencji wody dla rolników</span>
-  <button type="button" class="btn-text" data-act="saved"><span data-ico="bookmark"></span>Zapisane raporty</button>
 </header>
 
 <!-- ============ top bar (result screen) ============ -->
@@ -48,6 +47,10 @@
       <div class="f-col f-crop">
         <label for="home-crop">Uprawa (opcjonalnie)</label>
         <select id="home-crop" class="sel"></select>
+      </div>
+      <div class="f-col f-date">
+        <label for="home-date">Data analizy</label>
+        <input type="date" id="home-date">
       </div>
       <button type="submit" class="btn btn-primary btn-lg" id="home-run"><span data-ico="drop"></span>Sprawdź wodę na działce</button>
       <p class="hint f-full">Numer działki znajdziesz w ewidencji gruntów lub dokumentach gospodarstwa – wpisz go z nazwą obrębu albo pełny identyfikator (np. 040301_2.0010.273/12).
@@ -104,6 +107,9 @@
         <div id="pick-facts" class="pick-facts"></div>
         <label for="pick-crop">Uprawa (opcjonalnie)</label>
         <select id="pick-crop" class="sel"></select>
+        <label for="pick-date">Data analizy</label>
+        <input type="date" id="pick-date">
+        <p class="hint">Domyślnie dziś; dowolny dzień z ostatnich 10 lat to analiza archiwalna.</p>
         <button type="button" class="btn btn-primary btn-lg btn-block" id="pick-run" disabled>Sprawdź wilgotność gleby</button>
         <div class="progress hidden" id="pick-progress" aria-live="polite"></div>
         <div class="error hidden" id="pick-error" role="alert"></div>
@@ -121,15 +127,16 @@
         <div class="map-card" id="res-map-slot">
           <div class="map-tabs" role="radiogroup" aria-label="Widok mapy">
             <button type="button" role="radio" data-view="water" aria-checked="true">Spływ wody</button>
-            <button type="button" role="radio" data-view="ndmi" aria-checked="false">Wilgotność gleby</button>
             <button type="button" role="radio" data-view="soil" aria-checked="false">Kategorie gleb</button>
           </div>
           <div class="map-north" aria-hidden="true"><b>N</b><span data-ico="north"></span></div>
+          <button type="button" class="map-chip chip-wide" id="btn-wide" aria-pressed="false" title="Powiększ mapę na prawie cały ekran"><span data-ico="expand"></span><span>Powiększ mapę</span></button>
           <div class="map-chip chip-bl" id="res-parcel-chip"></div>
           <div class="map-chip dark chip-br" data-basemap>Zdjęcia lotnicze (Esri)</div>
         </div>
         <div class="map-legend" id="map-legend" aria-live="polite"></div>
       </div>
+      <button type="button" class="res-rail" id="res-rail" aria-label="Pokaż karty wyników"><span data-ico="arrowLeft"></span><span>Wyniki</span></button>
       <div class="res-cards" id="res-cards">
         <section class="card c-state" id="card-state" aria-label="1. Stan wody"></section>
         <section class="card c-retain" id="card-retain" aria-label="2. Jak zatrzymać wodę"></section>
@@ -165,8 +172,8 @@
     <div class="fc-top"><span class="fc-count" id="fc-count"></span><button type="button" class="fc-close" id="fc-close" aria-label="Zamknij">×</button></div>
     <div class="fc-card" id="fc-card"></div>
     <div class="fc-nav">
-      <button type="button" class="btn btn-ghost" id="fc-prev" aria-label="Poprzedni sposób"><span data-ico="arrowLeft"></span>Poprzedni</button>
-      <button type="button" class="btn btn-ghost" id="fc-next" aria-label="Następny sposób">Następny<span data-ico="arrowRight"></span></button>
+      <button type="button" class="fc-arrow" id="fc-prev" aria-label="Poprzedni sposób"><span data-ico="arrowLeft"></span></button>
+      <button type="button" class="fc-arrow" id="fc-next" aria-label="Następny sposób"><span data-ico="arrowRight"></span></button>
     </div>
   </div>
 </div>
