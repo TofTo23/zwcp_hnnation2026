@@ -490,10 +490,7 @@ function renderField(rep) {
       <div class="map-chip chip-tl">Spływ wody</div>
       <button type="button" class="map-chip chip-br fm-full" id="fm-full">${ICONS.expand}<span>Pełny ekran</span></button>
       <button type="button" class="map-round chip-gps" id="fm-gps" aria-pressed="false" title="Moja pozycja" aria-label="Moja pozycja">${ICONS.gps}</button></div></section>
-    <section class="fm-card fm-plan" id="fm-plan-card"><details class="c-irr" id="fm-irr" open></details>
-    </section>
-    <nav class="fm-bottom"><button type="button" class="btn btn-ghost" id="fm-plan">Plan podlewania</button>
-      <button type="button" class="btn btn-primary" data-act="print">${ICONS.download}Raport PDF</button></nav>`;
+    <nav class="fm-bottom fm-bottom-one"><button type="button" class="btn btn-primary" data-act="print-short">${ICONS.download}Raport PDF</button></nav>`;
   renderFieldMeasures(rep);
   moveMap(mapCtx, $('#field-map-slot'));
   setMapView(mapCtx, 'water');
@@ -509,12 +506,6 @@ function renderField(rep) {
     slot.classList.toggle('fs', on); document.body.classList.toggle('no-scroll', on);
     $('#fm-full span').textContent = on ? 'Zamknij' : 'Pełny ekran';
     setTimeout(() => { mapCtx.map.invalidateSize(); refitParcel(mapCtx, 18); }, 60);
-  });
-  // irrigation plan in place of the former soil compaction choice; the bottom button jumps to it
-  renderIrrigation($('#fm-irr'), rep);
-  $('#fm-plan').addEventListener('click', () => {
-    $('#fm-irr').open = true;
-    $('#fm-plan-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 }
 

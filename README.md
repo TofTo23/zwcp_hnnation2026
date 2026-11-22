@@ -114,8 +114,8 @@ tabele KBW i 10 sezonów) są w eksporcie JSON.
 **Tryb Mobilny (telefon, z kodu QR, bez instalacji).** Działka i uprawa, „Zapisano z QR”, ryzyko suszy (np.
 „NISKIE (64/100)”, „Brak opadu od 14 dni”), **„Co zrobić na tym polu”: 3 najważniejsze sposoby na zatrzymanie
 wody + lista rozwijana z pozostałymi; dotknięcie otwiera fiszki** (przesuwanie palcem między fiszkami, „Oznacz jako
-zrobione”). Mapa z pozycją GPS („Tu jesteś”) i trybem pełnoekranowym, **plan podlewania** (dawka dla uprawy,
-przeliczenie na m³, woda na sezon), a na dole „Plan podlewania” i „Raport PDF”. Kod QR zawiera tylko numer działki,
+zrobione”). Mapa z pozycją GPS („Tu jesteś”) i trybem pełnoekranowym, a na dole przycisk „Raport PDF” – krótki raport
+(stan wody, jak zatrzymać wodę, nawadnianie), taki sam jak z ekranu wyniku. Kod QR zawiera tylko numer działki,
 uprawę i datę analizy. Ten sam kod odczytuje aplikacja mobilna Flutter (`mobile/`).
 Do testów z telefonem uruchom serwer z `.\run.ps1 -Lan`.
 
@@ -179,7 +179,7 @@ API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {
 - **Mapa – 2 widoki**: „Spływ wody” (strzałki kierunku spływu, zagłębienia z pojemnością, spływ, odpływ) i
   „Kategorie gleb” (IUNG); legenda pod mapą, symbole skalowane z powiększeniem, tryb powiększonej mapy.
 - **Tryb Mobilny**: kod QR → raport na telefonie, GPS na tle działki, 3 najważniejsze sposoby zatrzymania wody +
-  lista pozostałych, fiszki z opisem i „dlaczego działa”, plan podlewania.
+  lista pozostałych, fiszki z opisem i „dlaczego działa”, krótki raport PDF.
 - **Mobilnie**: responsywny układ, PWA (manifest, service worker), cele dotykowe ≥ 48 px.
 
 ## 4. Architektura

@@ -513,6 +513,7 @@ tr.drought td { background: #fff4e8; }
 .fm-obs > summary { display: flex; justify-content: space-between; align-items: center; min-height: 44px; color: var(--blue); font-weight: 600; }
 .fm-obs form { display: grid; gap: .4rem; }
 .fm-bottom { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3000; display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; padding: .7rem max(.9rem, calc((100% - 480px) / 2 + .9rem)) calc(.7rem + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--border); }
+.fm-bottom-one { grid-template-columns: 1fr; }
 .fm-bottom .btn { min-height: 52px; border-color: var(--green); color: var(--green-d); }
 .fm-bottom .btn-primary { color: #fff; }
 
