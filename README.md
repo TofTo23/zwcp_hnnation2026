@@ -80,8 +80,8 @@ trzyma w pamięci strony** (do 60 działek, nic nie jest zapisywane w przegląda
 widoczne na mapie, a kliknięcie w taką działkę albo wpisanie jej numeru nie wymaga ponownego zapytania do ULDK. Mapa nie pozwala oddalić się dalej niż do widoku
 całej Polski (z szerszym pasem krajów sąsiednich, żeby obszary przygraniczne były dobrze widoczne).
 
-**Wynik – mapa i trzy karty.** U góry: logo (powrót na stronę startową), numer działki, uprawa (przycisk z ikoną
-otwiera listę upraw), „Sprawdź wilgotność gleby” i trzy kwadratowe przyciski z ikonami (podpis pokazuje się po
+**Wynik – mapa i trzy karty.** U góry: logo (powrót na stronę startową), **„Wyszukaj ponownie”** (wraca do
+wyszukiwania działki z wpisaną bieżącą działką, uprawą i datą) i trzy kwadratowe przyciski z ikonami (podpis pokazuje się po
 najechaniu): **„Analiza szczegółowa”**, **„Pobierz raport PDF”** i **„Otwórz w telefonie (kod QR)”**. Mapa ma dwa widoki: **Spływ wody**
 (strzałki kierunku spływu z NMT, zagłębienia z pojemnością w m³, linie spływu, punkty odpływu) i **Kategorie gleb**
 (IUNG-PIB); pod mapą legenda z jednym zdaniem objaśnienia. Strzałki, punkty odpływu i etykiety zmniejszają się przy

@@ -128,7 +128,6 @@ function chipsHtml() {
 function syncCrop() {
   PICKERS.forEach(s => { $(s).innerHTML = chipsHtml(); });
   const id = state.crop || DEFAULT_CROP;
-  $('#tb-crop').innerHTML = `<span class="cc-ico">${cropIcon(id)}</span><span class="tb-crop-n">${esc(cropName(id))}</span>${ICONS.chev}`;
 }
 function setCrop(id, fromTop) {
   const changed = id !== state.crop;
@@ -157,7 +156,6 @@ document.addEventListener('click', (e) => {
   if (inSheet) closeCropSheet();
   setCrop(chip.dataset.crop, inSheet && cropFromTop);
 });
-$('#tb-crop').addEventListener('click', () => openCropSheet(true));
 $('#crop-close').addEventListener('click', closeCropSheet);
 $('#crop-sheet').addEventListener('click', (e) => { if (e.target.id === 'crop-sheet') closeCropSheet(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#crop-sheet').classList.contains('hidden')) closeCropSheet(); });
@@ -285,18 +283,6 @@ $('#btn-gps').addEventListener('click', () => {
 });
 $('#pick-run').addEventListener('click', () => runAnalysis('pick'));
 
-// result top bar: another parcel number, other crop, re-run
-$('#tb-form').addEventListener('submit', async (ev) => {
-  ev.preventDefault();
-  const q = $('#tb-q').value.trim(); if (q.length < 3 || (state.parcel && (q === state.parcel.id))) { runAnalysis('res'); return; }
-  try {
-    const list = await findParcels(q);
-    const go = (p) => { setParcel(p); runAnalysis('res'); };
-    if (list.length === 1) go(list[0]);
-    else { const box = document.createElement('div'); box.className = 'results'; choiceList(box, list, (p) => { $('#dlg').close(); go(p); }, 'Znaleziono kilka działek:'); $('#dlg-body').replaceChildren(box); $('#dlg').showModal(); }
-  } catch (e) { showError('res', e.message); }
-});
-$('#tb-run').addEventListener('click', () => runAnalysis('res'));
 
 /* ---------------- analysis ---------------- */
 const STEPS = ['Pobieram granice działki (ULDK GUGiK)…', 'Analizuję 10 lat opadów i temperatur IMGW…', 'Sprawdzam radar Sentinel-1…',
@@ -318,14 +304,14 @@ async function runAnalysis(where = 'res') {
   if (!state.parcel || running) return;
   if (!state.crop) { state.crop = DEFAULT_CROP; syncCrop(); }
   running = true; showError(where, '');
-  $$('#home-run, #pick-run, #tb-run').forEach(b => { b.disabled = true; });
+  $$('#home-run, #pick-run').forEach(b => { b.disabled = true; });
   const stop = startProgress(where);
   try {
     const rep = await api.analyze({ parcel_id: state.parcel.id, crop: state.crop, date: state.date, compaction: state.compaction });
     stop(); showReport(rep);
   } catch (e) { stop(); showError(where, e.message); if (FIELD) renderFieldError(e.message); } finally {
     running = false;
-    $$('#home-run, #tb-run').forEach(b => { b.disabled = false; });
+    $('#home-run').disabled = false;
     $('#pick-run').disabled = !state.parcel;
   }
 }
@@ -342,7 +328,7 @@ function showReport(rep) {
   state.parcel = { ...rep.parcel }; state.crop = rep.crop.id; state.compaction = rep.step1_assessment?.soil?.compaction?.level || 'none';
   P.remember(rep.parcel); showSaved(mapCtx, P.all(), rep.parcel.id);
   syncCrop();
-  $('#tb-q').value = `${rep.parcel.region} ${rep.parcel.parcel}`;
+  $('#home-q').value = `${rep.parcel.region} ${rep.parcel.parcel}`; // "Wyszukaj ponownie" starts from this parcel
   const cls = Object.keys(rep.step1_assessment?.soil?.bonitation?.classes || rep.landuse?.soil_classes || {});
   $('#res-parcel-chip').textContent = `Działka ${rep.parcel.parcel} • ${rep.parcel.area_ha.toLocaleString('pl-PL', { maximumFractionDigits: 2 })} ha${cls.length ? ` • Klasa ${cls.join(' / ')}` : ''}`;
   renderState($('#card-state'), rep);

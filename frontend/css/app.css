@@ -88,9 +88,7 @@ body[data-view="result"] .topbar-result { display: flex; }
 .brand-ico svg { width: 1.35em; height: 1.35em; }
 .tagline { color: var(--muted); font-size: .92rem; margin-left: 1.2rem; }
 .topbar-simple .btn-text { margin-left: auto; }
-.tb-search { position: relative; flex: 1 1 260px; max-width: 300px; margin-left: 1.2rem; }
-.tb-search input { padding-left: 2.4rem; background: #f6f7f5; }
-#tb-crop { flex: 0 1 190px; width: auto; }
+.tb-again { margin-left: auto; }
 .topbar-result .btn { min-height: 46px; }
 /* square icon buttons; the label shows on hover / keyboard focus */
 .tb-icons { display: flex; gap: .5rem; }
@@ -528,7 +526,6 @@ dialog .c-irr { box-shadow: none; border: 0; padding: 0; }
 /* ---------------- responsive ---------------- */
 @media (max-width: 1100px) {
   .topbar-result { flex-wrap: wrap; }
-  .tb-search { max-width: none; margin-left: 0; order: 5; flex-basis: 100%; }
 }
 @media (max-width: 980px) {
   .res-grid { grid-template-columns: minmax(0, 1fr); }
@@ -549,7 +546,6 @@ dialog .c-irr { box-shadow: none; border: 0; padding: 0; }
   .leaflet-control-scale { display: none; }
   .m-corner { white-space: normal; max-width: 6.2rem; text-align: right; } /* narrow map: the scale bar would cover the attribution */
   .brand { font-size: 1.25rem; }
-  #tb-crop { flex: 1 1 140px; }
   .topbar-result .btn { flex: 1 1 auto; padding: .5rem .7rem; font-size: .9rem; }
   .topbar-result .btn-icon { flex: none; padding: 0; }
   .page-home, .page-pick { padding: 1.4rem 1rem 2.4rem; }
