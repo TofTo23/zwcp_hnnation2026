@@ -37,28 +37,34 @@ Szczegóły w osobnych dokumentach: [metodyka i jakość danych](docs/metodyka.m
 
 ## 1. Szybki start
 
-**Windows (zalecane dla jury)** – wymagany Python 3.11+ (testowano 3.12). W katalogu repozytorium:
+Wybierz jeden sposób – od najprostszego:
+
+### A. W przeglądarce, bez instalacji (GitHub Codespaces)
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/TofTo23/zwcp_hnnation2026?quickstart=1)
+
+Kliknij przycisk (wymagane konto GitHub) i zatwierdź **Create codespace**. Po ok. 2–3 min instalacji aplikacja
+uruchamia się sama i otwiera w nowej karcie. Jeśli karta się nie otworzy: zakładka **Ports** → port 8000
+„HydroPlon” → ikona globusa. Darmowy limit GitHub to 60 godzin miesięcznie na konto.
+
+### B. Gotowy obraz Dockera (jedno polecenie)
+
+```bash
+docker run -p 8000:8000 ghcr.io/tofto23/zwcp_hnnation2026
+```
+
+Otwórz **http://localhost:8000**. Obraz buduje GitHub Actions przy każdej zmianie na `main` – nic nie kompiluje się
+lokalnie. Budowanie z kodu: `docker compose up --build`.
+
+### C. Windows z Pythonem
+
+Wymagany Python 3.11+ (testowano 3.12). W katalogu repozytorium:
 
 ```powershell
 .\run.ps1
 ```
 
-Skrypt tworzy `.venv`, instaluje zależności i uruchamia serwer. Otwórz **http://127.0.0.1:8000** w dowolnej
-przeglądarce (Chrome, Edge, Firefox, Safari, Opera). Przetworzone dane (archiwum IMGW, SoilGrids, progi KBW, model AI)
-są w repozytorium – nic nie trzeba pobierać.
-
-**Test z telefonem** (kod QR z wyniku): uruchom `.\run.ps1 -Lan` i otwórz stronę pod adresem komputera w sieci Wi-Fi
-wypisanym w konsoli (np. `http://192.168.1.20:8000`).
-
-**Docker (Linux/serwer)**
-
-```bash
-docker compose up --build    # http://localhost:8000
-```
-
-**W internecie (Render, plan darmowy)** – plik [`render.yaml`](render.yaml) opisuje usługę zbudowaną z `Dockerfile`.
-W Render: **New + → Blueprint**, wybierz to repozytorium i zatwierdź. Darmowa usługa usypia się po 15 min bez ruchu –
-pierwsze wejście po przerwie trwa ok. minuty.
+Skrypt tworzy `.venv`, instaluje zależności i uruchamia serwer: **http://127.0.0.1:8000**.
 
 <details>
 <summary>Uruchomienie ręczne (bez skryptu)</summary>
@@ -70,6 +76,13 @@ python -m venv .venv
 ```
 
 </details>
+
+We wszystkich sposobach przetworzone dane (archiwum IMGW, SoilGrids, progi KBW, model AI) są w repozytorium – nic
+nie trzeba pobierać. Pierwsza analiza nowej działki trwa ok. 7–10 s (dane pobierane na żywo z IMGW, GUGiK,
+Copernicus), kolejne 1–3 s.
+
+**Test z telefonem** (kod QR z wyniku): przy sposobie C uruchom `.\run.ps1 -Lan` i otwórz stronę pod adresem
+komputera w sieci Wi-Fi wypisanym w konsoli (np. `http://192.168.1.20:8000`).
 
 **Aplikacja mobilna Flutter** (`mobile/`): plik APK buduje GitHub Actions przy każdej zmianie w `mobile/`
 (artefakt `hydroplon-mobile-apk` w zakładce Actions). Lokalnie: `cd mobile && flutter pub get && flutter build apk`.
