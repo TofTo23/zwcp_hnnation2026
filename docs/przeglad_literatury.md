@@ -60,11 +60,11 @@ wynika i co konkretnie zmieniamy. Liczby pochodzą z abstraktów; przed cytowani
 
 | # | Zmiana | Dane | Zysk | Nakład |
 |---|---|---|---|---|
-| 1 | ✅ **Wdrożone**: zagęszczenie gleby – pole w „Zaawansowanych opcjach analizy” (brak / umiarkowane / silne) + DF Saxton–Rawls 1,1/1,2 (mniejsze TAW i Ks) + grupa hydrologiczna gorsza o ½ / 1 (NEH-630 rozdz. 7) + p niższe o 0,05/0,10 (LLWR) + rekomendacja agrotechniczna – README pkt 6 | brak nowych – wejście rolnika | ocena „twardości” gleby wprost w zaleceniach | mały |
-| 2 | ✅ **Wdrożone**: klasa bonitacyjna z EGiB (KIEG) jako poprawka retencji działki w granicach przedziału kategorii IUNG; klasa na karcie działki i w raporcie – README pkt 6 | już pobierane (KIEG) | szczegółowość działkowa zamiast 1 km | mały |
+| 1 | **Wdrożone**: zagęszczenie gleby – pole w „Zaawansowanych opcjach analizy” (brak / umiarkowane / silne) + DF Saxton–Rawls 1,1/1,2 (mniejsze TAW i Ks) + grupa hydrologiczna gorsza o ½ / 1 (NEH-630 rozdz. 7) + p niższe o 0,05/0,10 (LLWR) + rekomendacja agrotechniczna – README pkt 6 | brak nowych – wejście rolnika | ocena „twardości” gleby wprost w zaleceniach | mały |
+| 2 | **Wdrożone**: klasa bonitacyjna z EGiB (KIEG) jako poprawka retencji działki w granicach przedziału kategorii IUNG; klasa na karcie działki i w raporcie – README pkt 6 | już pobierane (KIEG) | szczegółowość działkowa zamiast 1 km | mały |
 | 3 | Realistyczne efekty praktyk retencyjnych w mm i % (międzyplony, materia organiczna, regulowany odpływ) | literatura powyżej | wiarygodność rekomendacji | mały |
 | 4 | EU-SoilHydroGrids 250 m (FC, WP, Ks, 7 głębokości) zamiast SoilGrids 1 km + PTF | ESDAC (rejestracja, wycinek PL) | dokładniejsze TAW i spływ; nowe cechy dla hybrydy | średni |
-| 5 | ✅ **Wdrożone**: asymilacja wilgotności z Sentinel-1 (RTC 10 m, detekcja zmian, SWI, kontrola jakości) do bilansu – README pkt 6 | Planetary Computer (bez konta) | start bilansu z obserwowanego stanu działki | średni |
+| 5 | **Wdrożone**: asymilacja wilgotności z Sentinel-1 (RTC 10 m, detekcja zmian, SWI, kontrola jakości) do bilansu – README pkt 6 | Planetary Computer (bez konta) | start bilansu z obserwowanego stanu działki | średni |
 | 6 | Fazy rozwoju i Kc z Sentinel-2 (HR-VPP / krzywa NDVI) | Sentinel-2 (już pobierane), HR-VPP | trafniejsze zapotrzebowanie w fazach krytycznych (np. tuberyzacja) | średni |
 | 7 | Podsiąk kapilarny dla dolin i gleb organicznych | Mapa hydrogeologiczna PIG-PIB | mniej fałszywych zaleceń nawadniania na glebach z płytką wodą | średni |
 | 8 | Straty plonu ziemniaka od długości stresu (3,1–3,4 % na dzień) | literatura | lepsza ekonomia nawadniania | mały |
