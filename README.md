@@ -8,10 +8,10 @@ z ostatnich 10 lat pojawia się po ok. 7–10 s (kolejne analizy tej samej dzia�
 
 | | Co dostaje rolnik |
 |---|---|
-| 💧 **Stan wody dziś** | ryzyko suszy (kolor, ikona, tekst), wskaźnik „Zapas wody w glebie” 0–100 i przyczyny w liczbach |
-| 🌾 **Jak zatrzymać wodę** | 3 sposoby dobrane do pory roku (np. listopad: ściernisko na zimę, zastawki, obornik do 30 XI) – każdy jako fiszka: co zrobić, korzyść w liczbach, dlaczego działa |
-| 🚿 **Nawadnianie** | ile wody: dawka w mm, z deszczowni (ze stratami), m³ na działkę i na cały sezon – zależnie od uprawy |
-| 📱 **Na polu** | kod QR otwiera wynik na telefonie (tryb mobilny w przeglądarce lub aplikacja Flutter) |
+| **Stan wody dziś** | ryzyko suszy (kolor, ikona, tekst), wskaźnik „Zapas wody w glebie” 0–100 i przyczyny w liczbach |
+| **Jak zatrzymać wodę** | 3 sposoby dobrane do pory roku (np. listopad: ściernisko na zimę, zastawki, obornik do 30 XI) – każdy jako fiszka: co zrobić, korzyść w liczbach, dlaczego działa |
+| **Nawadnianie** | ile wody: dawka w mm, z deszczowni (ze stratami), m³ na działkę i na cały sezon – zależnie od uprawy |
+| **Na polu** | kod QR otwiera wynik na telefonie (tryb mobilny w przeglądarce lub aplikacja Flutter) |
 
 Aplikacja działa **bez logowania, bez bazy danych i bez zapisywania czegokolwiek w przeglądarce**. Każda liczba ma
 źródło (IMGW, GUGiK, IUNG-PIB, Copernicus, NASA POWER), a brak danych to komunikat, nie zgadywanie.
