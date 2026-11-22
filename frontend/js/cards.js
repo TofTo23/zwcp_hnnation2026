@@ -186,7 +186,7 @@ function qualityCard(r) {
   const host = (url) => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return ''; } };
   return `<details class="card det-card det-wide dq-card"><summary><div class="dc-head"><div><h2>Źródła danych, aktualność i niepewność ${infoTip(q.method)}</h2>
       <p class="small muted">Skąd pochodzą dane, z jakiego dnia, jak są dokładne i jak bardzo można im ufać – kliknij, aby rozwinąć</p></div>
-      ${u ? `<span class="risk ${u.level === 'niska' ? 'r-low' : u.level === 'umiarkowana' ? 'r-mid' : 'r-high'}">Niepewność wyniku: ${esc(u.level)}</span>` : ''}<span class="c-chev">${ICONS.chev}</span></div></summary>
+      <span class="c-chev">${ICONS.chev}</span></div></summary>
     ${u ? `<p class="dq-unc">${esc(u.text)}</p>` : '<p class="dq-unc">Nie można oszacować niepewności – za mało wskaźników.</p>'}
     <div class="tbl-wrap"><table class="dq-tbl"><thead><tr><th>Źródło</th><th>Dane</th><th>Dane z dnia</th><th>Wiek</th><th>Dokładność</th><th>Jakość</th></tr></thead><tbody>
       ${q.sources.map(s => `<tr class="${s.status === 'ok' ? '' : 'dq-off'}"><td><b>${esc(s.name)}</b>${s.url ? `<br><a class="link small" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(host(s.url))}</a>` : ''}</td>

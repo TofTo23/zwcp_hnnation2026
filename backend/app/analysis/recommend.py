@@ -206,6 +206,35 @@ def _season(rec: dict, month: int) -> None:
                      "step": tip or meta.get("later") or rec.get("when") or ""}
 
 
+def merge_warnings(warnings) -> list[dict]:
+    """IMGW warnings of the same kind (e.g. hydrological drought for several river sections) merged into one.
+    IMGW areas look like "wielkopolskie, Warta środkowa od Wełny do Noteci, susza hydrologiczna" – they are split
+    into voivodeship and river sections, without repeating the event name.
+    Returns [{"event", "regions": {voivodeship: [sections]}, "areas": [...], "text", "description"}]."""
+    out: dict[str, dict] = {}
+    for w in warnings or []:
+        ev = (w.get("event") or "ostrzeżenie").strip()
+        g = out.setdefault(ev.lower(), {"event": ev, "regions": {}, "areas": [], "description": w.get("description")})
+        for a in w.get("areas", []) or []:
+            parts = [x.strip() for x in str(a).split(",") if x.strip() and x.strip().lower() != ev.lower()]
+            if not parts:
+                continue
+            region, secs = parts[0], parts[1:]
+            lst = g["regions"].setdefault(region, [])
+            for x in secs:
+                if x not in lst:
+                    lst.append(x)
+            if str(a) not in g["areas"]:
+                g["areas"].append(str(a))
+    for g in out.values():
+        chunks = []
+        for reg, secs in g["regions"].items():
+            shown = ", ".join(secs[:3]) + (f" i {len(secs) - 3} innych odcinków" if len(secs) > 3 else "")
+            chunks.append(f"{reg}: {shown}" if secs else reg)
+        g["text"] = "; ".join(chunks)
+    return list(out.values())
+
+
 def top_measures(recs: dict, n: int = 3) -> list[dict]:
     """2–3 key non-irrigation measures. Measures that can be done in the current agricultural period come
     first (the farmer can act now); if fewer than n fit, the most important remaining measures are added
@@ -644,11 +673,11 @@ def build(ctx: dict) -> dict:
             ref="Sentinel-2 L2A; Gao 1996 (NDWI/NDMI).",
             feature="ndmi_grid",
         ))
-    for w in hydro.get("warnings", []):
+    for w in merge_warnings(hydro.get("warnings", [])):  # one entry per kind of warning
         recs["monitoring"].append(_r(
             "monitoring", 1, f"Ostrzeżenie IMGW: {w.get('event')}",
             "Ogranicz pobór wód powierzchniowych; przygotuj się na ograniczenia w dostępności wody do nawadniania.",
-            "; ".join(w.get("areas", [])) + f". {w.get('description') or ''}",
+            w["text"] + f". {w.get('description') or ''}",
             ref="IMGW-PIB – ostrzeżenia hydrologiczne (API danych publicznych).",
         ))
     heat = ctx.get("heat") or {}

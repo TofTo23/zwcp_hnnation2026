@@ -23,7 +23,7 @@ from .ml import forecaster
 from .sources import imgw, landuse, openmeteo, power, sentinel, sentinel1, soil, terrain, uldk
 
 HORIZON = 14
-REPORT_VERSION = "report-v21"  # bump when analysis logic changes (invalidates cached reports)
+REPORT_VERSION = "report-v23"  # bump when analysis logic changes (invalidates cached reports)
 STAGE_LABEL = {-2: "okres jesienno-zimowy (uprawa ozima)", -1: "poza sezonem wegetacji uprawy"}
 
 
@@ -659,8 +659,9 @@ def _causes(spi30, spi90, et0_30, et0_pct, prof, iung, wbs, crop, runoff_y, hwar
             c.append(f"Duże zapotrzebowanie uprawy na wodę w fazie: {wbs['stage_name']}.")
     if runoff_y and runoff_y >= 15:
         c.append(f"Straty wody przez spływ powierzchniowy: średnio ok. {runoff_y:.0f} mm/rok.")
-    for w in hwarn or []:
-        c.append(f"IMGW: {w.get('event')} w regionie ({'; '.join(w.get('areas', []))[:120]}).")
+    # one sentence per kind of warning, even if IMGW issued it for several river sections
+    for w in recommend.merge_warnings(hwarn):
+        c.append(f"IMGW: {w['event'].lower()} w regionie ({w['text']}).")
     if not c and situation.get("level") == "ok":
         c.append("Opady i zapasy wody w glebie w granicach normy – brak czynników niedoboru.")
     return c

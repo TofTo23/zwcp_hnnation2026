@@ -89,10 +89,10 @@ body[data-view="result"] .topbar-result { display: flex; }
 .fm-brand .brand-logo { height: 32px; }
 .tagline { color: var(--muted); font-size: .92rem; margin-left: 1.2rem; }
 .topbar-simple .btn-text { margin-left: auto; }
-.tb-again { margin-left: auto; }
+.tb-again { margin-left: 1rem; } /* next to the logo; icon buttons on the right */
 .topbar-result .btn { min-height: 46px; }
 /* square icon buttons; the label shows on hover / keyboard focus */
-.tb-icons { display: flex; gap: .5rem; }
+.tb-icons { display: flex; gap: .5rem; margin-left: auto; }
 .btn-icon { width: 46px; height: 46px; min-height: 46px; padding: 0; position: relative; }
 .btn-icon svg { width: 20px; height: 20px; }
 .btn-icon[data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); right: 0; z-index: 1500; display: none;
@@ -235,6 +235,7 @@ body.map-wide .res-cards { grid-template-columns: repeat(auto-fit, minmax(400px,
 .lg-arrow { color: #2b8fd6; display: inline-flex; transform: rotate(45deg); }
 .lg-cls { color: var(--muted); }
 .lg-zero { color: var(--muted); font-weight: 400; }
+.lg-on { color: var(--text); font-weight: 800; }
 .res-progress { margin-bottom: 1rem; }
 #res-error { margin-bottom: 1rem; }
 .res-cards { display: grid; gap: .9rem; min-width: 0; }

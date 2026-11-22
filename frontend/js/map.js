@@ -289,7 +289,7 @@ function legend(view) {
   const shares = iung.parcel_shares || {};
   const items = Object.entries(LEG).filter(([k]) => k !== '0').sort((a, b) => Number(a[0]) - Number(b[0])).map(([k, l]) => {
     const pct = Math.round((shares[k] || 0) * 100);
-    return `<span class="${pct ? '' : 'lg-zero'}"><i class="lg-sq" style="background:${esc(l.color)}"></i>${esc(l.label.replace(/^Kategoria /, 'Kat. '))} • ${pct}%</span>`;
+    return `<span class="${pct ? 'lg-on' : 'lg-zero'}"><i class="lg-sq" style="background:${esc(l.color)}"></i>${esc(l.label.replace(/^Kategoria /, 'Kat. '))} • ${pct}%</span>`;
   }).join('');
   const cls = Object.keys(s1.soil?.bonitation?.classes || r.landuse?.soil_classes || {});
   return `<div class="lg-items">${items || '<span>Brak danych IUNG dla tej działki</span>'}${cls.length ? `<span class="lg-cls">Klasy bonitacyjne: ${esc(cls.join(', '))}</span>` : ''}</div>
