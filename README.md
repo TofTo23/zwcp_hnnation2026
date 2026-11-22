@@ -3,19 +3,20 @@
 **Zespół:** _[nazwa zespołu]_ · **Zadanie:** KOWR – „Zatrzymaj wodę, chroń plony” (HackNation 2026)
 
 HydroPlon to aplikacja webowa (PWA, gotowa do opakowania jako aplikacja mobilna), która dla **dowolnej działki
-ewidencyjnej w Polsce** i **dowolnej daty z ostatnich 10 lat** w ok. 20 s:
+ewidencyjnej w Polsce** i **dowolnej daty z ostatnich 10 lat** w ok. 7–10 s (pierwsza analiza działki; kolejne 1–3 s):
 
 1. **ocenia stan wilgotności** – bieżący (bilans wody w glebie dzień po dniu, KBW wg progów rozporządzenia MRiRW,
    SPI, wilgotność strefy korzeniowej z modelu, Sentinel-2 NDVI/NDMI interpretowane zależnie od uprawy i fazy) oraz
    **podatność historyczną** (symulacja 10 sezonów, lata suszy wg KBW, miesiące największego ryzyka),
 2. na tej podstawie **rekomenduje działania retencyjne i agrotechniczne** – z mapą konkretnych miejsc na działce
    (zagłębienia do zatrzymania wody, linie spływu, punkty odpływu), wynikającą z numerycznego modelu terenu,
-3. **planuje nawadnianie** – czy, kiedy i ile (dawka netto/brutto, m³/ha, plan na 14 dni), z prognozą AI
-   wilgotności gleby i przedziałem niepewności.
+3. **planuje nawadnianie** (opcjonalnie) – czy i ile wody (mm, m³ na działkę, woda na cały sezon), z dawkami
+   zależnymi od uprawy i prognozą AI wilgotności gleby z przedziałem niepewności.
 
-Każda rekomendacja ma sekcję **„Dlaczego (dane z Twojej działki)”** z liczbami, efekt i podstawę naukową/prawną.
-Raport zawiera źródła, daty danych, ograniczenia i poziom niepewności; można go zapisać w systemie (link),
-wydrukować / zapisać jako PDF lub pobrać jako JSON.
+Rekomendacje są dobrane do **pory roku** („Teraz” / „Zaplanuj: miesiące”), a każda ma fiszkę: co zrobić teraz,
+korzyść w liczbach, dlaczego to działa i co pokazały dane tej działki. Raport (analiza szczegółowa) zawiera źródła
+danych ze stronami i datami, aktualność i dokładność danych, przedział niepewności wyniku, jawne braki danych i
+czynniki nieuwzględnione; można go pobrać jako PDF lub JSON. Aplikacja działa **bez logowania i bez bazy danych**.
 
 ---
 
@@ -26,7 +27,8 @@ wydrukować / zapisać jako PDF lub pobrać jako JSON.
 | Dane o suszy są rozproszone (IMGW, IUNG, GUGiK, Copernicus) i wymagają wiedzy GIS | Jeden krok: numer działki lub kliknięcie na mapie → raport w języku rolnika |
 | Ogólne komunikaty suszowe nie mówią, co zrobić na **mojej** działce | Rekomendacje wynikają z gleby (kat. IUNG), rzeźby terenu działki, uprawy i jej fazy |
 | Niewiadomo, gdzie zatrzymać wodę | Mapa zagłębień (pojemność m³), linii spływu i punktów odpływu z NMT |
-| Nawadnianie „na oko” | Dawka i termin z bilansu FAO-56 + prognozy 14 dni; ograniczenie dawki do RAW (bez strat na przesiąkanie) |
+| Nawadnianie „na oko” | Dawka z bilansu FAO-56 + prognozy 14 dni, zależna od uprawy (ziemniak – pełne dawki, zboża – tylko ratunkowe); ograniczenie dawki do RAW (bez strat na przesiąkanie) |
+| Nie wiadomo, co można zrobić **teraz** | Działania dobrane do okresu rolniczego (np. listopad: ściernisko na zimę, zastawki, obornik do 30 XI) |
 | Młode rośliny vs. pełnia sezonu | Zapotrzebowanie zależy od **uprawy i fazy** (Kc, głębokość korzeni rośnie w czasie, frakcja p, wrażliwość Ky); np. młode ziemniaki – mały zapas wody w płytkiej strefie korzeni → częstsze, mniejsze dawki |
 | Brak zaufania do „czarnych skrzynek” | Każda liczba ma źródło; składowe indeksu i ich zgodność są pokazane; brak danych = komunikat, nie zgadywanie |
 
@@ -78,8 +80,9 @@ trzyma w pamięci strony** (do 60 działek, nic nie jest zapisywane w przegląda
 widoczne na mapie, a kliknięcie w taką działkę albo wpisanie jej numeru nie wymaga ponownego zapytania do ULDK. Mapa nie pozwala oddalić się dalej niż do widoku
 całej Polski (z szerszym pasem krajów sąsiednich, żeby obszary przygraniczne były dobrze widoczne).
 
-**Wynik – mapa i cztery karty.** U góry: logo (powrót na stronę startową), numer działki, uprawa, „Sprawdź wodę na
-działce”, **„Analiza szczegółowa”** i „Otwórz w telefonie (QR)”. Mapa ma dwa widoki: **Spływ wody**
+**Wynik – mapa i trzy karty.** U góry: logo (powrót na stronę startową), numer działki, uprawa (przycisk z ikoną
+otwiera listę upraw), „Sprawdź wilgotność gleby” i trzy kwadratowe przyciski z ikonami (podpis pokazuje się po
+najechaniu): **„Analiza szczegółowa”**, **„Pobierz raport PDF”** i **„Otwórz w telefonie (kod QR)”**. Mapa ma dwa widoki: **Spływ wody**
 (strzałki kierunku spływu z NMT, zagłębienia z pojemnością w m³, linie spływu, punkty odpływu) i **Kategorie gleb**
 (IUNG-PIB); pod mapą legenda z jednym zdaniem objaśnienia. Strzałki, punkty odpływu i etykiety zmniejszają się przy
 oddalaniu i rosną przy przybliżaniu (przy dużym oddaleniu etykiety są ukryte). Ikona rozszerzenia w prawym górnym
@@ -89,7 +92,7 @@ Nad przyciskami +/− jest przycisk własnej lokalizacji (GPS). Mapa wyniku i tr
    w liczbach; ikona „i” przy tytule po najechaniu wyjaśnia, z czego liczony jest wskaźnik.
 2. **Jak zatrzymać wodę** – **3 sposoby dobrane do obecnej pory roku** (miesiąc i okres rolniczy są w prawym górnym
    rogu karty; np. w listopadzie: resztki pożniwne i ściernisko na zimę, zamknięcie zastawek, obornik do 30 XI), każdy
-   z oznaczeniem „Teraz” lub „Zaplanuj: miesiące” w prawym górnym rogu kafelka i krótkim „Dlaczego?” z danymi działki. Pozostałe sposoby są w
+   z oznaczeniem „Teraz” lub „Zaplanuj: miesiące” w prawym górnym rogu kafelka i szarym opisem „Co zrobić teraz: …”. Pozostałe sposoby są w
    liście rozwijanej. Kliknięcie sposobu otwiera **fiszkę**: co zrobić teraz, korzyść i dokładny opis, a po
    odwróceniu – dlaczego to działa i co pokazały dane tej działki.
 3. **Nawadnianie** – tylko ilość wody: jedno zdanie („Jeśli posiadasz deszczownię: zalecana
@@ -114,9 +117,9 @@ przeliczenie na m³, woda na sezon), a na dole „Plan podlewania” i „Raport
 uprawę i datę analizy. Ten sam kod odczytuje aplikacja mobilna Flutter (`mobile/`).
 Do testów z telefonem uruchom serwer z `.\run.ps1 -Lan`.
 
-**Zasady UX w interfejsie** (zgodnie ze specyfikacją): *Hick* – na starcie numer działki i (opcjonalnie) uprawa;
+**Zasady UX w interfejsie** (zgodnie ze specyfikacją): *Hick* – na starcie numer działki, uprawa (domyślnie „Brak uprawy”, 5 najczęstszych + „Zobacz więcej”) i data;
 *Fitts* – cele dotykowe ≥ 44–48 px, w trybie polowym przyciski na dole ekranu; *Miller* – karty wyniku w kolejności
-KOWR, 3 kluczowe działania; *stopniowe ujawnianie* – fiszki, listy rozwijane, analiza szczegółowa w „Raport”; *Jakob* – znane wzorce (wyszukiwarka, karty, zakładki, pasek akcji);
+KOWR, 3 kluczowe działania; *stopniowe ujawnianie* – fiszki, listy rozwijane, szczegóły w „Analizie szczegółowej”; *Jakob* – znane wzorce (wyszukiwarka, karty, zakładki, pasek akcji);
 *Doherty* – dane pobierane w tle po wskazaniu działki, komunikaty o postępie; *Von Restorff* – jeden wyróżniony
 przycisk na ekranie; *WCAG* – stan sygnalizowany kolorem, ikoną i tekstem, kontrast w trybie polowym,
 etykiety ARIA, obsługa klawiaturą.
@@ -160,8 +163,8 @@ API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {
   Top 3 to najważniejsze działania możliwe teraz, a gdy teraz nic nie pasuje – najważniejsze do zaplanowania
   (z podanymi miesiącami). Każde działanie ma też opis „dlaczego działa” (fiszki).
 - **Krok 3 – nawadnianie**: decyzja (nawadniaj teraz / jeszcze nie / poza sezonem), dawka netto/brutto, m³/ha i
-  na działkę, plan 14 dni, sezonowe zapotrzebowanie (mediana, rok suchy P80) → wielkość źródła wody, informacja
-  o pozwoleniu wodnoprawnym, opłacalność. **Dawki zależą od uprawy:** ziemniak, warzywa, truskawki, sady, chmiel,
+  na działkę, sezonowe zapotrzebowanie (mediana, rok suchy P80). W interfejsie pokazujemy tylko ilość wody; plan
+  na 14 dni, wydajność źródła wody, informacja o pozwoleniu wodnoprawnym i opłacalność są w eksporcie JSON i API. **Dawki zależą od uprawy:** ziemniak, warzywa, truskawki, sady, chmiel,
   tytoń – zapotrzebowanie wysokie (nawadnianie przed progiem stresu, 0,8 × RAW, dawki do 35 mm); kukurydza i burak
   – średnie (próg RAW, do 30 mm); zboża, rzepak i strączkowe – niskie (tylko dawka ratunkowa do 20 mm w fazach
   krytycznych po silnym przesuszeniu, 1,4 × RAW). Przykład dla tej samej działki: potrzeby sezonowe ziemniaka
@@ -181,7 +184,7 @@ API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {
 
 ```
  Przeglądarka (PWA: HTML/JS, Leaflet, Chart.js)                       ┌──────────── źródła na żywo ────────────┐
-   kreator → mapa → raport (druk/PDF/JSON)                           │ ULDK GUGiK (działka)                    │
+   start → mapa → wynik → analiza (PDF/JSON)                         │ ULDK GUGiK (działka), OSM (adresy)      │
             │  REST/JSON                                              │ IMGW API: synop, hydro, ostrzeżenia     │
  FastAPI (backend/app/main.py) – walidacja, limity zapytań, CSP      │ NASA POWER (meteo + wilgotność gleby)   │
             │                                                         │ Open-Meteo (prognoza 16 dni)            │
@@ -196,7 +199,9 @@ API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {
    ├─ analysis/vegetation    – interpretacja NDVI/NDMI zależna od uprawy i fazy, Kc z NDVI
    ├─ sources/terrain        – Priority-Flood, D8, TWI → zagłębienia, spływ, odpływy (GeoJSON)
    ├─ analysis/assess        – indeks sytuacji, pewność, podatność 10 sezonów
-   ├─ analysis/recommend     – rekomendacje z uzasadnieniem
+   ├─ analysis/recommend     – rekomendacje z uzasadnieniem, dopasowane do pory roku
+   ├─ analysis/dataquality   – aktualność, dokładność i jakość danych, przedział niepewności wyniku
+   ├─ sources/geocode        – wyszukiwanie adresów (OpenStreetMap Nominatim / Photon)
    └─ ml/forecaster (ONNX)   – prognoza AI (TFT); mechanizm douczania na pomiarach w kodzie, w prototypie wyłączony
 ```
 
@@ -502,7 +507,10 @@ przejrzany i przetestowany przez zespół. Aplikacja nie wysyła danych do zewn�
   gleby vs mapa IUNG; NDVI/NDMI vs przeglądarka Copernicus Browser; stan wody vs hydro.imgw.pl.
 - **Model AI**: metryki testowe 2023–2025 w `model_meta.json` i w raporcie (vs persystencja, pokrycie przedziału);
   porównanie 9 podejść na identycznym teście – pkt 7a, `ml/results/benchmark_*.md`.
-- Każdy raport zawiera czasy obliczeń, status każdego źródła i listę ograniczeń.
+- Każdy raport zawiera status, datę i wiek danych każdego źródła, ocenę jakości danych, przedział niepewności
+  wyniku, braki danych, czynniki nieuwzględnione i listę ograniczeń (pełna lista w eksporcie JSON).
+- Testy jednostkowe: `python -m pytest backend/tests -q` (27 testów, m.in. równania jakości danych i niepewności,
+  kalendarz działań, dawki zależne od uprawy).
 
 ## 11. Skalowanie na całą Polskę
 

@@ -92,6 +92,13 @@ body[data-view="result"] .topbar-result { display: flex; }
 .tb-search input { padding-left: 2.4rem; background: #f6f7f5; }
 #tb-crop { flex: 0 1 190px; width: auto; }
 .topbar-result .btn { min-height: 46px; }
+/* square icon buttons; the label shows on hover / keyboard focus */
+.tb-icons { display: flex; gap: .5rem; }
+.btn-icon { width: 46px; height: 46px; min-height: 46px; padding: 0; position: relative; }
+.btn-icon svg { width: 20px; height: 20px; }
+.btn-icon[data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); right: 0; z-index: 1500; display: none;
+  background: var(--text); color: #fff; font-size: .8rem; font-weight: 500; white-space: nowrap; padding: .4rem .65rem; border-radius: var(--radius-sm); box-shadow: var(--shadow-lg); pointer-events: none; }
+.btn-icon[data-tip]:hover::after, .btn-icon[data-tip]:focus-visible::after { display: block; }
 
 /* ---------------- views ---------------- */
 .page { display: none; }
@@ -544,6 +551,7 @@ dialog .c-irr { box-shadow: none; border: 0; padding: 0; }
   .brand { font-size: 1.25rem; }
   #tb-crop { flex: 1 1 140px; }
   .topbar-result .btn { flex: 1 1 auto; padding: .5rem .7rem; font-size: .9rem; }
+  .topbar-result .btn-icon { flex: none; padding: 0; }
   .page-home, .page-pick { padding: 1.4rem 1rem 2.4rem; }
   .page-home h1 { font-size: 1.6rem; }
   .home-form { grid-template-columns: minmax(0, 1fr); padding: 1.1rem; }
@@ -572,6 +580,27 @@ dialog .c-irr { box-shadow: none; border: 0; padding: 0; }
   .page { display: none !important; }
   #v-details { display: block !important; padding: 0; max-width: none; }
   .card, .sec, .report .rhead { box-shadow: none; break-inside: avoid; }
-  .det-grid { grid-template-columns: 1fr 1fr; }
-  .chartbox { height: 220px; }
+  /* long sections may continue on the next page (otherwise page 1 stays almost empty) */
+  .det-wide, .dq-card { break-inside: auto; }
+  .m-row, .dq-tbl tr, .sum-list li { break-inside: avoid; }
+  .det-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .det-card { padding: 12px 14px; }
+  /* charts keep their screen-size bitmap – scale it into the printed box instead of overflowing */
+  .chartbox { height: 200px; }
+  .chartbox canvas { width: 100% !important; height: 100% !important; }
+  .dc-stats b { font-size: 1.1rem; }
+  /* no interactive hints on paper */
+  .m-go, .c-chev, .tip, .det-card .dc-head p.small.muted:last-child { display: none !important; }
+  .m-row { min-height: 0; padding: 6px 10px; }
+  .m-corner { white-space: nowrap; max-width: none; text-align: left; }
+  .det-groups { grid-template-columns: 1fr; gap: 8px; }
+  .det-groups .m-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .dq-tbl { font-size: 10px; table-layout: fixed; }
+  .dq-tbl th, .dq-tbl td { padding: 4px 6px; overflow-wrap: anywhere; }
+  .dq-tbl th:nth-child(1) { width: 22%; } .dq-tbl th:nth-child(2) { width: 14%; } .dq-tbl th:nth-child(3) { width: 12%; }
+  .dq-tbl th:nth-child(4) { width: 10%; } .dq-tbl th:nth-child(5) { width: 25%; } .dq-tbl th:nth-child(6) { width: 17%; }
+  .dq-tbl td { overflow-wrap: break-word; hyphens: auto; }
+  .st-bad, .dq-q { white-space: normal; }
+  .dq-bar { width: 40px; }
+  a.link { text-decoration: none; color: var(--text-2); }
 }
