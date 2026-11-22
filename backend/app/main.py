@@ -5,7 +5,6 @@ import asyncio
 import datetime as dt
 import json
 import math
-import re
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
@@ -18,7 +17,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from . import http, pipeline, reports
+from . import http, pipeline
 from .analysis.crops import crop_list
 from .config import settings
 from .sources import geocode, imgw, landuse, uldk
@@ -58,7 +57,7 @@ app = FastAPI(title="HydroPlon API", version="1.0.0", lifespan=lifespan,
               description="Asystent gospodarowania wodą na działce rolnej (Hackathon KOWR 2026)")
 if settings.allowed_origins:
     app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins, allow_methods=["GET", "POST", "DELETE"],
-                       allow_headers=["Content-Type", "X-Client-Key"])
+                       allow_headers=["Content-Type"])
 
 CSP = ("default-src 'self'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://server.arcgisonline.com https://mapy.geoportal.gov.pl "
        "https://*.gugik.gov.pl https://sgeo.iung.pl; "
@@ -121,37 +120,6 @@ class AnalyzeRequest(BaseModel):
         if any(ch in v for ch in "<>\"'`;{}\\"):
             raise ValueError("niedozwolone znaki w identyfikatorze")
         return v
-
-
-KEY_RE = re.compile(r"^[a-f0-9]{32}$")
-
-
-def client_key(request: Request, required: bool = True) -> str | None:
-    """Anonymous device key (random 128-bit token kept in the browser's localStorage)."""
-    k = request.headers.get("X-Client-Key", "")
-    if KEY_RE.match(k):
-        return k
-    if required:
-        raise HTTPException(400, "Brak klucza urządzenia – odśwież stronę.")
-    return None
-
-
-class Observation(BaseModel):
-    date: dt.date
-    type: str = Field(..., pattern="^(soil_moisture_pct|irrigation|rainfall_mm|soil_feel)$")
-    value: float = Field(..., ge=0, le=500)
-    @field_validator("value")
-    @classmethod
-    def check_moisture(cls, value, info):
-        if info.data.get("type") == "soil_moisture_pct" and value > 100:
-            raise ValueError("Wilgotność objętościowa musi mieścić się w zakresie 0–100%.")
-        return value
-
-    unit: str | None = Field(None, max_length=10)
-
-
-class ObservationBatch(BaseModel):
-    observations: list[Observation] = Field(..., max_length=2000)
 
 
 @app.get("/api/health")
@@ -246,39 +214,12 @@ async def prepare(request: Request, body: PrepareRequest):
 @app.post("/api/analyze")
 async def analyze(request: Request, body: AnalyzeRequest):
     rate_limit(request, cost=3)
-    obs = None
     try:
-        if body.parcel_id or (body.lat is not None and body.lon is not None):
-            pid = body.parcel_id
-            key = client_key(request, required=False)
-            if pid and key:
-                obs = reports.get_observations(key, pid) or None
         rep = await pipeline.analyze(body.parcel_id, body.lat, body.lon, body.crop, body.date, body.planting_date,
-                                     observations=obs, compaction=body.compaction)
+                                     compaction=body.compaction)
     except pipeline.AnalysisError as e:
         raise HTTPException(422, str(e)) from e
     return jresp(jsonable(rep))
-
-
-@app.get("/api/observations/{parcel_id:path}")
-async def get_obs(request: Request, parcel_id: str):
-    return reports.get_observations(client_key(request), parcel_id[:120])
-
-
-@app.post("/api/observations/{parcel_id:path}")
-async def post_obs(request: Request, parcel_id: str, batch: ObservationBatch):
-    rate_limit(request)
-    if not uldk.PARCEL_ID_RE.match(parcel_id):
-        raise HTTPException(400, "Nieprawidłowy identyfikator działki.")
-    n = reports.add_observations(client_key(request), parcel_id,
-                                 [o.model_dump(mode="json") for o in batch.observations])
-    return {"saved": n}
-
-
-@app.delete("/api/observations/{parcel_id:path}")
-async def del_obs(request: Request, parcel_id: str):
-    reports.delete_observations(client_key(request), parcel_id[:120])
-    return {"deleted": True}
 
 
 @app.exception_handler(Exception)

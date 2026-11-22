@@ -11,7 +11,7 @@ ewidencyjnej w Polsce** i **dowolnej daty z ostatnich 10 lat** w ok. 20 s:
 2. na tej podstawie **rekomenduje działania retencyjne i agrotechniczne** – z mapą konkretnych miejsc na działce
    (zagłębienia do zatrzymania wody, linie spływu, punkty odpływu), wynikającą z numerycznego modelu terenu,
 3. **planuje nawadnianie** – czy, kiedy i ile (dawka netto/brutto, m³/ha, plan na 14 dni), z prognozą AI
-   wilgotności gleby i przedziałem niepewności, który **douczą pomiary rolnika**.
+   wilgotności gleby i przedziałem niepewności.
 
 Każda rekomendacja ma sekcję **„Dlaczego (dane z Twojej działki)”** z liczbami, efekt i podstawę naukową/prawną.
 Raport zawiera źródła, daty danych, ograniczenia i poziom niepewności; można go zapisać w systemie (link),
@@ -97,17 +97,16 @@ rozszerza mapę na prawie cały ekran – kolumna kart zwija się do wąskiego p
 
 **Raport – analiza szczegółowa.** „Wróć do prostego raportu”, „Eksport JSON”, „Pobierz PDF” (wydruk do PDF) i cztery
 karty: historia suszy z 10 lat (miesiące największego ryzyka, lata suszy KBW, średni spadek plonu), prognoza AI na
-14 dni z przedziałem P10–P90 i przyciskiem „Masz czujnik? Dodaj pomiar, aby douczyć model”, składowe oceny
+14 dni z przedziałem P10–P90, składowe oceny
 wilgotności (5 wskaźników), źródła danych z datami i ograniczenia. Niżej pełny raport: ocena, wszystkie
-rekomendacje z uzasadnieniem i źródłem, nawadnianie, tabele KBW i 10 sezonów, formularz pomiarów.
+rekomendacje z uzasadnieniem i źródłem, nawadnianie, tabele KBW i 10 sezonów.
 
 **Tryb Polowy (telefon, z kodu QR, bez instalacji).** Działka i uprawa, „Zapisano z QR”, ryzyko suszy (np.
 „NISKIE (64/100)”, „Brak opadu od 14 dni”), **„Co zrobić na tym polu”: 3 najważniejsze sposoby na zatrzymanie
 wody + lista rozwijana z pozostałymi; dotknięcie otwiera fiszki** (przesuwanie palcem między fiszkami, „Oznacz jako
 zrobione”). Mapa z pozycją GPS („Tu jesteś”) i trybem pełnoekranowym, **plan podlewania** (dawka dla uprawy,
-przeliczenie na m³, wykres zapasu wody, plan 14 dni, woda na sezon), pomiar z czujnika, a na dole „Plan podlewania” i
-„Raport PDF”. Kod QR zawiera anonimowy klucz pomiarów w części adresu po `#` (nie trafia do serwera), więc pomiar z
-pola trafia do tej samej działki co na komputerze. Ten sam kod odczytuje aplikacja mobilna Flutter (`mobile/`).
+przeliczenie na m³, woda na sezon), a na dole „Plan podlewania” i „Raport PDF”. Kod QR zawiera tylko numer działki,
+uprawę i datę analizy. Ten sam kod odczytuje aplikacja mobilna Flutter (`mobile/`).
 Do testów z telefonem uruchom serwer z `.\run.ps1 -Lan`.
 
 **Zasady UX w interfejsie** (zgodnie ze specyfikacją): *Hick* – na starcie numer działki i (opcjonalnie) uprawa;
@@ -162,16 +161,15 @@ API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {
   – średnie (próg RAW, do 30 mm); zboża, rzepak i strączkowe – niskie (tylko dawka ratunkowa do 20 mm w fazach
   krytycznych po silnym przesuszeniu, 1,4 × RAW). Przykład dla tej samej działki: potrzeby sezonowe ziemniaka
   ok. 250 mm, zbóż ozimych ok. 90 mm.
-- **AI**: prognoza 14-dniowa wilgotności strefy korzeniowej (P10/P50/P90) + **douczanie na pomiarach rolnika**.
+- **AI**: prognoza 14-dniowa wilgotności strefy korzeniowej (P10/P50/P90).
 - **Raport**: aplikacja działa bez logowania i **nie prowadzi bazy raportów** – raport jest liczony na żądanie, a rolnik
   zapisuje go jako PDF (wydruk A4) lub JSON. Link do wyniku zawiera tylko dane wejściowe
   (`?dzialka=…&uprawa=…&data=…`), więc po otwarciu analiza liczy się ponownie (dane źródłowe są w pamięci podręcznej).
-  Na serwerze zostają wyłącznie opcjonalne pomiary z czujnika, przypisane do anonimowego klucza urządzenia.
+  Aplikacja **nie przechowuje żadnych danych użytkownika** – ani raportów, ani pomiarów, ani niczego w przeglądarce.
 - **Mapa – 2 widoki**: „Spływ wody” (strzałki kierunku spływu, zagłębienia z pojemnością, spływ, odpływ) i
   „Kategorie gleb” (IUNG); legenda pod mapą, symbole skalowane z powiększeniem, tryb powiększonej mapy.
 - **Tryb Polowy**: kod QR → raport na telefonie, GPS na tle działki, 3 najważniejsze sposoby zatrzymania wody +
-  lista pozostałych, fiszki z opisem i „dlaczego działa”, plan podlewania, szybki pomiar wilgotności (ten sam
-  anonimowy klucz co na komputerze).
+  lista pozostałych, fiszki z opisem i „dlaczego działa”, plan podlewania.
 - **Mobilnie**: responsywny układ, PWA (manifest, service worker), cele dotykowe ≥ 48 px.
 
 ## 4. Architektura
@@ -194,8 +192,7 @@ API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {
    ├─ sources/terrain        – Priority-Flood, D8, TWI → zagłębienia, spływ, odpływy (GeoJSON)
    ├─ analysis/assess        – indeks sytuacji, pewność, podatność 10 sezonów
    ├─ analysis/recommend     – rekomendacje z uzasadnieniem
-   ├─ ml/forecaster (ONNX)   – prognoza AI + douczanie (ridge na osadzeniu)
-   └─ reports.py (SQLite)    – zapis raportów i pomiarów rolnika (bez danych osobowych)
+   └─ ml/forecaster (ONNX)   – prognoza AI (TFT); mechanizm douczania na pomiarach w kodzie, w prototypie wyłączony
 ```
 
 Struktura katalogów: `backend/app` (API, źródła, analizy, ML runtime), `backend/scripts` (przygotowanie danych),
@@ -308,7 +305,8 @@ przyszłe zmienne (prognoza opadu, ET0, temperatury i fizyczna projekcja bilansu
   na standardowe operatory opset 17 przy dynamicznym rozmiarze paczki; `ml/train.py` porównuje ONNX z PyTorchem
   dla paczek 1, 3 i 7 i przerywa eksport, gdy różnica przekracza 10⁻⁴ (obecnie 2,6·10⁻⁵). Model: ok. 3 MB, ok. 2 ms
   na działkę na CPU.
-- **Douczanie na czujnikach działki (w aplikacji, bez GPU):** cała sieć jest **zamrożona**, douczana jest tylko
+- **Douczanie na czujnikach działki (mechanizm gotowy w kodzie, bez GPU; w prototypie wyłączony, bo aplikacja nie
+  przechowuje pomiarów – działa bez logowania i bez bazy danych):** cała sieć jest **zamrożona**, douczana jest tylko
   głowica kwantyli (`backend/app/ml/headtune.py`). Każda aktualizacja **miesza** pomiary rolnika (przeliczone na skalę
   modelu kalibracją liniową) z buforem powtórek z danych bazowych (`replay_buffer.npz`, osadzenia 2000 okien
   treningowych) i ma karę L2-SP za oddalanie się od wag bazowych – ochrona przed katastrofalnym zapominaniem
@@ -462,7 +460,7 @@ przejrzany i przetestowany przez zespół. Aplikacja nie wysyła danych do zewn�
 - Dla dat historycznych nie ma archiwalnych prognoz pogody i ostrzeżeń – 14 dni po dacie liczone z obserwacji
   (analiza retrospektywna, oznaczona w raporcie).
 - Model AI jest uczony na reanalizie (MERRA-2), nie na pomiarach in situ – dlatego pełni rolę uzupełniającą,
-  a personalizacja wymaga pomiarów rolnika.
+  a personalizacja wymagałaby pomiarów rolnika (w prototypie nie są zbierane).
 - Rowy melioracyjne i cieki nie są jeszcze pobierane z MPHP/BDOT10k (planowane); spływ i zagłębienia wynikają z NMT.
 - Usługi GUGiK (ULDK, ortofotomapa, geokoder UUG) czasowo blokują adres IP, z którego wysyła się dużo zapytań
   (odpowiedź „blocked for abuse” lub przekierowanie na stronę blokady). Aplikacja rozpoznaje blokadę ULDK i podaje
@@ -478,7 +476,6 @@ przejrzany i przetestowany przez zespół. Aplikacja nie wysyła danych do zewn�
   gleby vs mapa IUNG; NDVI/NDMI vs przeglądarka Copernicus Browser; stan wody vs hydro.imgw.pl.
 - **Model AI**: metryki testowe 2023–2025 w `model_meta.json` i w raporcie (vs persystencja, pokrycie przedziału);
   porównanie 9 podejść na identycznym teście – pkt 7a, `ml/results/benchmark_*.md`.
-- **Użytkownik**: pomiary z czujnika w sekcji „Douczaj model” – raport pokazuje wyniki porównania modeli dla działki.
 - Każdy raport zawiera czasy obliczeń, status każdego źródła i listę ograniczeń.
 
 ## 11. Skalowanie na całą Polskę
@@ -503,9 +500,9 @@ przejrzany i przetestowany przez zespół. Aplikacja nie wysyła danych do zewn�
 
 ## 12. Bezpieczeństwo i prywatność
 
-- Brak kont i danych osobowych; zapisywane są wyłącznie: identyfikator działki, uprawa, data, wynik, opcjonalne
-  pomiary (wartości liczbowe). Pomiary rolnika są powiązane z anonimowym, losowym kluczem urządzenia
-  (128 bitów, przechowywany tylko w przeglądarce) – inny użytkownik nie może ich odczytać ani usunąć.
+- Brak kont, logowania i bazy danych użytkowników: serwer nie zapisuje raportów ani pomiarów, a strona nie zapisuje
+  niczego w przeglądarce. Na serwerze jest tylko pamięć podręczna danych publicznych (pogoda, satelita, gleba, teren)
+  przyspieszająca kolejne analizy.
 - Walidacja wejścia (Pydantic, zakresy współrzędnych, wzorce identyfikatorów), limit zapytań per IP, nagłówki
   bezpieczeństwa (CSP, X-Frame-Options, nosniff, Referrer-Policy), CORS domyślnie wyłączony, brak wykonywania
   danych zewnętrznych, escaping HTML w raporcie, ukrywanie szczegółów błędów serwera, kontener bez roota.

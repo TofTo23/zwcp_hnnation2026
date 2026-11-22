@@ -47,31 +47,6 @@ class ApiService {
     return ReportData.fromJson(decoded);
   }
 
-  /// Logs an irrigation as net water that reached the soil (the backend balance works with net mm).
-  Future<bool> logWatering(double netMm) async {
-    if (config.apiBaseUrl.isEmpty) return false;
-    final uri = Uri.parse('${config.apiBaseUrl}/api/observations/${Uri.encodeComponent(config.parcelId)}');
-    try {
-      final now = DateTime.now().toIso8601String().substring(0, 10);
-      final resp = await http.post(
-        uri,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'observations': [
-            {
-              'date': now,
-              'type': 'irrigation',
-              'value': netMm,
-              'unit': 'mm'
-            }
-          ]
-        }),
-      );
-      return resp.statusCode == 200;
-    } catch (_) {
-      return false;
-    }
-  }
 }
 
 class ApiException implements Exception {

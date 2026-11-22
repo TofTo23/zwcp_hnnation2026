@@ -304,17 +304,6 @@ export function renderReport(el, r, handlers) {
     <div class="decision ${decision.cls}"><span class="ico">${decision.ico}</span><div><h3>${decision.t}</h3><div>${decision.s}</div></div></div>
     ${evRows ? `<h3 style="margin-top:.8rem">Plan na 14 dni (jeśli nie spadnie więcej deszczu niż w prognozie)</h3><table><thead><tr><th>Data</th><th class="r">Dawka netto [mm]</th><th class="r">Dawka brutto [mm]</th><th class="r">m³/ha</th></tr></thead><tbody>${evRows}</tbody></table>` : ''}
     <div style="margin-top:.8rem">${recsHtml(r.step3_irrigation.recommendations)}</div>
-    <div class="card no-print"><h3>Masz czujnik wilgotności gleby? Douczaj model na swojej działce</h3>
-      <p class="small-note">Wpisz pomiary (wilgotność objętościowa w %, np. z sondy TDR/FDR na 20 cm) lub wykonane nawadnianie. Model AI dopasuje prognozę do Twojej działki (sieć pozostaje zamrożona, dopasowywana jest warstwa wyjściowa). Nie zapisujemy danych osobowych – tylko numer działki i wartości.</p>
-      <form class="obsform" id="obs-form">
-        <div><label for="obs-date">Data</label><input type="date" id="obs-date" required></div>
-        <div><label for="obs-type">Rodzaj</label><select id="obs-type"><option value="soil_moisture_pct">Wilgotność gleby [% obj.]</option><option value="rainfall_mm">Dobowa suma opadu [mm]</option><option value="irrigation">Nawadnianie netto [mm do gleby]</option></select></div>
-        <div><label for="obs-val">Wartość</label><input type="number" id="obs-val" min="0" max="500" step="0.1" required></div>
-        <button class="btn small" type="submit">Dodaj</button>
-      </form>
-      <div id="obs-list" class="small-note"></div>
-      <button class="btn small ghost" id="obs-rerun" type="button">Przelicz analizę z moimi danymi</button>
-    </div>
   </section>
 
   <section class="sec">
@@ -325,7 +314,7 @@ export function renderReport(el, r, handlers) {
     <h3 style="margin-top:1rem">Jak zweryfikować wynik?</h3>
     <ul class="causes"><li>Porównaj KBW i ocenę suszy z komunikatem SMSR IUNG-PIB dla swojej gminy (susza.iung.pulawy.pl).</li>
       <li>Sprawdź wilgotność gleby w terenie (próba „na wałeczek” / tensjometr) w strefach zaznaczonych na mapie.</li>
-      <li>Zapisz pomiary z czujnika w sekcji „Douczaj model” – raport pokaże błąd prognozy względem Twoich pomiarów.</li></ul>
+  </ul>
     <p class="small-note">Raport ma charakter doradczy i nie zastępuje oficjalnych komunikatów o suszy ani decyzji administracyjnych. Identyfikator raportu: ${esc(r.id)}.</p>
   </section>`;
 
@@ -343,5 +332,4 @@ export function renderReport(el, r, handlers) {
     const url = location.href; // the link carries parcel, crop and date – the analysis is computed again
     try { await navigator.clipboard.writeText(url); handlers.toast('Skopiowano link do raportu.'); } catch { handlers.toast(url); }
   });
-  handlers.bindObservations(el, r);
 }

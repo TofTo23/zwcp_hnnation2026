@@ -193,7 +193,7 @@ export function renderDetails(grid, meta, r) {
     <section class="card det-card"><div class="dc-head"><div><h2>Prognoza AI (14 dni) i niepewność</h2><p class="small muted">Wilgotność strefy korzeniowej • % (skala NASA POWER GWETROOT)</p></div></div>
       ${ml ? `<div class="chartbox"><canvas id="det-ml"></canvas></div>
         <p class="small muted">${esc(ml.summary || '')} Model: ${esc(ml.model || '')}.</p>` : '<p class="muted">Prognoza modelu AI niedostępna dla tej analizy.</p>'}
-      <button type="button" class="cta-soft" data-act="obs">${ICONS.drop}<span>Masz czujnik? Dodaj pomiar, aby douczyć model</span>${ICONS.arrowRight}</button></section>
+</section>
 
     <section class="card det-card"><div class="dc-head"><div><h2>Składowe oceny wilgotności (${comps.length} wskaźników)</h2><p class="small muted">Skala 0–100: im wyżej, tym większy zapas wody</p></div></div>
       <div class="comp-list">${comps.map(([k, c]) => `<div class="cmp"><span class="cmp-n"><i style="background:${(c.score ?? 0) < 40 ? '#c2410c' : '#1f78b4'}"></i>${esc(k === 'water_balance' && radar ? 'Bilans FAO-56 (korekta radar Sentinel-1)' : COMP[k] || k)}</span>

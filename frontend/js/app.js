@@ -22,9 +22,8 @@ const iso = (d) => d.toISOString().slice(0, 10);
 // no accounts and no saved data: ticks of done measures live only in this page's memory
 const MEM = new Map();
 function store(key, val) { MEM.set(key, val); }
-// remove what earlier versions kept in this browser (report list, parcel outlines, ticks); the anonymous key of
-// the farmer's sensor measurements (hydroplon.key) stays
-try { Object.keys(localStorage).filter(k => /^hydroplon\.(reports|parcels|done\.|check\.)/.test(k)).forEach(k => localStorage.removeItem(k)); } catch { /* private mode */ }
+// remove everything earlier versions kept in this browser (report list, parcel outlines, ticks, device key)
+try { Object.keys(localStorage).filter(k => /^hydroplon\./.test(k)).forEach(k => localStorage.removeItem(k)); } catch { /* private mode */ }
 function load(key, def) { return MEM.has(key) ? MEM.get(key) : def; }
 function fillIcons(root = document) { root.querySelectorAll('[data-ico]').forEach(e => { if (!e.innerHTML) e.innerHTML = ICONS[e.dataset.ico] || ''; }); }
 fillIcons();
@@ -391,29 +390,7 @@ function renderDetailsView() {
   state.detailsFor = rep.id;
   $('#det-h').textContent = `Analiza szczegółowa • Działka ${rep.parcel.parcel}`;
   renderDetails($('#det-grid'), $('#det-meta'), rep);
-  renderReport($('#report'), rep, { focus: (k) => { setView('result'); setTimeout(() => focusFeature(mapCtx, k), 300); }, toast, bindObservations });
-}
-
-async function bindObservations(el, rep) {
-  const pid = rep.parcel.id; const list = el.querySelector('#obs-list');
-  if (!list) return;
-  const refresh = async () => {
-    try {
-      const obs = await api.observations(pid);
-      list.innerHTML = obs.length ? `Zapisane pomiary (${obs.length}): ` + obs.slice(-8).map(o => `${esc(o.date)}: ${esc(o.value)} ${o.type === 'irrigation' ? 'mm nawadniania' : o.type === 'rainfall_mm' ? 'mm opadu' : '% obj.'}`).join(' · ') + ' <button class="link" id="obs-clear" type="button">usuń wszystkie</button>' : 'Brak zapisanych pomiarów dla tej działki.';
-      list.querySelector('#obs-clear')?.addEventListener('click', async () => { await api.clearObservations(pid); refresh(); });
-    } catch { list.textContent = ''; }
-  };
-  el.querySelector('#obs-date').value = rep.analysis_date;
-  el.querySelector('#obs-form').addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    try {
-      await api.addObservations(pid, [{ date: el.querySelector('#obs-date').value, type: el.querySelector('#obs-type').value, value: parseFloat(el.querySelector('#obs-val').value) }]);
-      el.querySelector('#obs-val').value = ''; toast('Zapisano pomiar.'); refresh();
-    } catch (e) { toast(e.message); }
-  });
-  el.querySelector('#obs-rerun')?.addEventListener('click', () => { state.view = 'result'; runAnalysis('res'); });
-  refresh();
+  renderReport($('#report'), rep, { focus: (k) => { setView('result'); setTimeout(() => focusFeature(mapCtx, k), 300); }, toast });
 }
 
 /* ---------------- actions ---------------- */
@@ -424,7 +401,6 @@ function fieldUrl(rep) {
     ...(isToday(rep.analysis_date) ? {} : { date: rep.analysis_date }),
     crop_name: rep.crop.name, region: rep.parcel.region || rep.parcel.commune, area_ha: rep.parcel.area_ha,
     ...(rep.crop.planting_date ? { planting_date: rep.crop.planting_date } : {}) }).forEach(([k, v]) => u.searchParams.set(k, v));
-  u.hash = `k=${api.key()}`; // anonymous measurement key – the fragment is never sent to the server
   return u.href;
 }
 function showQr(rep) {
@@ -440,7 +416,7 @@ function showQr(rep) {
   $('#dlg-body').innerHTML = `<div class="qr-dlg"><h2>Otwórz w telefonie</h2>
       <p>Zeskanuj aparatem telefonu – otworzy się <b>Tryb Polowy</b> tej działki, bez instalacji i logowania: mapa z Twoją pozycją GPS, spływ wody i 3 najważniejsze działania z fiszkami.</p>
       <div class="qr-box">${qrSvg}</div>
-      <p class="hint">Działka ${esc(rep.parcel.id)} · ${esc(rep.crop.name)}. Kod zawiera anonimowy klucz Twoich pomiarów – pomiary wpisane w polu trafią do tej samej działki. Nie udostępniaj go obcym.</p>
+      <p class="hint">Działka ${esc(rep.parcel.id)} · ${esc(rep.crop.name)}. Kod zawiera tylko numer działki, uprawę i datę analizy.</p>
       ${local ? `<p class="note warn">${ICONS.warn}<span>Ten kod zawiera adres <b>${esc(location.origin)}</b>, z którym telefon się nie połączy. Uruchom serwer poleceniem <code>.\\run.ps1 -Lan</code>, otwórz stronę pod adresem komputera w sieci Wi-Fi i wygeneruj kod ponownie.</span></p>` : ''}
       <p><a class="link" href="${esc(url)}" target="_blank" rel="noopener">Otwórz Tryb Polowy na tym urządzeniu</a></p></div>`;
   $('#dlg').showModal();
@@ -450,7 +426,6 @@ function onAction(act) {
   if (act === 'details') setView('details');
   else if (act === 'qr') showQr(rep);
   else if (act === 'print') { if (state.view !== 'details') setView('details'); setTimeout(() => window.print(), 300); }
-  else if (act === 'obs') document.getElementById('obs-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   else if (act === 'json') {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(rep, null, 1)], { type: 'application/json' }));
@@ -507,9 +482,7 @@ function renderField(rep) {
       <button type="button" class="map-chip chip-br fm-full" id="fm-full">${ICONS.expand}<span>Pełny ekran</span></button>
       <button type="button" class="map-round chip-gps" id="fm-gps" aria-pressed="false" title="Moja pozycja" aria-label="Moja pozycja">${ICONS.gps}</button></div></section>
     <section class="fm-card fm-plan" id="fm-plan-card"><details class="c-irr" id="fm-irr" open></details>
-      <details class="fm-obs"><summary>Dodaj pomiar z czujnika wilgotności${ICONS.chev}</summary>
-        <form id="fs-obs"><label for="fs-val">Wilgotność gleby (% obj.)</label>
-          <div class="row"><input id="fs-val" type="number" inputmode="decimal" min="0" max="100" step="0.1" required><button class="btn btn-primary" type="submit">Zapisz</button></div></form></details></section>
+    </section>
     <nav class="fm-bottom"><button type="button" class="btn btn-ghost" id="fm-plan">Plan podlewania</button>
       <button type="button" class="btn btn-primary" data-act="print">${ICONS.download}Raport PDF</button></nav>`;
   renderFieldMeasures(rep);
@@ -533,13 +506,6 @@ function renderField(rep) {
   $('#fm-plan').addEventListener('click', () => {
     $('#fm-irr').open = true;
     $('#fm-plan-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
-  $('#fs-obs').addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    try {
-      await api.addObservations(rep.parcel.id, [{ date: iso(new Date()), type: 'soil_moisture_pct', value: parseFloat($('#fs-val').value) }]);
-      ev.target.reset(); toast('Zapisano pomiar – uwzględnimy go przy kolejnej analizie.');
-    } catch (e) { toast(e.message); }
   });
 }
 

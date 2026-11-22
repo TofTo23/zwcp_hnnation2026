@@ -24,7 +24,6 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _error;
   bool _isLoading = true;
   final _scroll = ScrollController();
-  bool _saving = false;
 
 
   @override
@@ -205,25 +204,12 @@ class _HomeScreenState extends State<HomeScreen> {
             Expanded(child: _bigNumber('Na całą działkę', '${r.m3Parcel!.round()} m³')),
           ],
         ]),
-        const SizedBox(height: 12),
-        _pillButton(_saving ? 'Zapisuję…' : 'Podlałem – zapisz', _saving ? () {} : () => _logWatering(r)),
       ],
       const SizedBox(height: 12),
 
       // weather
       WeatherGlassCard(r: r),
     ];
-  }
-
-  Future<void> _logWatering(ReportData r) async {
-    if (r.doseNetMm == null) return;
-    setState(() => _saving = true);
-    final ok = await _api.logWatering(r.doseNetMm!);
-    if (!mounted) return;
-    setState(() => _saving = false);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(ok ? 'Zapisano podlewanie.' : 'Nie udało się zapisać – sprawdź internet.'),
-    ));
   }
 
   Widget _bigNumber(String label, String value) => Container(
