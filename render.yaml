@@ -1,0 +1,20 @@
+# Render Blueprint – one free web service built from the Dockerfile (backend serves the frontend too).
+# Render: New + → Blueprint → pick this repository.
+services:
+  - type: web
+    name: hydroplon
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PORT                    # the app listens on 8000 (Dockerfile CMD)
+        value: "8000"
+      - key: FORWARDED_ALLOW_IPS     # real client IP from Render's proxy -> per-IP rate limit works
+        value: "*"
+      - key: HYDROPLON_BUDGET_S
+        value: "24"
+      - key: HYDROPLON_RATE_LIMIT
+        value: "30"

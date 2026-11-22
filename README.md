@@ -56,6 +56,10 @@ wypisanym w konsoli (np. `http://192.168.1.20:8000`).
 docker compose up --build    # http://localhost:8000
 ```
 
+**W internecie (Render, plan darmowy)** – plik [`render.yaml`](render.yaml) opisuje usługę zbudowaną z `Dockerfile`.
+W Render: **New + → Blueprint**, wybierz to repozytorium i zatwierdź. Darmowa usługa usypia się po 15 min bez ruchu –
+pierwsze wejście po przerwie trwa ok. minuty.
+
 <details>
 <summary>Uruchomienie ręczne (bez skryptu)</summary>
 
