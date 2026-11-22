@@ -60,8 +60,9 @@ docker compose up --build    # http://localhost:8000
 ### Użycie
 
 **Start – „Zatrzymaj wodę na swoim polu.”** Jedno pole „Numer działki” (z nazwą obrębu, np. `Zielonka 273/12`, albo
-pełny identyfikator, np. `040301_2.0010.273/12`), lista „Uprawa (opcjonalnie)” z trzema najpopularniejszymi
-uprawami (zboża ozime, rzepak, kukurydza na ziarno) i pozycją **„Pozostałe uprawy…”**, która rozwija pełną listę,
+pełny identyfikator, np. `040301_2.0010.273/12`), „Uprawa (opcjonalnie)” – pięć najczęstszych upraw w Polsce
+jako przyciski z ikonami (zboża ozime, zboża jare, kukurydza, rzepak, ziemniak) i odnośnik **„Zobacz więcej”**, który
+otwiera okno w stylu fiszki z pozostałymi uprawami pogrupowanymi według kategorii,
 **„Data analizy”** (domyślnie dziś; dowolny dzień z ostatnich 10 lat = analiza archiwalna) i przycisk **„Sprawdź wodę
 na działce”**. Bez wybranej uprawy przyjmujemy zboża ozime – można ją zmienić na ekranie wyniku.
 Kto nie zna numeru, wpisuje **adres lub miejscowość** w pasku „Nie znasz numeru? Wybierz działkę na mapie” – mapa
@@ -223,6 +224,27 @@ Struktura katalogów: `backend/app` (API, źródła, analizy, ML runtime), `back
 
 **Wynik i rekomendacje oblicza aplikacja w momencie zapytania** z powyższych danych (nic nie jest
 przygotowane z góry dla konkretnej działki). Raport wskazuje udział dni z pomiarów IMGW vs. modeli dla opadu i ET0.
+
+### 5a. Jakość danych, aktualność i niepewność wyniku
+
+Każde źródło w raporcie (analiza szczegółowa → „Źródła danych, aktualność i niepewność”) ma: stronę, z której
+pobrano dane, **datę najnowszych użytych danych**, ich wiek względem daty analizy, nominalną dokładność i ocenę jakości.
+Jak w systemach cyberfizycznych jakość danych maleje z wiekiem, a niepewność rośnie
+(`backend/app/analysis/dataquality.py`):
+
+| Wielkość | Równanie | Znaczenie |
+|---|---|---|
+| aktualność | f = exp(−Δt / τ) | Δt – wiek najnowszych danych, τ – czas zmienności zmiennej (np. 3 dni prognoza, 10 dni Sentinel-2, 30 dni pomiary pogody, lata – mapy gleb) |
+| narastanie niepewności | σ(Δt) = √(σ₀² + (λ·Δt)²) | σ₀ – dokładność nominalna, λ – dryf na dzień (jak szum procesu w filtrze Kalmana) |
+| reprezentatywność | s = exp(−d / L) | d – odległość posterunku od działki, L = 50 km |
+| jakość źródła | Q = f · s · c | c – kompletność (udział dni / scen); ≥ 80% dobra, 50–79% umiarkowana, < 50% niska |
+| niepewność wyniku | σ = √(Σ wᵢ² σᵢ² + σ_struct²) | wᵢ – wagi wskaźników, σ_struct – rozbieżność metod (odch. std. / √n) |
+
+Wynik „Zapas wody w glebie” jest pokazywany z **przedziałem 90%** (wynik ± 1,645 σ, zaokrąglony na zewnątrz do 5 pkt),
+a przy σ ≥ 5 pkt sam wynik jest zaokrąglany („ok. 35/100”) – **bez pozornej precyzji**. Raport wymienia wprost
+**braki danych** (źródło nie odpowiedziało, brak bezchmurnego zdjęcia, wskaźnik wyłączony, dni bez pomiarów uzupełnione
+prognozą lub klimatologią) i **czynniki nieuwzględnione** (wody gruntowe, drenowanie, nawadnianie wykonane przez
+rolnika, stan zdrowotny roślin, badanie gleby, data siewu, zagęszczenie), a pod nimi pełną listę ograniczeń.
 
 ## 6. Metodyka (zgodność z aktualną wiedzą)
 

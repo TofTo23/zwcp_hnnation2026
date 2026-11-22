@@ -34,13 +34,14 @@ export function renderState(el, r) {
   const score = d.score;
   const title = isToday(r.analysis_date) ? 'Stan wody dziś' : `Stan wody na ${fmtDate(r.analysis_date)}`;
   const causes = (d.causes || []).slice(0, 2);
+  const u = r.data_quality?.index_uncertainty;
   el.innerHTML = `<div class="st-top"><div>
       ${head(1, title, infoTip(TIP_STATE))}
       <span class="risk ${rk.cls}">${ICONS[rk.cls === 'r-low' ? 'ok' : 'warn']}${esc(rk.txt)}</span></div>
-      <div class="st-score" role="img" aria-label="Zapas wody w glebie ${score ?? 'brak'} na 100">
-        <div><b>${score ?? '–'}</b><small>/100</small></div>
-        <div class="st-bar ${rk.cls}"><i style="width:${Math.max(3, Math.min(100, score ?? 0))}%"></i></div>
-        <small>Zapas wody w glebie</small></div></div>
+      <div class="st-score" role="img" aria-label="Zapas wody w glebie ${score ?? 'brak'} na 100${u ? `, zakres ${u.low}–${u.high}` : ''}">
+        <div><b>${esc(u ? u.display : (score ?? '–'))}</b><small>/100</small></div>
+        <div class="st-bar ${rk.cls}">${u ? `<span class="st-range" style="left:${u.low}%;width:${u.high - u.low}%"></span>` : ''}<i style="width:${Math.max(3, Math.min(100, score ?? 0))}%"></i></div>
+        <small>Zapas wody w glebie${u ? ` · zakres ${u.low}–${u.high}` : ''}</small></div></div>
     ${causes.length ? `<p class="st-why">${causes.map(esc).join(' ')}</p>` : ''}
     ${!isToday(r.analysis_date) ? '<p class="small muted">Analiza archiwalna – wynik dla wybranej daty, nie na dziś.</p>' : ''}
     ${d.history ? `<p class="small muted">${esc(d.history)}${d.confidence ? ` Pewność oceny: ${esc(d.confidence)}.` : ''}</p>` : ''}`;
@@ -179,6 +180,34 @@ export function detailMeasures(r) {
   return GROUPS.map(([k, name]) => ({ key: k, name, items: (k === 'nawadnianie' ? r.step3_irrigation?.recommendations : s2[k]) || [] }))
     .filter(g => g.items.length);
 }
+// sources with their web pages, date and age of the newest data, accuracy, quality score; uncertainty of the
+// result; missing data stated explicitly; factors not taken into account
+const QCOL = (q) => q === null || q === undefined ? '#9aa39c' : q >= 80 ? '#1f6f3a' : q >= 50 ? '#c27c0e' : '#b42318';
+const ageTxt = (a) => a === null || a === undefined ? '–' : a === 0 ? 'aktualne' : a === 1 ? '1 dzień' : `${a} dni`;
+function qualityCard(r) {
+  const q = r.data_quality; if (!q) return '';
+  const u = q.index_uncertainty;
+  const host = (url) => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return ''; } };
+  return `<section class="card det-card det-wide"><div class="dc-head"><div><h2>Źródła danych, aktualność i niepewność ${infoTip(q.method)}</h2>
+      <p class="small muted">Skąd pochodzą dane, z jakiego dnia, jak są dokładne i jak bardzo można im ufać</p></div>
+      ${u ? `<span class="risk ${u.level === 'niska' ? 'r-low' : u.level === 'umiarkowana' ? 'r-mid' : 'r-high'}">Niepewność wyniku: ${esc(u.level)}</span>` : ''}</div>
+    ${u ? `<p class="dq-unc">${esc(u.text)}</p>` : '<p class="dq-unc">Nie można oszacować niepewności – za mało wskaźników.</p>'}
+    <div class="tbl-wrap"><table class="dq-tbl"><thead><tr><th>Źródło</th><th>Dane</th><th>Dane z dnia</th><th>Wiek</th><th>Dokładność</th><th>Jakość</th></tr></thead><tbody>
+      ${q.sources.map(s => `<tr class="${s.status === 'ok' ? '' : 'dq-off'}"><td><b>${esc(s.name)}</b>${s.url ? `<br><a class="link small" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(host(s.url))}</a>` : ''}</td>
+        <td class="small">${esc(s.provides)}</td><td class="small">${esc(s.data_date || '–')}</td><td class="small">${ageTxt(s.age_days)}</td>
+        <td class="small">${esc(s.accuracy)}${s.note ? `<br><span class="muted">${esc(s.note)}</span>` : ''}</td>
+        <td>${s.status === 'ok' && s.quality_pct !== null && s.quality_pct !== undefined
+          ? `<span class="dq-q"><span class="dq-bar"><i style="width:${s.quality_pct}%;background:${QCOL(s.quality_pct)}"></i></span><b style="color:${QCOL(s.quality_pct)}">${s.quality_pct}%</b></span><small class="muted">${esc(s.quality)}</small>`
+          : `<span class="st-bad">${ICONS.warn}${esc(s.status)}</span>`}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="sum-grid">
+      <div><h3 class="h3">Brak danych w tej analizie</h3>${q.missing.length ? `<ul class="sum-list dq-miss">${q.missing.map(m => `<li>${esc(m)}</li>`).join('')}</ul>` : '<p class="small">Wszystkie potrzebne źródła odpowiedziały.</p>'}</div>
+      <div><h3 class="h3">Czego analiza nie uwzględnia</h3><ul class="sum-list">${q.not_considered.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>
+    </div>
+    ${(r.limitations || []).length ? `<details class="dq-lim"><summary>Wszystkie ograniczenia dokładności (${r.limitations.length})${ICONS.chev}</summary><ul class="sum-list">${r.limitations.map(l => `<li>${esc(l)}</li>`).join('')}</ul></details>` : ''}
+  </section>`;
+}
+
 export function renderDetails(grid, meta, r, { onOpen, isDone = () => false } = {}) {
   destroyCharts('det');
   const s1 = r.step1_assessment || {};
@@ -199,7 +228,7 @@ export function renderDetails(grid, meta, r, { onOpen, isDone = () => false } = 
     <span class="m-go">${ICONS.chevR}</span></button>`; };
   grid.innerHTML = `
     <section class="card det-card det-wide"><div class="dc-head"><div><h2>Podsumowanie</h2></div>
-      <span class="risk ${rk.cls}">${ICONS[rk.cls === 'r-low' ? 'ok' : 'warn']}${esc(rk.txt)} – zapas wody ${d.score ?? '–'}/100 ${infoTip(TIP_STATE)}</span></div>
+      <span class="risk ${rk.cls}">${ICONS[rk.cls === 'r-low' ? 'ok' : 'warn']}${esc(rk.txt)} – zapas wody ${esc(r.data_quality?.index_uncertainty?.display ?? d.score ?? '–')}/100${r.data_quality?.index_uncertainty ? ` (zakres ${r.data_quality.index_uncertainty.low}–${r.data_quality.index_uncertainty.high})` : ''} ${infoTip(TIP_STATE)}</span></div>
       <div class="sum-grid">
         <div><h3 class="h3">Dlaczego taki wynik</h3>${(d.causes || []).length ? `<ul class="sum-list">${d.causes.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : '<p class="muted">Brak danych.</p>'}
           ${d.history ? `<p class="small muted">${esc(d.history)}</p>` : ''}</div>
@@ -218,7 +247,8 @@ export function renderDetails(grid, meta, r, { onOpen, isDone = () => false } = 
       ${ml ? '<div class="chartbox"><canvas id="det-ml"></canvas></div>' : '<p class="muted">Prognoza modelu AI niedostępna dla tej analizy.</p>'}</section>
 
     <section class="card det-card det-wide"><div class="dc-head"><div><h2>Wszystkie sposoby zatrzymania wody i nawadniania</h2><p class="small muted">Dotknij, aby zobaczyć fiszkę: co zrobić, kiedy i dlaczego to działa</p></div></div>
-      <div class="det-groups">${groups.map(g => `<div><h3 class="h3">${esc(g.name)} (${g.items.length})</h3><div class="m-list">${g.items.map(row).join('')}</div></div>`).join('')}</div></section>`;
+      <div class="det-groups">${groups.map(g => `<div><h3 class="h3">${esc(g.name)} (${g.items.length})</h3><div class="m-list">${g.items.map(row).join('')}</div></div>`).join('')}</div></section>
+    ${qualityCard(r)}`;
   grid.querySelectorAll('[data-dm]').forEach(b => b.addEventListener('click', () => onOpen && onOpen(flat, Number(b.dataset.dm))));
 
   if (keys.length) {

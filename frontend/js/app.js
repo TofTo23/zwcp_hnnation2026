@@ -5,7 +5,7 @@ import { createMap, fitPoland, moveMap, refitParcel, showParcel, clearParcel, sh
   clearAddress, showAnalysis, setMapView, bindViewTabs, focusFeature, trackPosition } from './map.js';
 import { esc, riskOf, measureIcon, allMeasures, renderState, renderRetain, renderIrrigation, renderMore, renderDetails,
   flashcard } from './cards.js';
-import { ICONS } from './icons.js';
+import { ICONS, cropIcon } from './icons.js';
 
 /* global Chart */
 if (window.Chart) Chart.defaults.animation = false; // reliable printing, faster on phones
@@ -111,44 +111,56 @@ const FALLBACK_CROPS = [
 const shortName = (n) => n.replace(/\s*\(.*\)\s*$/, '');
 let CROPS = FALLBACK_CROPS;
 const cropName = (id) => shortName((CROPS.find(c => c.id === id) || {}).name || id);
-// the three most common crops in Poland (cereals, rapeseed, maize); the rest after "Pozostałe uprawy"
-const POPULAR = ['zboza_ozime', 'rzepak', 'kukurydza_ziarno'];
-const MORE = '__more';
-const CROP_SELECTS = ['#home-crop', '#pick-crop', '#tb-crop'];
-function fillCropSelect(sel, full) {
-  const blank = sel.id === 'tb-crop' ? '' : '<option value="">Wybierz uprawę</option>';
-  const opt = (c) => `<option value="${esc(c.id)}">${esc(shortName(c.name))}</option>`;
-  if (full) {
-    const groups = [];
-    CROPS.forEach(c => { let g = groups.find(x => x.name === c.group); if (!g) { g = { name: c.group || 'Inne', items: [] }; groups.push(g); } g.items.push(c); });
-    sel.innerHTML = blank + groups.map(g => `<optgroup label="${esc(g.name)}">${g.items.map(opt).join('')}</optgroup>`).join('');
-  } else {
-    const shown = POPULAR.map(id => CROPS.find(c => c.id === id)).filter(Boolean);
-    const cur = CROPS.find(c => c.id === state.crop);
-    if (cur && !POPULAR.includes(cur.id)) shown.push(cur);
-    sel.innerHTML = blank + shown.map(opt).join('') + `<option value="${MORE}">Pozostałe uprawy…</option>`;
-  }
-  sel.dataset.full = full ? '1' : '';
+// the five most common field crops in Poland (by area): cereals, maize, rapeseed, potato – shown as icon chips;
+// all other crops in a flashcard-style sheet ("Zobacz więcej"), grouped by category
+const POPULAR = [['zboza_ozime', 'Zboża ozime'], ['zboza_jare', 'Zboża jare'], ['kukurydza_ziarno', 'Kukurydza'],
+  ['rzepak', 'Rzepak'], ['ziemniak', 'Ziemniak']];
+const PICKERS = ['#home-crop', '#pick-crop'];
+function chipsHtml() {
+  const chips = POPULAR.filter(([id]) => CROPS.some(c => c.id === id));
+  if (state.crop && !chips.some(([id]) => id === state.crop)) chips.push([state.crop, cropName(state.crop)]);
+  return chips.map(([id, label]) => `<button type="button" class="crop-chip" role="radio" aria-checked="${state.crop === id}" data-crop="${esc(id)}">
+      <span class="cc-ico">${cropIcon(id)}</span><span>${esc(label)}</span></button>`).join('')
+    + '<button type="button" class="crop-more" data-crop-more>Zobacz więcej</button>';
 }
-function fillCropSelects() { CROP_SELECTS.forEach(s => fillCropSelect($(s), false)); syncCrop(); }
 function syncCrop() {
-  CROP_SELECTS.forEach(s => {
-    const sel = $(s);
-    if (sel.dataset.full !== '1' && state.crop && !POPULAR.includes(state.crop)) fillCropSelect(sel, false);
-    sel.value = s === '#tb-crop' ? (state.crop || DEFAULT_CROP) : (state.crop || '');
-  });
+  PICKERS.forEach(s => { $(s).innerHTML = chipsHtml(); });
+  const id = state.crop || DEFAULT_CROP;
+  $('#tb-crop').innerHTML = `<span class="cc-ico">${cropIcon(id)}</span><span class="tb-crop-n">${esc(cropName(id))}</span>${ICONS.chev}`;
 }
-CROP_SELECTS.forEach(s => $(s).addEventListener('change', (e) => {
-  const sel = e.target;
-  if (sel.value === MORE) { // show the full list and open it again
-    fillCropSelect(sel, true); sel.value = s === '#tb-crop' ? (state.crop || DEFAULT_CROP) : (state.crop || '');
-    try { sel.showPicker?.(); } catch { sel.focus(); }
-    return;
-  }
-  state.crop = sel.value || null; syncCrop();
-  if (s === '#tb-crop' && state.parcel) runAnalysis('res');
-}));
-api.crops().then(c => { if (Array.isArray(c) && c.length) CROPS = c; }).catch(() => {}).finally(fillCropSelects);
+function setCrop(id, fromTop) {
+  const changed = id !== state.crop;
+  state.crop = id; syncCrop();
+  if (fromTop && changed && state.parcel) runAnalysis('res');
+}
+let cropFromTop = false;
+function openCropSheet(fromTop) {
+  cropFromTop = fromTop;
+  const groups = [];
+  CROPS.forEach(c => { let g = groups.find(x => x.name === c.group); if (!g) { g = { name: c.group || 'Inne', items: [] }; groups.push(g); } g.items.push(c); });
+  $('#crop-body').innerHTML = groups.map(g => `<section class="cs-group"><h3>${esc(g.name)}</h3><div class="cs-grid">
+      ${g.items.map(c => `<button type="button" class="crop-chip${c.id === state.crop ? ' on' : ''}" data-crop="${esc(c.id)}" title="${esc(c.name)}">
+        <span class="cc-ico">${cropIcon(c.id)}</span><span>${esc(shortName(c.name))}</span></button>`).join('')}</div></section>`).join('');
+  $('#crop-sheet').classList.remove('hidden');
+  document.body.classList.add('no-scroll');
+  $('#crop-close').focus();
+}
+function closeCropSheet() { $('#crop-sheet').classList.add('hidden'); document.body.classList.remove('no-scroll'); }
+document.addEventListener('click', (e) => {
+  const more = e.target.closest('[data-crop-more]');
+  if (more) { openCropSheet(false); return; }
+  const chip = e.target.closest('[data-crop]');
+  if (!chip) return;
+  const inSheet = !!chip.closest('#crop-sheet');
+  if (inSheet) closeCropSheet();
+  setCrop(chip.dataset.crop, inSheet && cropFromTop);
+});
+$('#tb-crop').addEventListener('click', () => openCropSheet(true));
+$('#crop-close').addEventListener('click', closeCropSheet);
+$('#crop-sheet').addEventListener('click', (e) => { if (e.target.id === 'crop-sheet') closeCropSheet(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#crop-sheet').classList.contains('hidden')) closeCropSheet(); });
+syncCrop();
+api.crops().then(c => { if (Array.isArray(c) && c.length) CROPS = c; }).catch(() => {}).finally(syncCrop);
 
 // analysis date (today by default, any day of the last 10 years = archive analysis) – next to the crop choice
 const DATE_INPUTS = ['#home-date', '#pick-date'];
@@ -437,7 +449,9 @@ function onAction(act) {
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 }
-window.addEventListener('beforeprint', () => { if (state.report && state.view !== 'details') { state.view = 'details'; document.body.dataset.view = 'details'; renderDetailsView(); } });
+window.addEventListener('beforeprint', () => {
+  document.querySelectorAll('details.dq-lim').forEach(d => { d.open = true; }); /* print every limitation */
+  if (state.report && state.view !== 'details') { state.view = 'details'; document.body.dataset.view = 'details'; renderDetailsView(); } });
 
 // a link or QR code carries the inputs of the analysis – it is simply computed again (data are cached)
 function openFromUrl(pid, crop, date, view) {

@@ -13,7 +13,7 @@ import uuid
 
 import numpy as np
 
-from .analysis import assess, indices, recommend, rotation, s1moisture, vegetation
+from .analysis import assess, dataquality, indices, recommend, rotation, s1moisture, vegetation
 from .analysis import waterbalance as wbm
 from .analysis.crops import CROPS, irrigation_policy
 from .analysis.meteo_fusion import fuse
@@ -23,7 +23,7 @@ from .ml import forecaster
 from .sources import imgw, landuse, openmeteo, power, sentinel, sentinel1, soil, terrain, uldk
 
 HORIZON = 14
-REPORT_VERSION = "report-v16"  # bump when analysis logic changes (invalidates cached reports)
+REPORT_VERSION = "report-v18"  # bump when analysis logic changes (invalidates cached reports)
 STAGE_LABEL = {-2: "okres jesienno-zimowy (uprawa ozima)", -1: "poza sezonem wegetacji uprawy"}
 
 
@@ -484,6 +484,10 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
         "data_sources": _sources(arch, imgw_s, met, res, errors, iung, prof, terr, s2, sat, D, recent, s1_info,
                                  lu, bon),
         "limitations": _limitations(errors, met, terr, prof, sat, recent, iung, ml, s1_info, comp, bon),
+        "data_quality": dataquality.assess(
+            D=D, today=today, dates=dates, met=met, imgw_s=imgw_s, arch_meta=arch.meta, res=res, sat=sat,
+            s1_info=s1_info, terr=terr, iung=iung, prof=prof, bon=bon, lu=lu, situation=situation, errors=errors,
+            recent=recent, planting_given=planting_date is not None, compaction_level=comp.get("level"), ml=ml),
         "timings_s": {**timings, "total": round(time.monotonic() - t0, 2)},
         "landuse": lu,
     }

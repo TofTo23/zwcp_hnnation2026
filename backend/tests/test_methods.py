@@ -392,3 +392,25 @@ def test_irrigation_policy_by_crop():
     assert irrigation_policy(CROPS["ziemniak"])["need"] == "wysoka"
     assert irrigation_policy(CROPS["zboza_ozime"])["need"] == "niska"
     assert irrigation_policy(CROPS["zboza_ozime"])["max_dose_mm"] < irrigation_policy(CROPS["ziemniak"])["max_dose_mm"]
+
+
+def test_data_quality_ages_and_uncertainty():
+    import datetime as dt
+    from app.analysis import dataquality as dq
+    # freshness decays with age, uncertainty grows with age (cyber-physical data quality)
+    assert dq._q(0, 10) == 100 and dq._q(10, 10) < dq._q(3, 10)
+    assert dq._sigma(8, 0.5, 20) > dq._sigma(8, 0.5, 0) == 8
+    D = dt.date(2025, 7, 1)
+    dates = [D - dt.timedelta(days=i) for i in range(5, -1, -1)]
+    met = {"source": {"precip": [1, 1, 1, 1, 2, 2]}, "shares_last_365d": {"precip": {"IMGW (pomiary stacyjne)": 0.95}}}
+    sit = {"score": 40, "components": {"water_balance": {"score": 30, "weight": 0.5},
+                                       "kbw": {"score": 50, "weight": 0.5},
+                                       "satellite": {"score": None, "label": "brak zdjęcia"}}}
+    out = dq.assess(D=D, today=dt.date(2025, 7, 1), dates=dates, met=met,
+                    imgw_s={"stations": {"precip": [{"distance_km": 10}]}}, arch_meta={}, res={"power": True},
+                    sat={}, s1_info={}, terr={"source": "Copernicus DEM"}, iung={"x": 1}, prof={}, bon={}, lu={},
+                    situation=sit, errors={}, recent=True, planting_given=False, compaction_level="none", ml=None)
+    u = out["index_uncertainty"]
+    assert u["low"] < 40 < u["high"] and u["low"] % 5 == 0 and u["high"] % 5 == 0
+    assert any("Sentinel-2" in m for m in out["missing"])  # missing data stated explicitly
+    assert any("siewu" in m for m in out["not_considered"])

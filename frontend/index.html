@@ -26,7 +26,7 @@
     <span class="in-ico" data-ico="search"></span>
     <input id="tb-q" type="search" aria-label="Numer działki" placeholder="Numer działki" minlength="3" maxlength="120">
   </form>
-  <select id="tb-crop" class="sel" aria-label="Uprawa"></select>
+  <button type="button" class="btn btn-ghost tb-crop" id="tb-crop" aria-label="Zmień uprawę"></button>
   <button type="button" class="btn btn-primary" id="tb-run"><span data-ico="drop"></span>Sprawdź wodę na działce</button>
   <button type="button" class="btn btn-ghost" data-act="details"><span data-ico="doc"></span>Raport</button>
   <button type="button" class="btn btn-ghost" data-act="qr"><span data-ico="qr"></span>Otwórz w telefonie (QR)</button>
@@ -45,8 +45,8 @@
           <input id="home-q" type="search" placeholder="Wpisz numer działki (np. Zielonka 273/12)" minlength="3" maxlength="120" required></div>
       </div>
       <div class="f-col f-crop">
-        <label for="home-crop">Uprawa (opcjonalnie)</label>
-        <select id="home-crop" class="sel"></select>
+        <span class="lbl" id="home-crop-l">Uprawa (opcjonalnie)</span>
+        <div class="crop-chips" id="home-crop" role="radiogroup" aria-labelledby="home-crop-l"></div>
       </div>
       <div class="f-col f-date">
         <label for="home-date">Data analizy</label>
@@ -104,8 +104,8 @@
         <div id="pick-sel" class="pick-sel empty" aria-live="polite"><span data-ico="cursor"></span>Nie wybrano jeszcze działki</div>
         <p class="hint">Możesz wskazać inne pole, klikając je na mapie.</p>
         <div id="pick-facts" class="pick-facts"></div>
-        <label for="pick-crop">Uprawa (opcjonalnie)</label>
-        <select id="pick-crop" class="sel"></select>
+        <span class="lbl" id="pick-crop-l">Uprawa (opcjonalnie)</span>
+        <div class="crop-chips" id="pick-crop" role="radiogroup" aria-labelledby="pick-crop-l"></div>
         <label for="pick-date">Data analizy</label>
         <input type="date" id="pick-date">
         <p class="hint">Domyślnie dziś; dowolny dzień z ostatnich 10 lat to analiza archiwalna.</p>
@@ -161,6 +161,14 @@
   <!-- ============ Screen: field mode (phone, opened from the QR code) ============ -->
   <section class="page page-field" id="v-field" aria-label="Tryb polowy"></section>
 </main>
+
+<!-- all crops, grouped by category (opened by "Zobacz więcej") -->
+<div class="fc-overlay hidden" id="crop-sheet" role="dialog" aria-modal="true" aria-labelledby="crop-h">
+  <div class="fc-sheet crop-sheet">
+    <div class="fc-top"><h2 id="crop-h">Co rośnie na polu?</h2><button type="button" class="fc-close" id="crop-close" aria-label="Zamknij">×</button></div>
+    <div id="crop-body"></div>
+  </div>
+</div>
 
 <!-- flashcards: one method per card – what to do now, why it works -->
 <div class="fc-overlay hidden" id="fc" role="dialog" aria-modal="true" aria-labelledby="fc-title">
