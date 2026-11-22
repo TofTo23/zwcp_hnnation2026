@@ -257,6 +257,14 @@ export function showAnalysis(ctx, r) {
   setMapView(ctx, currentView === 'ndmi' && !ndmiLayer ? 'water' : currentView);
 }
 
+// IUNG-PIB soil map categories (used when the analysis returned no legend)
+const SOIL_LEGEND = {
+  1: { color: '#FFFF54', label: 'Kategoria I – bardzo podatna na suszę' }, 2: { color: '#FF9D00', label: 'Kategoria II – podatna na suszę' },
+  3: { color: '#FD4200', label: 'Kategoria III – średnio podatna na suszę' }, 4: { color: '#804000', label: 'Kategoria IV – mało podatna na suszę' },
+  5: { color: '#64CD6E', label: 'Gleby organiczne' }, 11: { color: '#267300', label: 'Lasy, zadrzewienia' }, 12: { color: '#73B2FF', label: 'Wody' },
+  13: { color: '#828282', label: 'Tereny zabudowane' }, 14: { color: '#CCCCCC', label: 'Tereny komunikacyjne, nieużytki' },
+  19: { color: '#111111', label: 'Tereny niesklasyfikowane' },
+};
 function legend(view) {
   const r = report; if (!r) return '';
   const s1 = r.step1_assessment; const terr = s1.terrain || {};
@@ -276,9 +284,13 @@ function legend(view) {
       <p>Względna wilgotność roślin w obrębie działki (NDMI, Sentinel-2${ndmiInfo ? ` z ${new Date(ndmiInfo.date).toLocaleDateString('pl-PL')}` : ''}), nie bezpośredni pomiar wody w glebie.</p>`;
   }
   const iung = s1.soil?.iung || {};
-  const COL = { 1: '#FFFF54', 2: '#FF9D00', 3: '#FD4200', 4: '#804000', 5: '#64CD6E', 6: '#73B2FF' };
-  const items = Object.entries(iung.parcel_shares || {}).filter(([, v]) => v >= 0.02).map(([k, v]) =>
-    `<span><i class="lg-sq" style="background:${COL[k] || '#ccc'}"></i>${esc((iung.legend?.[k]?.label || `kat. ${k}`).split('–')[0].trim())} • ${Math.round(v * 100)}%</span>`).join('');
+  // every category of the IUNG map is listed (also with 0% on this parcel), so the colours can be read on the map
+  const LEG = iung.legend || SOIL_LEGEND;
+  const shares = iung.parcel_shares || {};
+  const items = Object.entries(LEG).filter(([k]) => k !== '0').sort((a, b) => Number(a[0]) - Number(b[0])).map(([k, l]) => {
+    const pct = Math.round((shares[k] || 0) * 100);
+    return `<span class="${pct ? '' : 'lg-zero'}"><i class="lg-sq" style="background:${esc(l.color)}"></i>${esc(l.label.replace(/^Kategoria /, 'Kat. '))} • ${pct}%</span>`;
+  }).join('');
   const cls = Object.keys(s1.soil?.bonitation?.classes || r.landuse?.soil_classes || {});
   return `<div class="lg-items">${items || '<span>Brak danych IUNG dla tej działki</span>'}${cls.length ? `<span class="lg-cls">Klasy bonitacyjne: ${esc(cls.join(', '))}</span>` : ''}</div>
     <p>Kategorie podatności gleb na suszę (IUNG-PIB) – poglądowe; dokładny skład gleby potwierdź badaniem.</p>`;

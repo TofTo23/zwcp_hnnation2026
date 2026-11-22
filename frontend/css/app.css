@@ -234,6 +234,7 @@ body.map-wide .res-cards { grid-template-columns: repeat(auto-fit, minmax(400px,
 .lg-parcel { background: rgba(200, 242, 107, .4); border: 2px solid #9ccc3a; }
 .lg-arrow { color: #2b8fd6; display: inline-flex; transform: rotate(45deg); }
 .lg-cls { color: var(--muted); }
+.lg-zero { color: var(--muted); font-weight: 400; }
 .res-progress { margin-bottom: 1rem; }
 #res-error { margin-bottom: 1rem; }
 .res-cards { display: grid; gap: .9rem; min-width: 0; }
