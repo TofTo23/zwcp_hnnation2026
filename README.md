@@ -143,6 +143,40 @@ z przedziałem P10–P90. Na teście 2023–2025 (129 960 prognoz) MAE 0,0022 wo
 ok. 2 ms na działkę na CPU). Model AI **uzupełnia** fizyczny bilans – dawki liczy interpretowalny model FAO-56.
 Szczegóły, douczanie i pełna tabela wyników: [docs/model_ai.md](docs/model_ai.md).
 
+### HydroPlon a wskaźnik wilgotności gleby IMGW-PIB
+
+IMGW-PIB publikuje w serwisie [agrometeo](https://agrometeo.imgw.pl/monitoring/susza_glebowa) wskaźnik wilgotności
+gleby (produkt EUMETSAT H SAF: satelita ASCAT w modelu ECMWF). Porównanie tego, co dostaje rolnik:
+
+| | Wskaźnik IMGW-PIB (agrometeo) | HydroPlon |
+|---|---|---|
+| **Dla jakiego miejsca** | średnia dla powiatu (siatka źródłowa ok. 25 km) | konkretna działka: gleba IUNG (~5 m), klasa bonitacyjna EGiB, teren z NMT, Sentinel-2 (20 m), Sentinel-1 (10 m) |
+| **Uprawa** | jeden wskaźnik dla wszystkich upraw | zależnie od uprawy i fazy rozwoju (Kc, głębokość korzeni, próg stresu) – 15 upraw |
+| **Prognoza** | 7 dni, tylko mapy, bez archiwum | 14 dni z przedziałem niepewności P10–P90 i opublikowaną dokładnością (o 86% lepiej niż prognoza „bez zmian”) |
+| **Co z tym zrobić** | wartość w % | decyzja „podlewać czy nie”, dawka w mm i m³ na działkę, sposoby zatrzymania wody na tę porę roku |
+| **Historia** | od 2018 r., po powiatach | dowolny dzień z ostatnich 10 lat dla dowolnej działki + ryzyko suszy z 10 sezonów |
+| **Dostęp** | regulamin zabrania systematycznego pobierania | otwarte REST API (OpenAPI), eksport JSON i PDF |
+
+**Zgodność ocen.** Porównaliśmy wskaźnik IMGW-PIB z wilgotnością strefy korzeniowej NASA POWER (GWETROOT – wielkość,
+którą prognozuje model AI HydroPlon) w 6 powiatach rolniczych, kwiecień–październik 2023–2025 (642 dni na powiat):
+
+| Powiat | Korelacja (warstwa IMGW 28–100 cm) | Zgodność odchyleń od normy miesięcznej |
+|---|---|---|
+| głubczycki | 0,90 | 0,82 |
+| kościański | 0,89 | 0,60 |
+| pyrzycki | 0,89 | 0,71 |
+| inowrocławski | 0,87 | 0,59 |
+| płoński | 0,84 | 0,48 |
+| hrubieszowski | 0,59 | 0,06 |
+
+W 5 z 6 powiatów przebieg wilgotności w sezonie jest bardzo zbliżony (r = 0,84–0,90) – ocena HydroPlon nie odbiega
+od oceny instytutu. To porównanie dwóch modeli, nie pomiarów z pola: w Polsce nie ma otwartych pomiarów wilgotności
+gleby za 2023–2025, więc nie da się rozstrzygnąć, które źródło jest bliżej rzeczywistości. Przewaga HydroPlon to
+dokładność przestrzenna, uwzględnienie uprawy, dłuższa prognoza z niepewnością i konkretne zalecenia – nie
+dokładność samego wskaźnika wilgotności. Model AI liczy na siatce NASA POWER (~0,5°); do działki wynik dopasowuje
+bilans wodny FAO-56 z lokalną glebą, uprawą i pogodą IMGW. Dane IMGW użyto wyłącznie do tego porównania (bez
+redystrybucji).
+
 ## 4. Architektura i katalogi
 
 ```
