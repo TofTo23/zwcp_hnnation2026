@@ -471,7 +471,7 @@ function renderField(rep) {
   const dry = daysWithoutRain(rep);
   const se = rep.step2_recommendations?.season;
   $('#v-field').innerHTML = `
-    <header class="fm-head"><a class="fm-brand" href="./" data-home>${ICONS.drop}HydroPlon – Tryb Mobilny</a>
+    <header class="fm-head"><a class="fm-brand" href="./" data-home><img class="brand-logo" src="icons/logo.svg" alt="" width="26" height="32">HydroPlon – Tryb Mobilny</a>
       <div class="fm-sub">Działka ${esc(rep.parcel.parcel)} • ${esc(cropName(rep.crop.id))}</div>
       <span class="fm-badge">${ICONS.check}Zapisano z QR</span></header>
     <section class="fm-risk ${rk.cls}">${ICONS[rk.cls === 'r-low' ? 'ok' : 'warn']}<div><small>Ryzyko suszy:</small><b>${esc(rk.field)}${d.score !== undefined && d.score !== null ? ` (${d.score}/100)` : ''}</b>

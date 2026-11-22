@@ -84,8 +84,9 @@ input:focus, .sel:focus { outline: none; border-color: var(--green); box-shadow:
 .topbar { display: none; align-items: center; gap: .9rem; padding: .8rem 1.6rem; background: #fff; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 1100; }
 body[data-view="home"] .topbar-simple, body[data-view="pick"] .topbar-simple { display: flex; }
 body[data-view="result"] .topbar-result { display: flex; }
-.brand { display: inline-flex; align-items: center; gap: .5rem; font-weight: 800; font-size: 1.45rem; color: var(--green); text-decoration: none; letter-spacing: -.02em; }
-.brand-ico svg { width: 1.35em; height: 1.35em; }
+.brand { display: inline-flex; align-items: center; gap: .5rem; font-weight: 800; font-size: 1.45rem; color: #124c38; text-decoration: none; letter-spacing: -.02em; }
+.brand-logo { height: 38px; width: auto; flex: none; display: block; }
+.fm-brand .brand-logo { height: 32px; }
 .tagline { color: var(--muted); font-size: .92rem; margin-left: 1.2rem; }
 .topbar-simple .btn-text { margin-left: auto; }
 .tb-again { margin-left: auto; }
@@ -482,7 +483,7 @@ tr.drought td { background: #fff4e8; }
 .page-field { max-width: 480px; margin: 0 auto; padding: .9rem .9rem 6rem; }
 .page-field > * + * { margin-top: .8rem; }
 .fm-head { display: grid; gap: .25rem; justify-items: start; }
-.fm-brand { display: inline-flex; gap: .45rem; align-items: center; font-weight: 800; font-size: 1.25rem; color: var(--green); text-decoration: none; }
+.fm-brand { display: inline-flex; gap: .45rem; align-items: center; font-weight: 800; font-size: 1.25rem; color: #124c38; text-decoration: none; }
 .fm-sub { font-weight: 650; font-size: 1.05rem; }
 .fm-badge { display: inline-flex; gap: .35rem; align-items: center; background: var(--green); color: #fff; border-radius: 6px; padding: .2rem .6rem; font-size: .8rem; font-weight: 600; }
 .fm-risk { display: flex; gap: .8rem; align-items: flex-start; border: 1.5px solid currentColor; border-radius: var(--radius); padding: .9rem 1rem; }
