@@ -64,8 +64,7 @@ pełny identyfikator, np. `040301_2.0010.273/12`), „Uprawa” – pięć najcz
 uprawy” (pole bez roślin) jako przyciski z ikonami (zboża ozime, zboża jare, kukurydza, rzepak, ziemniak) i odnośnik **„Zobacz więcej”**, który
 otwiera okno w stylu fiszki z pozostałymi uprawami pogrupowanymi według kategorii,
 **„Data analizy”** (domyślnie dziś; dowolny dzień z ostatnich 10 lat = analiza archiwalna) i przycisk **„Sprawdź
-wilgotność gleby”** w prawym dolnym rogu. Bez wybranej uprawy przyjmujemy zboża ozime – można ją zmienić na ekranie
-wyniku; „Brak uprawy” liczy bilans wody dla gołej gleby (bez planu nawadniania). Kto nie zna numeru, klika „Nie znasz
+wilgotność gleby”** w prawym dolnym rogu. Domyślnie zaznaczony jest pierwszy kafelek „Brak uprawy” – liczy bilans wody dla gołej gleby (bez planu nawadniania). Kto nie zna numeru, klika „Nie znasz
 numeru? Wybierz działkę na mapie” i wpisuje tam **adres lub miejscowość** – mapa przybliża się na tę okolicę
 (wyszukiwarka adresów OpenStreetMap ograniczona do Polski); strzałka „Powrót” wraca na stronę startową. Adres wpisany
 zamiast numeru działki też przenosi na mapę.

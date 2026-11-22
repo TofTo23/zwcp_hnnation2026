@@ -1,5 +1,5 @@
 // Service worker: offline shell for the PWA (API responses are never cached here – always fresh data).
-const CACHE = 'hydroplon-v22';
+const CACHE = 'hydroplon-v23';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/api.js', 'js/map.js', 'js/cards.js', 'js/parcels.js', 'js/icons.js',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'vendor/chartjs/chart.umd.min.js', 'vendor/qrcode/qrcode.js', 'icons/icon.svg',
   'manifest.webmanifest'];

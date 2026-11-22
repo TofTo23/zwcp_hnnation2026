@@ -26,7 +26,7 @@ export const riskOf = (r) => RISK[r.step1_assessment?.diagnosis?.level] || { cls
 export const infoTip = (text) => `<span class="tip" tabindex="0" role="button" aria-label="Wyjaśnienie: ${esc(text)}">${ICONS.info}<span class="tip-box" role="tooltip">${esc(text)}</span></span>`;
 const TIP_STATE = 'Zapas wody w glebie: 0 = silna susza, 100 = brak niedoboru. Średnia 5 wskaźników (bilans wody, opady, wilgotność z modelu i z satelity). Poniżej 40 brakuje wody, od 60 wystarcza.';
 export const tagText = (t) => (t.now ? 'Teraz' : t.label);
-const head = (num, title, extra = '') => `<div class="c-head"><span class="c-num">${num}</span><h2>${esc(title)}</h2>${extra}</div>`;
+const head = (num, title, extra = '') => `<div class="c-head"><h2>${esc(title)}</h2>${extra}</div>`;
 
 /* ---------------- card 1: state of water ---------------- */
 export function renderState(el, r) {
@@ -45,7 +45,7 @@ export function renderState(el, r) {
         <small>Zapas wody w glebie${u ? ` · zakres ${u.low}–${u.high}` : ''}</small></div></div>
     ${causes.length ? `<p class="st-why">${causes.map(esc).join(' ')}</p>` : ''}
     ${!isToday(r.analysis_date) ? '<p class="small muted">Analiza archiwalna – wynik dla wybranej daty, nie na dziś.</p>' : ''}
-    ${d.history ? `<p class="small muted">${esc(d.history)}${d.confidence ? ` Pewność oceny: ${esc(d.confidence)}.` : ''}</p>` : ''}`;
+`;
 }
 
 /* ---------------- card 2: how to keep water ---------------- */
@@ -93,7 +93,7 @@ function measureRow(m, i, done) {
     ${t.label ? `<span class="tag m-corner ${t.now ? 'tag-now' : 'tag-later'}">${esc(tagText(t))}</span>` : ''}
     <span class="m-ico">${measureIcon(m.title)}</span>
     <span class="m-body"><b>${esc(measureTitle(m))}</b>
-      <span class="m-tags"><span class="why-chip">Dlaczego? ${esc(shortWhy(m.why))}</span></span></span>
+      <span class="m-tags"><span class="todo-line">${t.now ? 'Co zrobić teraz' : 'Co zrobić'}: ${esc(shortWhy(t.step || m.action))}</span></span></span>
     <span class="m-go">${done ? ICONS.check : ICONS.chevR}</span></button>`;
 }
 export function renderRetain(el, r, { onOpen, isDone = () => false } = {}) {
@@ -153,7 +153,7 @@ export function renderIrrigation(el, r) {
   const se = r.step3_irrigation?.season;
   const area = r.parcel.area_ha;
   const gross = a.dose_gross_mm || a.dose_net_mm;
-  el.innerHTML = `<summary>${head(3, 'Plan nawadniania (opcjonalnie)', `<span class="c-chev">${ICONS.chev}</span>`)}
+  el.innerHTML = `<summary>${head(3, 'Nawadnianie', `<span class="c-chev">${ICONS.chev}</span>`)}
       <p class="irr-sum">${esc(irrigationSummary(r))}</p></summary>
     <div class="irr-body">
       ${a.dose_net_mm ? `<div class="irr-amt"><div><small>Dawka dla roślin</small><b>${n0(a.dose_net_mm)} mm</b><span>= ${n0(a.dose_net_mm)} l/m²</span></div>

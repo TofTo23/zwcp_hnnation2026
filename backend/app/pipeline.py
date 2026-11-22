@@ -23,7 +23,7 @@ from .ml import forecaster
 from .sources import imgw, landuse, openmeteo, power, sentinel, sentinel1, soil, terrain, uldk
 
 HORIZON = 14
-REPORT_VERSION = "report-v20"  # bump when analysis logic changes (invalidates cached reports)
+REPORT_VERSION = "report-v21"  # bump when analysis logic changes (invalidates cached reports)
 STAGE_LABEL = {-2: "okres jesienno-zimowy (uprawa ozima)", -1: "poza sezonem wegetacji uprawy"}
 
 
@@ -635,18 +635,17 @@ def _causes(spi30, spi90, et0_30, et0_pct, prof, iung, wbs, crop, runoff_y, hwar
     c = []
     if spi90 and spi90["value"] <= -1:
         c.append(f"Niedobór opadów: w ostatnich 90 dniach spadło {spi90['precip_mm']:.0f} mm wobec typowych "
-                 f"{spi90['normal_mm']:.0f} mm (SPI-90 = {spi90['value']:+.2f}, {spi90['class']}).")
+                 f"{spi90['normal_mm']:.0f} mm.")
     elif spi30 and spi30["value"] <= -1:
         c.append(f"Krótkotrwały niedobór opadów: w ostatnich 30 dniach {spi30['precip_mm']:.0f} mm wobec typowych "
-                 f"{spi30['normal_mm']:.0f} mm (SPI-30 = {spi30['value']:+.2f}).")
+                 f"{spi30['normal_mm']:.0f} mm.")
     if et0_pct is not None and et0_pct >= 80:
-        c.append(f"Wysokie parowanie: ewapotranspiracja wskaźnikowa z 30 dni = {et0_30:.0f} mm "
-                 f"(wyżej niż w {et0_pct:.0f}% analogicznych okresów).")
+        c.append(f"Wysokie parowanie: w ostatnich 30 dniach ok. {et0_30:.0f} mm – więcej niż zwykle o tej porze.")
     cat = (iung or {}).get("dominant_category")
     if cat in (1, 2):
         c.append(f"Niska retencja gleby: kategoria {iung.get('category_roman')} podatności na suszę, ok. "
                  f"{prof.get('taw_100cm_mm', 0):.0f} mm wody użytecznej w 0–100 cm"
-                 + (f" (klasa bonitacyjna EGiB: {', '.join(bon['classes'])})." if bon and bon.get("applied") else "."))
+                 + ".")
     if comp and comp.get("level") not in (None, "none") and comp.get("taw_root_zone_mm") is not None:
         c.append(f"Zagęszczenie gleby ({comp['label']}, wskazane w opcjach analizy): woda użyteczna w strefie korzeni "
                  f"mniejsza o ok. {comp['taw_root_zone_uncompacted_mm'] - comp['taw_root_zone_mm']:.0f} mm "
@@ -657,8 +656,7 @@ def _causes(spi30, spi90, et0_30, et0_pct, prof, iung, wbs, crop, runoff_y, hwar
             c.append(f"Płytki system korzeniowy młodych roślin (ok. {wbs['root_depth_m']:.2f} m) – dostępny zapas "
                      f"wody tylko {wbs['taw_root_mm']:.0f} mm, rośliny szybko odczuwają brak opadów.")
         if (wbs.get("kc") or 0) >= 1.0:
-            c.append(f"Duże zapotrzebowanie uprawy na wodę w fazie: {wbs['stage_name']} (Kc = {wbs['kc']:.2f}, "
-                     f"ETc ≈ {wbs['etc_mm_day']:.1f} mm/d).")
+            c.append(f"Duże zapotrzebowanie uprawy na wodę w fazie: {wbs['stage_name']}.")
     if runoff_y and runoff_y >= 15:
         c.append(f"Straty wody przez spływ powierzchniowy: średnio ok. {runoff_y:.0f} mm/rok.")
     for w in hwarn or []:

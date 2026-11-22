@@ -14,8 +14,8 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const params = new URLSearchParams(location.search);
 const FIELD = params.get('tryb') === 'pole';
-const DEFAULT_CROP = 'zboza_ozime';
-const state = { parcel: null, landuse: null, neighbors: null, crop: null, report: null, compaction: 'none', date: null, view: 'home', detailsFor: null };
+const DEFAULT_CROP = 'brak';
+const state = { parcel: null, landuse: null, neighbors: null, crop: DEFAULT_CROP, report: null, compaction: 'none', date: null, view: 'home', detailsFor: null };
 const iso = (d) => d.toISOString().slice(0, 10);
 
 // no accounts and no saved data: ticks of done measures live only in this page's memory
@@ -114,8 +114,8 @@ let CROPS = FALLBACK_CROPS;
 const cropName = (id) => id === 'brak' ? 'Brak uprawy' : shortName((CROPS.find(c => c.id === id) || {}).name || id);
 // the five most common field crops in Poland (by area): cereals, maize, rapeseed, potato – shown as icon chips;
 // all other crops in a flashcard-style sheet ("Zobacz więcej"), grouped by category
-const POPULAR = [['zboza_ozime', 'Zboża ozime'], ['zboza_jare', 'Zboża jare'], ['kukurydza_ziarno', 'Kukurydza'],
-  ['rzepak', 'Rzepak'], ['ziemniak', 'Ziemniak'], ['brak', 'Brak uprawy']];
+const POPULAR = [['brak', 'Brak uprawy'], ['zboza_ozime', 'Zboża ozime'], ['zboza_jare', 'Zboża jare'],
+  ['kukurydza_ziarno', 'Kukurydza'], ['rzepak', 'Rzepak'], ['ziemniak', 'Ziemniak']];
 const PICKERS = ['#home-crop', '#pick-crop'];
 function chipsHtml() {
   const chips = POPULAR.filter(([id]) => id === 'brak' || CROPS.some(c => c.id === id));
@@ -304,7 +304,7 @@ const STEPS = ['Pobieram granice działki (ULDK GUGiK)…', 'Analizuję 10 lat o
 function startProgress(where) {
   const p = $(`#${where}-progress`); if (!p) return () => {};
   p.classList.remove('hidden');
-  p.innerHTML = '<b class="prog-msg"></b><div class="bar"><i></i></div><small>Wszystkie źródła sprawdzamy równolegle.</small>';
+  p.innerHTML = '<b class="prog-msg"></b><div class="bar"><i></i></div>';
   const bar = p.querySelector('.bar i'); const msg = p.querySelector('.prog-msg'); let w = 5, k = 0;
   msg.textContent = STEPS[0]; bar.style.width = '5%';
   const t = setInterval(() => { w = Math.min(95, w + (95 - w) * 0.1); bar.style.width = `${w}%`; }, 300);
@@ -315,7 +315,7 @@ function startProgress(where) {
 let running = false;
 async function runAnalysis(where = 'res') {
   if (!state.parcel || running) return;
-  if (!state.crop) { state.crop = DEFAULT_CROP; syncCrop(); toast(`Nie wybrano uprawy – przyjęto: ${cropName(DEFAULT_CROP)}. Możesz ją zmienić na górze.`); }
+  if (!state.crop) { state.crop = DEFAULT_CROP; syncCrop(); }
   running = true; showError(where, '');
   $$('#home-run, #pick-run, #tb-run').forEach(b => { b.disabled = true; });
   const stop = startProgress(where);

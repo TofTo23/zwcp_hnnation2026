@@ -256,9 +256,6 @@ details > summary::-webkit-details-marker { display: none; }
 .st-bar i { display: block; height: 100%; border-radius: 99px; background: currentColor; }
 .st-bar.r-high, .st-bar.r-mid, .st-bar.r-low { background: #e6e9e4; }
 .st-why { margin: .9rem 0 .3rem; color: var(--text-2); }
-.c-retain { background: var(--green-50); border-color: var(--green-200); }
-.c-retain .c-num { background: var(--green); color: #fff; }
-.c-retain .c-head h2 { color: var(--green-d); }
 .c-season { display: inline-flex; gap: .35rem; align-items: center; font-size: .8rem; color: var(--green-d); background: #fff; border: 1px solid var(--green-200); border-radius: 99px; padding: .2rem .6rem; }
 .m-list { display: grid; gap: .5rem; margin-top: .8rem; }
 .m-row, .fm-m { position: relative; display: flex; align-items: center; gap: .8rem; width: 100%; text-align: left; background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: .75rem .85rem; cursor: pointer; min-height: 56px; }
@@ -274,6 +271,7 @@ details > summary::-webkit-details-marker { display: none; }
 .m-body { flex: 1; min-width: 0; display: grid; gap: .3rem; }
 .m-body b { font-weight: 650; }
 .m-tags { display: flex; flex-wrap: wrap; gap: .3rem; }
+.todo-line { color: var(--muted); font-size: .84rem; line-height: 1.35; }
 .why-chip { background: var(--green-100); color: #2f4a33; border-radius: 5px; padding: .12rem .5rem; font-size: .78rem; overflow-wrap: anywhere; }
 .tag { display: inline-flex; border-radius: 5px; padding: .12rem .5rem; font-size: .76rem; font-weight: 700; width: max-content; }
 .tag-now { background: var(--green); color: #fff; }
@@ -308,7 +306,7 @@ details > summary::-webkit-details-marker { display: none; }
 .irr-amt small, .irr-amt span { color: var(--muted); font-size: .8rem; }
 .irr-amt b { font-size: 1.25rem; color: var(--blue); }
 .irr-season-line { font-size: .92rem; margin: 0; }
-.irr-sum { margin: .6rem 0 0; color: var(--blue); }
+.irr-sum { margin: .6rem 0 0; color: var(--text-2); }
 .irr-body { margin-top: .8rem; display: grid; gap: .55rem; }
 .irr-calc { color: var(--blue); font-weight: 600; }
 .irr-pol { background: var(--blue-50); border-radius: var(--radius-sm); padding: .6rem .8rem; font-size: .9rem; }
