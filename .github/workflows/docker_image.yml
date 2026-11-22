@@ -35,9 +35,24 @@ jobs:
             type=raw,value=latest
             type=sha,format=short
 
+      # build locally first and check that the app really starts before publishing
       - uses: docker/build-push-action@v6
         with:
           context: .
-          push: true
+          load: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Smoke test (container starts, /api/health answers)
+        run: |
+          IMAGE=$(echo "${{ steps.meta.outputs.tags }}" | head -n1)
+          docker run -d --name hp -p 8000:8000 "$IMAGE"
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/api/health; then echo; echo OK; exit 0; fi
+            sleep 2
+          done
+          docker logs hp
+          exit 1
+
+      - name: Publish
+        run: docker push --all-tags ghcr.io/${GITHUB_REPOSITORY,,}
