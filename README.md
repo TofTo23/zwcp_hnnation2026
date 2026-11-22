@@ -84,7 +84,7 @@ działce”, **„Analiza szczegółowa”** i „Otwórz w telefonie (QR)”. M
 (IUNG-PIB); pod mapą legenda z jednym zdaniem objaśnienia. Strzałki, punkty odpływu i etykiety zmniejszają się przy
 oddalaniu i rosną przy przybliżaniu (przy dużym oddaleniu etykiety są ukryte). Ikona rozszerzenia w prawym górnym
 rogu mapy powiększa ją na prawie cały ekran – kolumna kart zwija się do wąskiego paska „Wyniki”, który ją przywraca.
-Nad przyciskami +/− jest przycisk własnej lokalizacji (GPS). Karty:
+Nad przyciskami +/− jest przycisk własnej lokalizacji (GPS). Mapa wyniku i trybu polowego jest zablokowana wokół działki: można ją oddalić najwyżej do ok. 1 km od działki i nie da się jej przesunąć dalej. Karty:
 1. **Stan wody dziś** – ryzyko suszy (kolor + ikona + tekst), wskaźnik 0–100 „Zapas wody w glebie”, przyczyny
    w liczbach; ikona „i” przy tytule po najechaniu wyjaśnia, z czego liczony jest wskaźnik.
 2. **Jak zatrzymać wodę** – **3 sposoby dobrane do obecnej pory roku** (miesiąc i okres rolniczy są w prawym górnym

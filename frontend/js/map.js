@@ -65,9 +65,29 @@ export function createMap(el, onClick) {
 }
 
 // Smallest zoom = the whole of Poland in the current map size (recomputed after every move / resize).
+// Result and field screens: the map is locked to the parcel and its surroundings – it can be zoomed out to at most
+// ~1 km around the parcel and not panned further away.
+const LOCK_M = 1000;
+export function lockToParcel(ctx, on) {
+  ctx.lock = !!on && !!parcelLayer;
+  fitPoland(ctx);
+}
+function applyLock(ctx) {
+  const { map } = ctx;
+  const b = parcelLayer.getBounds();
+  const c = b.getCenter();
+  const half = c.distanceTo(b.getNorthEast()) + LOCK_M; // parcel radius + 1 km
+  const area = c.toBounds(2 * half);
+  const z = map.getBoundsZoom(area, true); // the view never reaches beyond the 1 km area
+  map.options.minZoom = z;
+  map.setMaxBounds(area);
+  if (!(map.getZoom() >= z)) map.setView(c, z, { animate: false });
+}
+
 export function fitPoland(ctx, reset = false) {
   const { map } = ctx;
   map.invalidateSize();
+  if (ctx.lock && parcelLayer) { applyLock(ctx); return; }
   // smallest zoom at which the map view lies entirely inside the Poland box: zoomed out fully, the map fills the
   // whole area (no empty margins); the box includes only thin strips of the neighbouring countries
   const z = Math.max(4, map.getBoundsZoom(VIEW_BOUNDS, true));
