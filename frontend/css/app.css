@@ -362,6 +362,10 @@ details > summary::-webkit-details-marker { display: none; }
 .st-bar { position: relative; }
 .st-bar i { position: relative; z-index: 1; }
 .st-range { position: absolute; top: 0; bottom: 0; background: rgba(23, 36, 27, .14); border-radius: 99px; }
+.dq-card > summary .dc-head { align-items: center; }
+.dq-card[open] > summary { margin-bottom: .8rem; }
+.dq-card { display: block; }
+.dq-card > * + * { margin-top: .8rem; }
 .dq-unc { background: #f6f7f5; border-radius: var(--radius-sm); padding: .6rem .8rem; margin: 0; }
 .dq-tbl td { vertical-align: top; }
 .dq-tbl tr.dq-off td { background: #fbf6f2; }

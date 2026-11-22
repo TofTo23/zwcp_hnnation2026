@@ -3,7 +3,7 @@ import { api } from './api.js';
 import * as P from './parcels.js';
 import { createMap, fitPoland, moveMap, refitParcel, showParcel, clearParcel, showCadastre, showSaved, showAddress,
   clearAddress, showAnalysis, setMapView, bindViewTabs, focusFeature, trackPosition } from './map.js';
-import { esc, riskOf, measureIcon, allMeasures, renderState, renderRetain, renderIrrigation, renderMore, renderDetails,
+import { esc, riskOf, measureIcon, allMeasures, renderState, renderRetain, renderIrrigation, renderCrops, renderDetails, tagText,
   flashcard } from './cards.js';
 import { ICONS, cropIcon } from './icons.js';
 
@@ -351,7 +351,7 @@ function showReport(rep) {
   renderState($('#card-state'), rep);
   renderRetain($('#card-retain'), rep, { onOpen: (list, i) => openFlash(list, i), isDone });
   renderIrrigation($('#card-irr'), rep);
-  renderMore($('#card-more'), rep);
+  renderCrops($('#card-crops'), rep);
   clearAddress(mapCtx);
   showParcel(mapCtx, rep.parcel, false);
   showAnalysis(mapCtx, rep);
@@ -450,7 +450,7 @@ function onAction(act) {
   }
 }
 window.addEventListener('beforeprint', () => {
-  document.querySelectorAll('details.dq-lim').forEach(d => { d.open = true; }); /* print every limitation */
+  document.querySelectorAll('details.dq-lim, details.dq-card').forEach(d => { d.open = true; }); /* print sources and every limitation */
   if (state.report && state.view !== 'details') { state.view = 'details'; document.body.dataset.view = 'details'; renderDetailsView(); } });
 
 // a link or QR code carries the inputs of the analysis – it is simply computed again (data are cached)
@@ -477,7 +477,7 @@ function renderFieldMeasures(rep) {
   const box = $('#fm-measures'); if (!box) return;
   const { top, rest, all } = allMeasures(rep);
   const row = (m, i) => `<button type="button" class="fm-m${isDone(m) ? ' done' : ''}" data-m="${i}"><span class="m-ico">${measureIcon(m.title)}</span>
-    <span class="m-body"><b>${esc(m.short || m.title)}</b>${m.timing ? `<span class="tag ${m.timing.now ? 'tag-now' : 'tag-later'}">${esc(m.timing.label)}</span>` : ''}</span>
+    <span class="m-body"><b>${esc(m.short || m.title)}</b>${m.timing ? `<span class="tag ${m.timing.now ? 'tag-now' : 'tag-later'}">${esc(tagText(m.timing))}</span>` : ''}</span>
     <span class="m-go">${isDone(m) ? ICONS.check : ICONS.chevR}</span></button>`;
   box.innerHTML = `${top.map(row).join('')}
     ${rest.length ? `<details class="fm-rest"><summary>Pozostałe sposoby (${rest.length})${ICONS.chev}</summary>${rest.map((m, i) => row(m, top.length + i)).join('')}</details>` : ''}`;

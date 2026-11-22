@@ -87,22 +87,25 @@ rogu mapy powiększa ją na prawie cały ekran – kolumna kart zwija się do w�
 Nad przyciskami +/− jest przycisk własnej lokalizacji (GPS). Karty:
 1. **Stan wody dziś** – ryzyko suszy (kolor + ikona + tekst), wskaźnik 0–100 „Zapas wody w glebie”, przyczyny
    w liczbach; ikona „i” przy tytule po najechaniu wyjaśnia, z czego liczony jest wskaźnik.
-2. **Jak zatrzymać wodę** – **3 sposoby dobrane do obecnej pory roku** (np. w listopadzie: resztki pożniwne i
-   ściernisko na zimę, zamknięcie zastawek, obornik do 30 XI), każdy z oznaczeniem „Teraz (miesiąc)” lub „Zaplanuj:
-   miesiące” i krótkim „Dlaczego?” z danymi działki. Pozostałe sposoby są w liście rozwijanej, a dobór uprawy i
-   płodozmian – w osobnej sekcji. Kliknięcie sposobu otwiera **fiszkę**: co zrobić teraz, korzyść i dokładny opis, a po
+2. **Jak zatrzymać wodę** – **3 sposoby dobrane do obecnej pory roku** (miesiąc i okres rolniczy są w prawym górnym
+   rogu karty; np. w listopadzie: resztki pożniwne i ściernisko na zimę, zamknięcie zastawek, obornik do 30 XI), każdy
+   z oznaczeniem „Teraz” lub „Zaplanuj: miesiące” i krótkim „Dlaczego?” z danymi działki. Pozostałe sposoby są w
+   liście rozwijanej. Kliknięcie sposobu otwiera **fiszkę**: co zrobić teraz, korzyść i dokładny opis, a po
    odwróceniu – dlaczego to działa i co pokazały dane tej działki.
 3. **Plan nawadniania (opcjonalnie)** – tylko ilość wody: jedno zdanie („Jeśli posiadasz deszczownię: zalecana
    dawka …”), a po rozwinięciu dawka dla roślin (mm = l/m²), dawka z deszczowni ze stratami, m³ na całą działkę i
    ilość wody na cały sezon (typowy i suchy rok). Dawki zależą od uprawy (pkt 3).
-4. **Szczegóły, historia 10 lat, model AI i źródła danych** – skrót i przejście do analizy szczegółowej.
+4. **Dobór uprawy i płodozmian** – 3 najbezpieczniejsze uprawy na tej działce (najrzadziej susza w 10 latach),
+   miejsce wybranej uprawy w rankingu, część pola, która szybciej przesycha, zasady płodozmianu zatrzymującego wodę
+   i zalecenia odmianowe.
 
-**Raport – analiza szczegółowa.** „Wróć do prostego raportu”, „Eksport JSON”, „Pobierz PDF” (wydruk do PDF) i cztery
-części: **podsumowanie** (ryzyko suszy, zapas wody, przyczyny, 3 działania na teraz, nawadnianie), **historia suszy** z
-10 lat (miesiące największego ryzyka, lata suszy KBW, średni spadek plonu), **wilgotność strefy korzeniowej** – prognoza
-AI na 14 dni z przedziałem P10–P90 (opis pod ikoną „i”) – oraz **lista wszystkich sposobów** zatrzymania wody w glebie,
-agrotechniki i opcjonalnego nawadniania; każda pozycja otwiera fiszkę. Pełne dane (źródła z datami, ograniczenia,
-składowe wskaźnika, tabele KBW i 10 sezonów) są w eksporcie JSON.
+**Raport – analiza szczegółowa.** „Wróć do prostego raportu”, „Eksport JSON”, „Pobierz PDF” (wydruk do PDF), a w nim kolejno:
+**historia suszy** z 10 lat (miesiące największego ryzyka, lata suszy KBW, średni spadek plonu), **wilgotność strefy
+korzeniowej** – prognoza AI na 14 dni z przedziałem P10–P90 (opis pod ikoną „i”), pod wykresami **podsumowanie**
+(ryzyko suszy, zapas wody z zakresem, przyczyny, 3 działania na teraz, nawadnianie), **lista wszystkich sposobów**
+zatrzymania wody w glebie, agrotechniki i opcjonalnego nawadniania (każda pozycja otwiera fiszkę) oraz rozwijana
+sekcja **„Źródła danych, aktualność i niepewność”** (w PDF drukowana w całości). Pełne dane (składowe wskaźnika,
+tabele KBW i 10 sezonów) są w eksporcie JSON.
 
 **Tryb Polowy (telefon, z kodu QR, bez instalacji).** Działka i uprawa, „Zapisano z QR”, ryzyko suszy (np.
 „NISKIE (64/100)”, „Brak opadu od 14 dni”), **„Co zrobić na tym polu”: 3 najważniejsze sposoby na zatrzymanie

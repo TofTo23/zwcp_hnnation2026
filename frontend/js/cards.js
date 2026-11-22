@@ -25,6 +25,7 @@ export const riskOf = (r) => RISK[r.step1_assessment?.diagnosis?.level] || { cls
 // small "i" icon; the explanation shows on hover or keyboard focus (and on tap on phones)
 export const infoTip = (text) => `<span class="tip" tabindex="0" role="button" aria-label="Wyjaśnienie: ${esc(text)}">${ICONS.info}<span class="tip-box" role="tooltip">${esc(text)}</span></span>`;
 const TIP_STATE = 'Zapas wody w glebie (0–100) to wskaźnik sytuacji wodnej działki: średnia ważona 5 wskaźników – bilansu wody w strefie korzeni FAO-56 (korygowanego radarem Sentinel-1), klimatycznego bilansu wodnego z 60 dni, opadów z 90 dni (SPI), wilgotności gleby z modelu NASA POWER i wilgotności roślin z satelity Sentinel-2. 0 = silny niedobór, 100 = brak niedoboru; poniżej 40 brakuje wody, 40–59 obserwuj, od 60 woda wystarcza.';
+export const tagText = (t) => (t.now ? 'Teraz' : t.label);
 const head = (num, title, extra = '') => `<div class="c-head"><span class="c-num">${num}</span><h2>${esc(title)}</h2>${extra}</div>`;
 
 /* ---------------- card 1: state of water ---------------- */
@@ -77,25 +78,19 @@ function measureRow(m, i, done) {
   return `<button type="button" class="m-row${done ? ' done' : ''}" data-m="${i}">
     <span class="m-ico">${measureIcon(m.title)}</span>
     <span class="m-body"><b>${esc(measureTitle(m))}</b>
-      <span class="m-tags">${t.label ? `<span class="tag ${t.now ? 'tag-now' : 'tag-later'}">${esc(t.label)}</span>` : ''}<span class="why-chip">Dlaczego? ${esc(shortWhy(m.why))}</span></span></span>
+      <span class="m-tags">${t.label ? `<span class="tag ${t.now ? 'tag-now' : 'tag-later'}">${esc(tagText(t))}</span>` : ''}<span class="why-chip">Dlaczego? ${esc(shortWhy(m.why))}</span></span></span>
     <span class="m-go">${done ? ICONS.check : ICONS.chevR}</span></button>`;
 }
 export function renderRetain(el, r, { onOpen, isDone = () => false } = {}) {
   const { top, rest, all } = allMeasures(r);
   const se = r.step2_recommendations?.season;
-  const rot = r.step2_recommendations?.rotation || {};
-  const crops = (rot.top_crops || []).map(c => c.crop).slice(0, 3);
   el.innerHTML = `${head(2, 'Jak zatrzymać wodę', se ? `<span class="c-season">${ICONS.clock}${esc(se.month_name)} · ${esc(se.period)}</span>` : '')}
     ${top.length ? `<div class="m-list">${top.map((m, i) => measureRow(m, i, isDone(m))).join('')}</div>`
       : '<p class="muted">Przy obecnych danych brak działań do zalecenia.</p>'}
     ${se && se.n_now === 0 ? '<p class="small muted">W tym okresie roku niewiele da się zrobić na polu – pokazujemy działania, które warto zaplanować.</p>' : ''}
     ${rest.length ? `<details class="m-more"><summary>Pozostałe sposoby (${rest.length})${ICONS.chev}</summary>
       <div class="m-list">${rest.map((m, i) => measureRow(m, top.length + i, isDone(m))).join('')}</div></details>` : ''}
-    ${crops.length || rot.zone ? `<details class="m-more"><summary>Dobór uprawy i płodozmian${ICONS.chev}</summary><div class="rot">
-      ${crops.length ? `<p>Najbezpieczniejsze uprawy na tej działce (najrzadziej susza w ostatnich ${n0(rot.top_crops[0].years)} latach): <b>${crops.map(esc).join(', ')}</b>.</p>` : ''}
-      ${rot.zone ? `<p>${esc(rot.zone.text)}</p>` : ''}
-      ${(rot.rules || []).length ? `<ul>${rot.rules.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-      ${(rot.variety || []).map(t => `<p class="small">${esc(t)}</p>`).join('')}</div></details>` : ''}`;
+`;
   el.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => onOpen && onOpen(all, Number(b.dataset.m))));
 }
 
@@ -105,7 +100,7 @@ export function flashcard(m, { done = false, field = false } = {}) {
   return `<div class="fc-inner">
     <div class="fc-face fc-front">
       <span class="fc-ico">${measureIcon(m.title)}</span>
-      ${t.label ? `<span class="tag ${t.now ? 'tag-now' : 'tag-later'}">${esc(t.label)}</span>` : ''}
+      ${t.label ? `<span class="tag ${t.now ? 'tag-now' : 'tag-later'}">${esc(tagText(t))}</span>` : ''}
       <h2 id="fc-title">${esc(measureTitle(m))}</h2>
       <h3>${t.now ? 'Co zrobić teraz' : 'Kiedy i co zrobić'}</h3>
       <p class="fc-step">${esc(t.step || m.action)}</p>
@@ -154,20 +149,21 @@ export function renderIrrigation(el, r) {
 }
 
 /* ---------------- card 4: details, history, AI, sources ---------------- */
-export function renderMore(el, r) {
-  const s1 = r.step1_assessment || {};
-  const vul = s1.vulnerability || {};
-  const srcOk = (r.data_sources || []).filter(s => s.status === 'ok').length;
-  el.innerHTML = `<summary><div class="c-head"><span class="c-num c-info">${ICONS.info}</span><h2 class="h-more">Szczegóły, historia 10 lat, model AI i źródła danych (IMGW, IUNG, Sentinel-1/2)</h2><span class="c-chev">${ICONS.chev}</span></div>
-      <p class="small muted">Dane są szacunkowe; satelita nie mierzy wilgoci bezpośrednio. Wynik potwierdź obserwacją pola.</p></summary>
-    <div class="more-body">
-      <ul class="more-list">
-        ${vul.n_seasons ? `<li>Susza wg KBW w <b>${(vul.kbw_drought_years || []).length} z ${(vul.kbw_years_considered || []).length}</b> ostatnich lat; największe ryzyko: <b>${esc(vul.risk_period_text || '–')}</b>.</li>` : ''}
-        ${s1.ml_forecast ? `<li>Prognoza AI (sieć TFT) wilgotności na 14 dni z przedziałem niepewności P10–P90.</li>` : ''}
-        <li>${srcOk} z ${(r.data_sources || []).length} źródeł danych dostępnych; ${(r.limitations || []).length} opisanych ograniczeń raportu.</li>
-      </ul>
-      <button type="button" class="btn btn-ghost" data-act="details">${ICONS.doc}Otwórz analizę szczegółową${ICONS.arrowRight}</button>
+// crop choice and rotation – its own tile below the irrigation plan
+export function renderCrops(el, r) {
+  const rot = r.step2_recommendations?.rotation || {};
+  const crops = (rot.top_crops || []).slice(0, 3);
+  const cur = rot.current;
+  el.innerHTML = `<summary>${head(4, 'Dobór uprawy i płodozmian', `<span class="c-chev">${ICONS.chev}</span>`)}
+      ${crops.length ? `<p class="irr-sum">Najbezpieczniejsze na tej działce: <b>${crops.map(c => esc(c.crop)).join(', ')}</b>.</p>` : ''}</summary>
+    <div class="irr-body">
+      ${crops.length ? `<ol class="sum-list">${crops.map(c => `<li><b>${esc(c.crop)}</b> – susza w ${n0(c.drought_share_pct)}% z ostatnich ${n0(c.years)} lat</li>`).join('')}</ol>` : ''}
+      ${cur ? `<p class="small">Wybrana uprawa (${esc(cur.crop)}): susza w ${n0(cur.drought_share_pct)}% lat – ${n0(cur.rank)}. miejsce na ${n0(cur.of)} grup upraw.</p>` : ''}
+      ${rot.zone ? `<p>${esc(rot.zone.text)}</p>` : ''}
+      ${(rot.rules || []).length ? `<h3 class="h3">Zasady płodozmianu zatrzymującego wodę</h3><ul class="sum-list">${rot.rules.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      ${(rot.variety || []).map(t => `<p class="small">${esc(t)}</p>`).join('')}
     </div>`;
+  el.hidden = !(crops.length || rot.zone || (rot.rules || []).length);
 }
 
 /* ---------------- detailed analysis: four cards ---------------- */
@@ -188,9 +184,9 @@ function qualityCard(r) {
   const q = r.data_quality; if (!q) return '';
   const u = q.index_uncertainty;
   const host = (url) => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return ''; } };
-  return `<section class="card det-card det-wide"><div class="dc-head"><div><h2>Źródła danych, aktualność i niepewność ${infoTip(q.method)}</h2>
-      <p class="small muted">Skąd pochodzą dane, z jakiego dnia, jak są dokładne i jak bardzo można im ufać</p></div>
-      ${u ? `<span class="risk ${u.level === 'niska' ? 'r-low' : u.level === 'umiarkowana' ? 'r-mid' : 'r-high'}">Niepewność wyniku: ${esc(u.level)}</span>` : ''}</div>
+  return `<details class="card det-card det-wide dq-card"><summary><div class="dc-head"><div><h2>Źródła danych, aktualność i niepewność ${infoTip(q.method)}</h2>
+      <p class="small muted">Skąd pochodzą dane, z jakiego dnia, jak są dokładne i jak bardzo można im ufać – kliknij, aby rozwinąć</p></div>
+      ${u ? `<span class="risk ${u.level === 'niska' ? 'r-low' : u.level === 'umiarkowana' ? 'r-mid' : 'r-high'}">Niepewność wyniku: ${esc(u.level)}</span>` : ''}<span class="c-chev">${ICONS.chev}</span></div></summary>
     ${u ? `<p class="dq-unc">${esc(u.text)}</p>` : '<p class="dq-unc">Nie można oszacować niepewności – za mało wskaźników.</p>'}
     <div class="tbl-wrap"><table class="dq-tbl"><thead><tr><th>Źródło</th><th>Dane</th><th>Dane z dnia</th><th>Wiek</th><th>Dokładność</th><th>Jakość</th></tr></thead><tbody>
       ${q.sources.map(s => `<tr class="${s.status === 'ok' ? '' : 'dq-off'}"><td><b>${esc(s.name)}</b>${s.url ? `<br><a class="link small" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(host(s.url))}</a>` : ''}</td>
@@ -205,7 +201,7 @@ function qualityCard(r) {
       <div><h3 class="h3">Czego analiza nie uwzględnia</h3><ul class="sum-list">${q.not_considered.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>
     </div>
     ${(r.limitations || []).length ? `<details class="dq-lim"><summary>Wszystkie ograniczenia dokładności (${r.limitations.length})${ICONS.chev}</summary><ul class="sum-list">${r.limitations.map(l => `<li>${esc(l)}</li>`).join('')}</ul></details>` : ''}
-  </section>`;
+  </details>`;
 }
 
 export function renderDetails(grid, meta, r, { onOpen, isDone = () => false } = {}) {
@@ -224,18 +220,9 @@ export function renderDetails(grid, meta, r, { onOpen, isDone = () => false } = 
   const top = r.step2_recommendations?.top || [];
   let n = 0;
   const row = (m) => { const i = n++; return `<button type="button" class="m-row${isDone(m) ? ' done' : ''}" data-dm="${i}"><span class="m-ico">${measureIcon(m.title)}</span>
-    <span class="m-body"><b>${esc(m.short || m.title)}</b>${m.timing ? `<span class="m-tags"><span class="tag ${m.timing.now ? 'tag-now' : 'tag-later'}">${esc(m.timing.label)}</span></span>` : ''}</span>
+    <span class="m-body"><b>${esc(m.short || m.title)}</b>${m.timing ? `<span class="m-tags"><span class="tag ${m.timing.now ? 'tag-now' : 'tag-later'}">${esc(tagText(m.timing))}</span></span>` : ''}</span>
     <span class="m-go">${ICONS.chevR}</span></button>`; };
   grid.innerHTML = `
-    <section class="card det-card det-wide"><div class="dc-head"><div><h2>Podsumowanie</h2></div>
-      <span class="risk ${rk.cls}">${ICONS[rk.cls === 'r-low' ? 'ok' : 'warn']}${esc(rk.txt)} – zapas wody ${esc(r.data_quality?.index_uncertainty?.display ?? d.score ?? '–')}/100${r.data_quality?.index_uncertainty ? ` (zakres ${r.data_quality.index_uncertainty.low}–${r.data_quality.index_uncertainty.high})` : ''} ${infoTip(TIP_STATE)}</span></div>
-      <div class="sum-grid">
-        <div><h3 class="h3">Dlaczego taki wynik</h3>${(d.causes || []).length ? `<ul class="sum-list">${d.causes.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : '<p class="muted">Brak danych.</p>'}
-          ${d.history ? `<p class="small muted">${esc(d.history)}</p>` : ''}</div>
-        <div><h3 class="h3">Co zrobić</h3>${top.length ? `<ol class="sum-list">${top.map(m => `<li><b>${esc(m.short || m.title)}</b>${m.timing ? ` – ${esc(m.timing.label.toLowerCase())}` : ''}</li>`).join('')}</ol>` : ''}
-          <p class="small"><b>Nawadnianie:</b> ${esc(irrigationSummary(r))}</p></div>
-      </div></section>
-
     <section class="card det-card"><div class="dc-head"><div><h2>Historia suszy (ostatnie ${n0(vul.n_seasons || 10)} lat)</h2><p class="small muted">Odsetek sezonów z co najmniej 5 dniami stresu wodnego w miesiącu • skala 0–100</p></div>
       ${vul.risk_period_text ? `<span class="risk r-high">Największe ryzyko: ${esc(vul.risk_period_text)}</span>` : ''}</div>
       ${keys.length ? '<div class="chartbox"><canvas id="det-hist"></canvas></div>' : '<p class="muted">Za mało danych historycznych.</p>'}
@@ -245,6 +232,15 @@ export function renderDetails(grid, meta, r, { onOpen, isDone = () => false } = 
     <section class="card det-card"><div class="dc-head"><div><h2>Wilgotność strefy korzeniowej ${ml ? infoTip(`Prognoza modelu AI (Temporal Fusion Transformer) na 14 dni: linia – najbardziej prawdopodobna wartość, pas – przedział niepewności P10–P90. Skala NASA POWER GWETROOT (0–100%). ${ml.summary || ''}`) : ''}</h2>
       <p class="small muted">Prognoza na 14 dni • %</p></div></div>
       ${ml ? '<div class="chartbox"><canvas id="det-ml"></canvas></div>' : '<p class="muted">Prognoza modelu AI niedostępna dla tej analizy.</p>'}</section>
+
+    <section class="card det-card det-wide"><div class="dc-head"><div><h2>Podsumowanie</h2></div>
+      <span class="risk ${rk.cls}">${ICONS[rk.cls === 'r-low' ? 'ok' : 'warn']}${esc(rk.txt)} – zapas wody ${esc(r.data_quality?.index_uncertainty?.display ?? d.score ?? '–')}/100${r.data_quality?.index_uncertainty ? ` (zakres ${r.data_quality.index_uncertainty.low}–${r.data_quality.index_uncertainty.high})` : ''} ${infoTip(TIP_STATE)}</span></div>
+      <div class="sum-grid">
+        <div><h3 class="h3">Dlaczego taki wynik</h3>${(d.causes || []).length ? `<ul class="sum-list">${d.causes.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : '<p class="muted">Brak danych.</p>'}
+          ${d.history ? `<p class="small muted">${esc(d.history)}</p>` : ''}</div>
+        <div><h3 class="h3">Co zrobić</h3>${top.length ? `<ol class="sum-list">${top.map(m => `<li><b>${esc(m.short || m.title)}</b>${m.timing ? ` – ${esc(tagText(m.timing).toLowerCase())}` : ''}</li>`).join('')}</ol>` : ''}
+          <p class="small"><b>Nawadnianie:</b> ${esc(irrigationSummary(r))}</p></div>
+      </div></section>
 
     <section class="card det-card det-wide"><div class="dc-head"><div><h2>Wszystkie sposoby zatrzymania wody i nawadniania</h2><p class="small muted">Dotknij, aby zobaczyć fiszkę: co zrobić, kiedy i dlaczego to działa</p></div></div>
       <div class="det-groups">${groups.map(g => `<div><h3 class="h3">${esc(g.name)} (${g.items.length})</h3><div class="m-list">${g.items.map(row).join('')}</div></div>`).join('')}</div></section>
