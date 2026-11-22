@@ -179,8 +179,8 @@ body[data-view="details"] #v-details, body[data-view="field"] #v-field { display
 .map-round[aria-pressed="true"] { background: #1d6fd8; color: #fff; }
 .sw { display: inline-block; width: 16px; height: 12px; border-radius: 3px; }
 .sw-parcel { background: rgba(200, 242, 107, .35); border: 2px solid var(--lime); }
-.map-tabs { position: absolute; z-index: 700; top: 14px; left: 14px; right: 80px; max-width: 560px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #fff; border-radius: 10px; padding: 4px; box-shadow: var(--shadow); }
-.map-tabs button { border: 0; background: none; border-radius: 8px; min-height: 42px; font-weight: 600; cursor: pointer; color: var(--text-2); }
+.map-tabs { position: absolute; z-index: 700; top: 14px; left: 14px; max-width: calc(100% - 84px); display: grid; grid-auto-flow: column; grid-auto-columns: auto; gap: 4px; background: #fff; border-radius: 10px; padding: 4px; box-shadow: var(--shadow); }
+.map-tabs button { border: 0; background: none; border-radius: 8px; min-height: 42px; padding: 0 1.4rem; font-weight: 600; cursor: pointer; color: var(--text-2); }
 .map-tabs button[aria-checked="true"] { background: var(--green); color: #fff; }
 .map-tabs button:disabled { opacity: .45; cursor: not-allowed; }
 .leaflet-bottom.leaflet-right { bottom: 46px; }
@@ -210,7 +210,6 @@ body[data-view="details"] #v-details, body[data-view="field"] #v-field { display
 .res-map { position: sticky; top: 92px; }
 .chip-wide { position: absolute; z-index: 700; top: 14px; right: 14px; }
 .chip-wide[aria-pressed="true"] { background: var(--green); color: #fff; }
-.map-tabs { right: 70px; }
 .res-rail { display: none; }
 body.map-wide .res-grid { grid-template-columns: minmax(0, 1fr) 56px; }
 body.map-wide .res-cards { display: none; }
@@ -533,8 +532,7 @@ dialog .c-irr { box-shadow: none; border: 0; padding: 0; }
 @media (max-width: 760px) {
   .topbar { padding: .6rem 1rem; gap: .5rem; flex-wrap: wrap; }
   .topbar { position: static; }
-  .map-tabs { right: 66px; }
-  .map-tabs button { font-size: .8rem; min-height: 40px; padding: 0 .2rem; }
+  .map-tabs button { font-size: .85rem; min-height: 40px; padding: 0 .9rem; }
   .tagline { display: none; }
   .brand { font-size: 1.25rem; }
   #tb-crop { flex: 1 1 140px; }

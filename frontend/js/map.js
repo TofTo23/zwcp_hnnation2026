@@ -66,11 +66,13 @@ export function createMap(el, onClick) {
 export function fitPoland(ctx, reset = false) {
   const { map } = ctx;
   map.invalidateSize();
-  const z = Math.max(4.5, map.getBoundsZoom(PL_BOUNDS, false));
+  // smallest zoom at which the map view lies entirely inside the Poland box: zoomed out fully, the map fills the
+  // whole area (no empty margins); the box includes only thin strips of the neighbouring countries
+  const z = Math.max(4.5, map.getBoundsZoom(PL_BOUNDS, true));
   // set directly: map.setMinZoom() would start an animated zoom that ends after (and overrides) a parcel fit
   map.options.minZoom = z;
-  map.setMaxBounds(PL_BOUNDS.pad(0.06));
-  if (reset || !(map.getZoom() >= z)) map.fitBounds(PL_BOUNDS, { animate: false });
+  map.setMaxBounds(PL_BOUNDS);
+  if (reset || !(map.getZoom() >= z)) map.setView(PL_BOUNDS.getCenter(), z, { animate: false });
 }
 
 // Move the one map into another screen's slot.
