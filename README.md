@@ -92,7 +92,7 @@ Nad przyciskami +/− jest przycisk własnej lokalizacji (GPS). Karty:
    z oznaczeniem „Teraz” lub „Zaplanuj: miesiące” w prawym górnym rogu kafelka i krótkim „Dlaczego?” z danymi działki. Pozostałe sposoby są w
    liście rozwijanej. Kliknięcie sposobu otwiera **fiszkę**: co zrobić teraz, korzyść i dokładny opis, a po
    odwróceniu – dlaczego to działa i co pokazały dane tej działki.
-3. **Plan nawadniania (opcjonalnie)** – tylko ilość wody: jedno zdanie („Jeśli posiadasz deszczownię: zalecana
+3. **Nawadnianie** – tylko ilość wody: jedno zdanie („Jeśli posiadasz deszczownię: zalecana
    dawka …”), a po rozwinięciu dawka dla roślin (mm = l/m²), dawka z deszczowni ze stratami, m³ na całą działkę i
    ilość wody na cały sezon (typowy i suchy rok). Dawki zależą od uprawy (pkt 3).
    **Dobór uprawy i płodozmian** jest jedną z fiszek w „Pozostałych sposobach”: 3 najbezpieczniejsze uprawy na tej
