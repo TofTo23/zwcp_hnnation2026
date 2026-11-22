@@ -1016,7 +1016,7 @@ def _side(parcel: dict, lon: float, lat: float) -> str:
 
 
 def _field_checklist(parcel, terr, comp, nb, sat_latest, wbs) -> list[dict]:
-    """3–4 things to check in the field (Tryb Polowy), from the analysis of this parcel."""
+    """3–4 things to check in the field (Tryb Mobilny), from the analysis of this parcel."""
     from shapely.geometry import shape as _shape
     items = []
     feats = ((terr or {}).get("features") or {}).get("features", [])

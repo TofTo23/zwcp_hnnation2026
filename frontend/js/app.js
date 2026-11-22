@@ -422,15 +422,15 @@ function showQr(rep) {
     const qr = window.qrcode(0, 'L');
     window.qrcode.stringToBytes = window.qrcode.stringToBytesFuncs['UTF-8'];
     qr.addData(url, 'Byte'); qr.make();
-    qrSvg = qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true, alt: 'Kod QR – Tryb Polowy tej działki' });
+    qrSvg = qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true, alt: 'Kod QR – Tryb Mobilny tej działki' });
   } catch { /* hint above */ }
   const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname);
   $('#dlg-body').innerHTML = `<div class="qr-dlg"><h2>Otwórz w telefonie</h2>
-      <p>Zeskanuj aparatem telefonu – otworzy się <b>Tryb Polowy</b> tej działki, bez instalacji i logowania: mapa z Twoją pozycją GPS, spływ wody i 3 najważniejsze działania z fiszkami.</p>
+      <p>Zeskanuj aparatem telefonu – otworzy się <b>Tryb Mobilny</b> tej działki, bez instalacji i logowania: mapa z Twoją pozycją GPS, spływ wody i 3 najważniejsze działania z fiszkami.</p>
       <div class="qr-box">${qrSvg}</div>
       <p class="hint">Działka ${esc(rep.parcel.id)} · ${esc(rep.crop.name)}. Kod zawiera tylko numer działki, uprawę i datę analizy.</p>
       ${local ? `<p class="note warn">${ICONS.warn}<span>Ten kod zawiera adres <b>${esc(location.origin)}</b>, z którym telefon się nie połączy. Uruchom serwer poleceniem <code>.\\run.ps1 -Lan</code>, otwórz stronę pod adresem komputera w sieci Wi-Fi i wygeneruj kod ponownie.</span></p>` : ''}
-      <p><a class="link" href="${esc(url)}" target="_blank" rel="noopener">Otwórz Tryb Polowy na tym urządzeniu</a></p></div>`;
+      <p><a class="link" href="${esc(url)}" target="_blank" rel="noopener">Otwórz Tryb Mobilny na tym urządzeniu</a></p></div>`;
   $('#dlg').showModal();
 }
 function onAction(act) {
@@ -485,7 +485,7 @@ function renderField(rep) {
   const dry = daysWithoutRain(rep);
   const se = rep.step2_recommendations?.season;
   $('#v-field').innerHTML = `
-    <header class="fm-head"><a class="fm-brand" href="./" data-home>${ICONS.drop}HydroPlon – Tryb Polowy</a>
+    <header class="fm-head"><a class="fm-brand" href="./" data-home>${ICONS.drop}HydroPlon – Tryb Mobilny</a>
       <div class="fm-sub">Działka ${esc(rep.parcel.parcel)} • ${esc(cropName(rep.crop.id))}</div>
       <span class="fm-badge">${ICONS.check}Zapisano z QR</span></header>
     <section class="fm-risk ${rk.cls}">${ICONS[rk.cls === 'r-low' ? 'ok' : 'warn']}<div><small>Ryzyko suszy:</small><b>${esc(rk.field)}${d.score !== undefined && d.score !== null ? ` (${d.score}/100)` : ''}</b>

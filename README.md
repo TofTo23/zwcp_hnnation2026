@@ -106,7 +106,7 @@ tych z najodleglejszym terminem (każda pozycja otwiera fiszkę) – oraz rozwij
 sekcja **„Źródła danych, aktualność i niepewność”** (w PDF drukowana w całości; pełna lista ograniczeń jest w eksporcie JSON). Pełne dane (składowe wskaźnika,
 tabele KBW i 10 sezonów) są w eksporcie JSON.
 
-**Tryb Polowy (telefon, z kodu QR, bez instalacji).** Działka i uprawa, „Zapisano z QR”, ryzyko suszy (np.
+**Tryb Mobilny (telefon, z kodu QR, bez instalacji).** Działka i uprawa, „Zapisano z QR”, ryzyko suszy (np.
 „NISKIE (64/100)”, „Brak opadu od 14 dni”), **„Co zrobić na tym polu”: 3 najważniejsze sposoby na zatrzymanie
 wody + lista rozwijana z pozostałymi; dotknięcie otwiera fiszki** (przesuwanie palcem między fiszkami, „Oznacz jako
 zrobione”). Mapa z pozycją GPS („Tu jesteś”) i trybem pełnoekranowym, **plan podlewania** (dawka dla uprawy,
@@ -173,7 +173,7 @@ API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {
   Aplikacja **nie przechowuje żadnych danych użytkownika** – ani raportów, ani pomiarów, ani niczego w przeglądarce.
 - **Mapa – 2 widoki**: „Spływ wody” (strzałki kierunku spływu, zagłębienia z pojemnością, spływ, odpływ) i
   „Kategorie gleb” (IUNG); legenda pod mapą, symbole skalowane z powiększeniem, tryb powiększonej mapy.
-- **Tryb Polowy**: kod QR → raport na telefonie, GPS na tle działki, 3 najważniejsze sposoby zatrzymania wody +
+- **Tryb Mobilny**: kod QR → raport na telefonie, GPS na tle działki, 3 najważniejsze sposoby zatrzymania wody +
   lista pozostałych, fiszki z opisem i „dlaczego działa”, plan podlewania.
 - **Mobilnie**: responsywny układ, PWA (manifest, service worker), cele dotykowe ≥ 48 px.
 
