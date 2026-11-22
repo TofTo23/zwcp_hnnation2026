@@ -71,7 +71,7 @@ numeru? Wybierz działkę na mapie” i wpisuje tam **adres lub miejscowość** 
 (wyszukiwarka adresów OpenStreetMap ograniczona do Polski); strzałka „Powrót” wraca na stronę startową. Adres wpisany
 zamiast numeru działki też przenosi na mapę.
 
-**Wskaż działkę na mapie.** Wyszukiwarka okolicy, zdjęcia lotnicze od powiększenia 13, granice działek KIEG od 15,
+**Wskaż działkę na mapie.** Wyszukiwarka okolicy, ortofotomapa GUGiK od powiększenia 13, granice działek KIEG od 15,
 przycisk GPS. Po kliknięciu pola panel „Potwierdź wybrane pole” pokazuje numer i powierzchnię działki, użytek gruntu,
 klasę bonitacyjną i obiekty cenne wodnie w sąsiedztwie, a niżej uprawę i datę analizy; przycisk **„Sprawdź wilgotność
 gleby”** uruchamia analizę.
@@ -216,7 +216,7 @@ Struktura katalogów: `backend/app` (API, źródła, analizy, ML runtime), `back
 |---|---|---|---|---|
 | przestrzenne (działki) | ULDK GUGiK – GetParcelById/ByIdOrNr/ByXY | cała Polska, geometria EGiB | na żywo | – |
 | przestrzenne (użytkowanie) | KIEG GUGiK – użytki gruntowe i kontury klasyfikacyjne EGiB (GetFeatureInfo), fallback: mapa użytkowania IUNG-PIB | punkty w obrębie działki | na żywo (cache 30 dni) | – |
-| przestrzenne (mapa) | Esri World Imagery (zdjęcia lotnicze), Esri Light Gray (podkład), KIEG WMS (działki), IUNG WMS (gleby) | cała Polska | na żywo w przeglądarce | – |
+| przestrzenne (mapa) | Ortofotomapa GUGiK (WMTS), Esri Light Gray (podkład przeglądowy), KIEG WMS (działki), IUNG WMS (gleby) | cała Polska | na żywo w przeglądarce | – |
 | przestrzenne (adresy) | OpenStreetMap Nominatim (zapasowo Photon) – tylko wpisany tekst adresu, ograniczenie do Polski | cała Polska | na żywo (cache 30 dni) | – |
 | meteorologiczne | **IMGW-PIB archiwum dobowe** (synop, klimat, opad) | 2005-01-01 – 2026-10-31; 522 stacje opadowe, 206 temperatur., 59 synop. (ET0 FAO-56 PM) | **pobrane wcześniej** (`backend/scripts/fetch_imgw_archive.py`) | 2026-11-21 |
 | meteorologiczne | IMGW-PIB API: synop (bieżące), hydro (wodowskazy), ostrzeżenia hydro i meteo | bieżące | na żywo (dla daty bieżącej) | – |
@@ -463,7 +463,7 @@ modelem produkcyjnym jest TFT (trening produkcyjny, eksport ONNX i douczanie –
 | Dane: NASA POWER | dane otwarte NASA (prośba o cytowanie) |
 | Dane: Open-Meteo | CC BY 4.0; API bezpłatne do użytku niekomercyjnego (komercyjnie – płatny klucz, zmienna `OPENMETEO_API_KEY`) |
 | Mapa: OpenStreetMap, wyszukiwarka adresów Nominatim / Photon | ODbL (© OpenStreetMap contributors); polityka użycia Nominatim (≤ 1 zapytanie/s, cache) |
-| Mapa: Esri World Imagery, Esri Light Gray Canvas | warunki Esri (z przypisaniem źródła) |
+| Mapa: Esri Light Gray Canvas (podkład przy dużym oddaleniu) | warunki Esri (z przypisaniem źródła) |
 
 **Narzędzia sztucznej inteligencji:** (1) własny model `HybridForecaster` (opis w pkt 7); (2) przy tworzeniu kodu
 i dokumentacji zespół korzystał z asystenta programistycznego AI (Claude Code, Anthropic) – kod został
@@ -498,7 +498,7 @@ przejrzany i przetestowany przez zespół. Aplikacja nie wysyła danych do zewn�
 - Usługi GUGiK (ULDK, ortofotomapa, geokoder UUG) czasowo blokują adres IP, z którego wysyła się dużo zapytań
   (odpowiedź „blocked for abuse” lub przekierowanie na stronę blokady). Aplikacja rozpoznaje blokadę ULDK i podaje
   komunikat zamiast „nie znaleziono działki”; działki zapamiętane w przeglądarce i w pamięci serwera działają dalej.
-  Z tego powodu zdjęcia lotnicze pochodzą z Esri World Imagery, a adresy z OpenStreetMap.
+  Adresy wyszukujemy w OpenStreetMap; przy blokadzie ortofotomapy GUGiK zamiast zdjęć mogą pojawić się kafle z komunikatem.
 
 ## 10. Weryfikacja wyników
 

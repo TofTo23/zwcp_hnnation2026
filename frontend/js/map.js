@@ -35,10 +35,10 @@ export function createMap(el, onClick) {
   const lightRef = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
     maxZoom: 16, bounds: VIEW_BOUNDS.pad(0.05), pane: 'overlayPane' });
   const base = L.layerGroup([light, lightRef]).addTo(map);
-  // aerial photos for picking the field: Esri World Imagery (global CDN, reliable). The GUGiK orthophoto WMTS
-  // blocks clients that send many requests (returns error pictures instead of tiles), so it is not used here.
-  const orto = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 20, maxNativeZoom: 18, bounds: VIEW_BOUNDS.pad(0.05), keepBuffer: 4, attribution: 'Zdjęcia lotnicze © Esri, Maxar, Earthstar Geographics' });
+  // aerial photos: GUGiK orthophoto (Polish public data), pre-rendered WMTS tiles in Web Mercator – much faster than
+  // the WMS. Note: GUGiK may temporarily block a client that sends very many requests.
+  const orto = L.tileLayer('https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMTS/StandardResolution?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTOFOTOMAPA&STYLE=default&FORMAT=image/jpeg&TILEMATRIXSET=EPSG:3857&TILEMATRIX=EPSG:3857:{z}&TILEROW={y}&TILECOL={x}', {
+    maxZoom: 20, maxNativeZoom: 19, bounds: PL_BOUNDS.pad(0.05), keepBuffer: 4, attribution: 'Ortofotomapa © GUGiK' });
   const parcels = L.tileLayer.wms('https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow', {
     layers: 'dzialki,numery_dzialek', format: 'image/png', transparent: true, exceptions: 'application/vnd.ogc.se_blank',
     tileSize: 512, minZoom: 15, maxZoom: 19, bounds: PL_BOUNDS, attribution: 'Działki © GUGiK (KIEG)' });
@@ -53,7 +53,7 @@ export function createMap(el, onClick) {
     if (z >= 13 && !map.hasLayer(orto)) { orto.addTo(map); orto.bringToBack(); map.removeLayer(base); }
     else if (z < 12.5 && map.hasLayer(orto)) { map.removeLayer(orto); base.addTo(map); }
     if (savedLayer) { if (z >= 11 && !map.hasLayer(savedLayer)) savedLayer.addTo(map); else if (z < 11 && map.hasLayer(savedLayer)) map.removeLayer(savedLayer); }
-    document.querySelectorAll('[data-basemap]').forEach(b => { b.textContent = map.hasLayer(orto) ? 'Zdjęcia lotnicze (Esri)' : 'Mapa poglądowa'; });
+    document.querySelectorAll('[data-basemap]').forEach(b => { b.textContent = map.hasLayer(orto) ? 'Ortofotomapa GUGiK' : 'Mapa poglądowa'; });
   };
   map.on('zoomend', syncBase);
   map.on('zoomend', () => scaleSymbols(ctx));
@@ -67,14 +67,20 @@ export function createMap(el, onClick) {
 // Smallest zoom = the whole of Poland in the current map size (recomputed after every move / resize).
 export function fitPoland(ctx, reset = false) {
   const { map } = ctx;
+  // drop the area limit while resizing / zooming: its check after any move (also the end of an old pan) would start
+  // an animated zoom to the new minimum, finishing later and overriding a parcel fit made right afterwards
+  map.setMaxBounds(null);
+  if (map._panAnim) map._panAnim.stop();
   map.invalidateSize();
   // smallest zoom at which the map view lies entirely inside the Poland box: zoomed out fully, the map fills the
   // whole area (no empty margins); the box includes only thin strips of the neighbouring countries
   const z = Math.max(4, map.getBoundsZoom(VIEW_BOUNDS, true));
   // set directly: map.setMinZoom() would start an animated zoom that ends after (and overrides) a parcel fit
   map.options.minZoom = z;
-  map.setMaxBounds(VIEW_BOUNDS);
+  // zoom first, then limit the area: setMaxBounds() at a zoom below the new minimum would itself start an
+  // animated zoom (in the next animation frame) that overrides a parcel fit made right afterwards
   if (reset || !(map.getZoom() >= z)) map.setView(PL_BOUNDS.getCenter(), z, { animate: false });
+  map.setMaxBounds(VIEW_BOUNDS);
 }
 
 // Move the one map into another screen's slot.
