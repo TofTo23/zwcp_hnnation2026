@@ -234,9 +234,10 @@ export function showAnalysis(ctx, r) {
       pointToLayer: (f, ll) => { const m = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#e2553b', fillOpacity: 1 }); outletMarkers.push(m); return m; },
       onEachFeature: (f, layer) => {
         const p = f.properties;
-        layer.bindPopup(p.kind === 'depression' ? `<b>Naturalne zagłębienie</b><br>pow. ok. ${n0(p.area_m2)} m², głęb. do ${p.max_depth_m} m<br>pojemność ok. ${n0(p.volume_m3)} m³ – miejsce na retencję`
-          : p.kind === 'outlet' ? `<b>Tędy woda odpływa z działki</b><br>zlewnia ok. ${(p.contributing_area_m2 / 10000).toFixed(1)} ha – miejsce na pas buforowy`
-            : p.kind === 'wet_zone' ? '<b>Strefa najwilgotniejsza</b> (wysoki wskaźnik TWI)' : '<b>Główna linia spływu wody</b>');
+        const txt = (p.kind === 'depression' ? `<b>Naturalne zagłębienie</b><br>pow. ok. ${n0(p.area_m2)} m², głęb. do ${p.max_depth_m} m<br>pojemność ok. ${n0(p.volume_m3)} m³ – miejsce na retencję`
+          : p.kind === 'outlet' ? `Zlewnia ok. ${(p.contributing_area_m2 / 10000).toFixed(1)} ha – miejsce na pas buforowy`
+            : p.kind === 'wet_zone' ? '<b>Strefa najwilgotniejsza</b> (wysoki wskaźnik TWI)' : null);
+        if (txt) layer.bindPopup(txt);
       },
     }).addTo(waterLayer);
     const deps = feats.filter(f => f.properties.kind === 'depression').sort((a, b) => (b.properties.volume_m3 || 0) - (a.properties.volume_m3 || 0));
@@ -264,6 +265,7 @@ function legend(view) {
     return `<div class="lg-items">
       ${flat ? '' : `<span><i class="lg-arrow">${ICONS.arrowRight}</i>Kierunek spływu</span>`}
       <span><i class="lg-dot" style="background:#1f7fb8"></i>Naturalne zagłębienie</span>
+      <span><i class="lg-sq" style="background:#5ec5e8;opacity:.6"></i>Strefa najwilgotniejsza</span>
       <span><i class="lg-sq" style="background:#2b8fd6"></i>Linia spływu</span>
       <span><i class="lg-dot" style="background:#e2553b"></i>Odpływ z działki</span>
       <span><i class="lg-sq lg-parcel"></i>Granica działki</span></div>

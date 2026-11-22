@@ -3,7 +3,7 @@ import { api } from './api.js';
 import * as P from './parcels.js';
 import { createMap, fitPoland, moveMap, refitParcel, showParcel, clearParcel, showCadastre, showSaved, showAddress,
   clearAddress, showAnalysis, setMapView, bindViewTabs, focusFeature, trackPosition } from './map.js';
-import { esc, riskOf, measureIcon, allMeasures, renderState, renderRetain, renderIrrigation, renderCrops, renderDetails, tagText,
+import { esc, riskOf, measureIcon, allMeasures, renderState, renderRetain, renderIrrigation, renderDetails, tagText,
   flashcard } from './cards.js';
 import { ICONS, cropIcon } from './icons.js';
 
@@ -90,6 +90,7 @@ window.addEventListener('popstate', () => {
   setView(p.has('mapa') ? 'pick' : p.get('dzialka') ? (p.get('widok') === 'raport' ? 'details' : 'result') : 'home', false);
 });
 document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-back]')) { if (history.state && history.length > 1) history.back(); else setView('home'); return; }
   const home = e.target.closest('[data-home]');
   if (home) { e.preventDefault(); if (FIELD) { location.href = location.pathname; return; } setView('home'); return; }
   const go = e.target.closest('[data-go]');
@@ -110,14 +111,14 @@ const FALLBACK_CROPS = [
 ].map(([id, name, group]) => ({ id, name, group }));
 const shortName = (n) => n.replace(/\s*\(.*\)\s*$/, '');
 let CROPS = FALLBACK_CROPS;
-const cropName = (id) => shortName((CROPS.find(c => c.id === id) || {}).name || id);
+const cropName = (id) => id === 'brak' ? 'Brak uprawy' : shortName((CROPS.find(c => c.id === id) || {}).name || id);
 // the five most common field crops in Poland (by area): cereals, maize, rapeseed, potato – shown as icon chips;
 // all other crops in a flashcard-style sheet ("Zobacz więcej"), grouped by category
 const POPULAR = [['zboza_ozime', 'Zboża ozime'], ['zboza_jare', 'Zboża jare'], ['kukurydza_ziarno', 'Kukurydza'],
-  ['rzepak', 'Rzepak'], ['ziemniak', 'Ziemniak']];
+  ['rzepak', 'Rzepak'], ['ziemniak', 'Ziemniak'], ['brak', 'Brak uprawy']];
 const PICKERS = ['#home-crop', '#pick-crop'];
 function chipsHtml() {
-  const chips = POPULAR.filter(([id]) => CROPS.some(c => c.id === id));
+  const chips = POPULAR.filter(([id]) => id === 'brak' || CROPS.some(c => c.id === id));
   if (state.crop && !chips.some(([id]) => id === state.crop)) chips.push([state.crop, cropName(state.crop)]);
   return chips.map(([id, label]) => `<button type="button" class="crop-chip" role="radio" aria-checked="${state.crop === id}" data-crop="${esc(id)}">
       <span class="cc-ico">${cropIcon(id)}</span><span>${esc(label)}</span></button>`).join('')
@@ -275,11 +276,6 @@ async function addressSearch(q, fromHome = false, notParcel = false) {
     }
   } catch (e) { box.innerHTML = ''; showError('pick', e.message); }
 }
-$('#addr-banner').addEventListener('submit', (ev) => {
-  ev.preventDefault();
-  const q = $('#banner-addr').value.trim();
-  if (q.length >= 3) addressSearch(q, true); else { setView('pick'); setTimeout(() => $('#addr-q').focus(), 50); }
-});
 $('#addr-form').addEventListener('submit', (ev) => { ev.preventDefault(); const q = $('#addr-q').value.trim(); if (q.length >= 3) addressSearch(q); });
 $('#btn-gps').addEventListener('click', () => {
   if (!navigator.geolocation) { showError('pick', 'Przeglądarka nie udostępnia lokalizacji.'); return; }
@@ -351,7 +347,6 @@ function showReport(rep) {
   renderState($('#card-state'), rep);
   renderRetain($('#card-retain'), rep, { onOpen: (list, i) => openFlash(list, i), isDone });
   renderIrrigation($('#card-irr'), rep);
-  renderCrops($('#card-crops'), rep);
   clearAddress(mapCtx);
   showParcel(mapCtx, rep.parcel, false);
   showAnalysis(mapCtx, rep);

@@ -110,6 +110,8 @@ def crop_daily(crop: Crop, dates: list[dt.date], ratio: np.ndarray, start_overri
     if crop.perennial:
         kc[:] = 0.40
         zr[:] = crop.zr[1]
+    if crop.bare:  # no crop: bare-soil evaporation all year, never in season
+        return kc, zr, stage, season_day, ky
     for y in years:
         start = dt.date(y, 1, 1) + dt.timedelta(days=crop.start_doy - 1)
         if start_override is not None and start_override.year == y:

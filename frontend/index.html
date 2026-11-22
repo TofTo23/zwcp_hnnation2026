@@ -27,7 +27,7 @@
     <input id="tb-q" type="search" aria-label="Numer działki" placeholder="Numer działki" minlength="3" maxlength="120">
   </form>
   <button type="button" class="btn btn-ghost tb-crop" id="tb-crop" aria-label="Zmień uprawę"></button>
-  <button type="button" class="btn btn-primary" id="tb-run"><span data-ico="drop"></span>Sprawdź wodę na działce</button>
+  <button type="button" class="btn btn-primary" id="tb-run"><span data-ico="drop"></span>Sprawdź wilgotność gleby</button>
   <button type="button" class="btn btn-ghost" data-act="details"><span data-ico="doc"></span>Analiza szczegółowa</button>
   <button type="button" class="btn btn-ghost" data-act="qr"><span data-ico="qr"></span>Otwórz w telefonie (QR)</button>
 </header>
@@ -45,27 +45,25 @@
           <input id="home-q" type="search" placeholder="Wpisz numer działki (np. Zielonka 273/12)" minlength="3" maxlength="120" required></div>
       </div>
       <div class="f-col f-crop">
-        <span class="lbl" id="home-crop-l">Uprawa (opcjonalnie)</span>
+        <span class="lbl" id="home-crop-l">Uprawa</span>
         <div class="crop-chips" id="home-crop" role="radiogroup" aria-labelledby="home-crop-l"></div>
       </div>
       <div class="f-col f-date">
         <label for="home-date">Data analizy</label>
         <input type="date" id="home-date">
       </div>
-      <button type="submit" class="btn btn-primary btn-lg" id="home-run"><span data-ico="drop"></span>Sprawdź wodę na działce</button>
-      <p class="hint f-full">Numer działki znajdziesz w ewidencji gruntów lub dokumentach gospodarstwa – wpisz go z nazwą obrębu albo pełny identyfikator (np. 040301_2.0010.273/12).
-        <span class="samples">Przykłady: <button type="button" class="link" data-sample="Zielonka 273/12">Zielonka 273/12</button> · <button type="button" class="link" data-sample="302503_2.0017.16">Skoraczew 16</button> · <button type="button" class="link" data-sample="140105_2.0003.148">Kolonia Bobrek 148</button></span></p>
+      <button type="submit" class="btn btn-primary btn-lg" id="home-run"><span data-ico="drop"></span>Sprawdź wilgotność gleby</button>
+      <p class="hint f-full">Numer działki znajdziesz w ewidencji gruntów lub dokumentach gospodarstwa – wpisz go z nazwą obrębu albo pełny identyfikator (np. 040301_2.0010.273/12).</p>
       <div class="f-full results" id="home-results" aria-live="polite"></div>
       <div class="f-full progress hidden" id="home-progress" aria-live="polite"></div>
       <div class="f-full error hidden" id="home-error" role="alert"></div>
     </form>
 
-    <form class="map-banner" id="addr-banner" autocomplete="off">
+    <button type="button" class="map-banner" data-go="pick" data-focus="addr-q">
       <span class="mb-ico" data-ico="map"></span>
-      <button type="button" class="mb-title" data-go="pick">Nie znasz numeru? Wybierz działkę na mapie</button>
-      <input id="banner-addr" type="search" placeholder="Wpisz adres" aria-label="Wpisz adres lub miejscowość" maxlength="120">
-      <button type="submit" class="mb-go" aria-label="Pokaż okolicę na mapie"><span data-ico="arrowRight"></span></button>
-    </form>
+      <span class="mb-title">Nie znasz numeru? Wybierz działkę na mapie</span>
+      <span class="mb-go" aria-hidden="true" data-ico="arrowRight"></span>
+    </button>
 
     <h2 class="sec-title">Po wybraniu działki otrzymasz</h2>
     <div class="feat-grid">
@@ -82,6 +80,7 @@
 
   <!-- ============ Screen: pick the parcel on the map ============ -->
   <section class="page page-pick" id="v-pick" aria-labelledby="pick-h">
+    <button type="button" class="btn-text back" data-back><span data-ico="arrowLeft"></span>Powrót</button>
     <h1 id="pick-h">Wskaż działkę na mapie</h1>
     <p class="lead">Podaj miejscowość lub adres. Następnie kliknij swoje pole i sprawdź jego granice.</p>
     <form class="pick-search" id="addr-form" autocomplete="off" role="search">
@@ -104,15 +103,13 @@
         <div id="pick-sel" class="pick-sel empty" aria-live="polite"><span data-ico="cursor"></span>Nie wybrano jeszcze działki</div>
         <p class="hint">Możesz wskazać inne pole, klikając je na mapie.</p>
         <div id="pick-facts" class="pick-facts"></div>
-        <span class="lbl" id="pick-crop-l">Uprawa (opcjonalnie)</span>
+        <span class="lbl" id="pick-crop-l">Uprawa</span>
         <div class="crop-chips" id="pick-crop" role="radiogroup" aria-labelledby="pick-crop-l"></div>
         <label for="pick-date">Data analizy</label>
         <input type="date" id="pick-date">
-        <p class="hint">Domyślnie dziś; dowolny dzień z ostatnich 10 lat to analiza archiwalna.</p>
         <button type="button" class="btn btn-primary btn-lg btn-block" id="pick-run" disabled>Sprawdź wilgotność gleby</button>
         <div class="progress hidden" id="pick-progress" aria-live="polite"></div>
         <div class="error hidden" id="pick-error" role="alert"></div>
-        <p class="note"><span data-ico="info"></span>Adres wskazuje okolicę, nie granice działki. Przed analizą potwierdź właściwe pole.</p>
       </aside>
     </div>
   </section>
@@ -139,7 +136,6 @@
         <section class="card c-state" id="card-state" aria-label="1. Stan wody"></section>
         <section class="card c-retain" id="card-retain" aria-label="2. Jak zatrzymać wodę"></section>
         <details class="card c-irr" id="card-irr"></details>
-        <details class="card c-irr c-crops" id="card-crops"></details>
       </div>
     </div>
   </section>

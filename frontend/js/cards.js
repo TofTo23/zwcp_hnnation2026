@@ -63,6 +63,18 @@ export function shortWhy(why) {
   return s;
 }
 // top 3 first, then every other retention / agrotechnical measure (each once)
+// crop choice and rotation, shortened to one flashcard among "Pozostałe sposoby"
+function cropChoice(r) {
+  const rot = r.step2_recommendations?.rotation || {};
+  const crops = (rot.top_crops || []).slice(0, 3);
+  if (!crops.length && !rot.zone) return null;
+  const names = crops.map(c => c.crop).join(', ');
+  return { title: 'Dobór uprawy i płodozmian', short: 'Dobierz uprawę i płodozmian', priority: 9, level: 1, map_feature: null,
+    why: crops.length ? `Najrzadziej susza na tej działce: ${crops.map(c => `${c.crop} (${n0(c.drought_share_pct)}% lat)`).join(', ')}.` : '',
+    action: [crops.length ? `Najbezpieczniejsze uprawy: ${names}.` : '', rot.zone?.text || '', (rot.rules || [])[0] || ''].filter(Boolean).join(' '),
+    benefit: crops.length ? `mniej lat z suszą: ${names}` : null,
+    works: 'Uprawy dobrane do gleby i płodozmian z bobowatymi i ozimymi lepiej wykorzystują wodę zimową i rzadziej trafiają w suszę.' };
+}
 export function allMeasures(r) {
   const s2 = r.step2_recommendations || {};
   const top = s2.top || [];
@@ -70,6 +82,8 @@ export function allMeasures(r) {
   const seen = new Set(top.map(key));
   const rest = [...(s2.agrotechnika || []), ...(s2.retencja || [])].filter(m => !seen.has(key(m)) && seen.add(key(m)));
   rest.sort((a, b) => ((b.timing?.now ? 1 : 0) - (a.timing?.now ? 1 : 0)) || (a.priority - b.priority));
+  const rot = cropChoice(r);
+  if (rot) rest.push(rot);
   return { top, rest, all: [...top, ...rest] };
 }
 const measureTitle = (m) => `${m.short || m.title}`;
@@ -130,7 +144,7 @@ function irrigationSummary(r) {
   if (a.decision === 'now') return `Jeśli posiadasz deszczownię: zalecana dawka ${n0(a.dose_net_mm)} mm (${n0(a.m3_parcel)} m³ na działkę) w ciągu 1–2 dni.`;
   if (a.decision === 'later' && a.next_date) return `Jeśli posiadasz deszczownię: kolejne nawadnianie ok. ${fmtDate(a.next_date)}, dawka ok. ${n0(a.dose_net_mm)} mm (${n0(a.m3_parcel)} m³ na działkę), jeśli nie spadnie deszcz.`;
   if (a.decision === 'none') return 'Nawadnianie nie będzie potrzebne w ciągu 14 dni – wystarczy woda w glebie i prognozowany deszcz.';
-  return `${a.headline || 'Nie nawadniaj'}. Teraz najważniejsze jest zatrzymanie wody na polu.`;
+  return `${a.headline || 'Nie nawadniaj'}.`;
 }
 
 // only the amount of water: the dose now (mm, l/m², m³ for the parcel) and the water needed in a season
@@ -151,21 +165,6 @@ export function renderIrrigation(el, r) {
 
 /* ---------------- card 4: details, history, AI, sources ---------------- */
 // crop choice and rotation – its own tile below the irrigation plan
-export function renderCrops(el, r) {
-  const rot = r.step2_recommendations?.rotation || {};
-  const crops = (rot.top_crops || []).slice(0, 3);
-  const cur = rot.current;
-  el.innerHTML = `<summary>${head(4, 'Dobór uprawy i płodozmian', `<span class="c-chev">${ICONS.chev}</span>`)}
-      ${crops.length ? `<p class="irr-sum">Najbezpieczniejsze na tej działce: <b>${crops.map(c => esc(c.crop)).join(', ')}</b>.</p>` : ''}</summary>
-    <div class="irr-body">
-      ${crops.length ? `<ol class="sum-list">${crops.map(c => `<li><b>${esc(c.crop)}</b> – susza w ${n0(c.drought_share_pct)}% z ostatnich ${n0(c.years)} lat</li>`).join('')}</ol>` : ''}
-      ${cur ? `<p class="small">Wybrana uprawa (${esc(cur.crop)}): susza w ${n0(cur.drought_share_pct)}% lat – ${n0(cur.rank)}. miejsce na ${n0(cur.of)} grup upraw.</p>` : ''}
-      ${rot.zone ? `<p>${esc(rot.zone.text)}</p>` : ''}
-      ${(rot.rules || []).length ? `<h3 class="h3">Zasady płodozmianu zatrzymującego wodę</h3><ul class="sum-list">${rot.rules.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-      ${(rot.variety || []).map(t => `<p class="small">${esc(t)}</p>`).join('')}
-    </div>`;
-  el.hidden = !(crops.length || rot.zone || (rot.rules || []).length);
-}
 
 /* ---------------- detailed analysis: four cards ---------------- */
 const MONTHS = { 3: 'Mar', 4: 'Kwi', 5: 'Maj', 6: 'Cze', 7: 'Lip', 8: 'Sie', 9: 'Wrz', 10: 'Paź' };
@@ -201,7 +200,6 @@ function qualityCard(r) {
       <div><h3 class="h3">Brak danych w tej analizie</h3>${q.missing.length ? `<ul class="sum-list dq-miss">${q.missing.map(m => `<li>${esc(m)}</li>`).join('')}</ul>` : '<p class="small">Wszystkie potrzebne źródła odpowiedziały.</p>'}</div>
       <div><h3 class="h3">Czego analiza nie uwzględnia</h3><ul class="sum-list">${q.not_considered.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>
     </div>
-    ${(r.limitations || []).length ? `<details class="dq-lim"><summary>Wszystkie ograniczenia dokładności (${r.limitations.length})${ICONS.chev}</summary><ul class="sum-list">${r.limitations.map(l => `<li>${esc(l)}</li>`).join('')}</ul></details>` : ''}
   </details>`;
 }
 

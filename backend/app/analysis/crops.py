@@ -41,11 +41,17 @@ class Crop:
     irrigation_efficiency: float = 0.75
     ndvi_max: float = 0.85
     ky_season: float = 1.0  # FAO-33 seasonal yield response factor
+    bare: bool = False  # no crop on the field (fallow / after harvest): bare-soil water balance all year
 
 
 CROPS: dict[str, Crop] = {
     c.id: c
     for c in [
+        # no crop: only bare-soil evaporation, never "in season" – the analysis shows the water stored in the
+        # soil and how to keep it; KBW drought thresholds of spring cereals are used as a reference
+        Crop("brak", "Brak uprawy (pole bez roślin)", "Zboża jare", 1, (1, 1, 1, 1), (0.30, 0.30, 0.30),
+             (0.15, 0.15), 0.50, (0.0, 0.0, 0.0, 0.0), 0.0, critical="brak – pole bez roślin",
+             stage_names=("pole bez roślin",) * 4, ndvi_max=0.30, ky_season=0.0, bare=True),
         Crop(
             "ziemniak", "Ziemniak (średniopóźny)", "Ziemniak", 110, (30, 35, 50, 30), (0.50, 1.15, 0.75),
             (0.20, 0.60), 0.35, (0.45, 0.80, 0.70, 0.20), 7.0,
@@ -202,7 +208,7 @@ def crop_list() -> list[dict]:
             "winter": c.winter,
             "perennial": c.perennial,
         }
-        for g, c in ((g, CROPS[cid]) for g, cid in order)
+        for g, c in ((g, CROPS[cid]) for g, cid in order) if not c.bare
     ]
 
 
@@ -216,7 +222,7 @@ IRRIGATION_NEED = {
     "ziemniak": "wysoka", "ziemniak_wczesny": "wysoka", "warzywa": "wysoka", "truskawki": "wysoka",
     "drzewa_owocowe": "wysoka", "krzewy_owocowe": "wysoka", "chmiel": "wysoka", "tyton": "wysoka",
     "kukurydza_ziarno": "srednia", "kukurydza_kiszonka": "srednia", "burak": "srednia",
-    "zboza_ozime": "niska", "zboza_jare": "niska", "rzepak": "niska", "straczkowe": "niska",
+    "brak": "niska", "zboza_ozime": "niska", "zboza_jare": "niska", "rzepak": "niska", "straczkowe": "niska",
 }
 IRRIGATION_POLICY = {
     "wysoka": {"trigger_fraction": 0.8, "max_dose_mm": 35.0, "stages": None, "label": "wysokie",

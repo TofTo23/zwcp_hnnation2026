@@ -55,6 +55,7 @@ ICONS.cloudSun = `<svg viewBox="0 0 120 90" aria-hidden="true"><circle cx="44" c
 ICONS.cloudRain = `<svg viewBox="0 0 120 100" aria-hidden="true"><circle cx="44" cy="32" r="22" fill="#facc15"/><path d="M34 70a18 18 0 0 1 2-36 26 26 0 0 1 49-4 20 20 0 0 1 7 40z" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="2"/><path d="M46 78l-3 8M62 78l-3 8M78 78l-3 8" stroke="#1d4ed8" stroke-width="4" stroke-linecap="round"/></svg>`;
 
 const CROP_ICON = {
+  brak: 'stubble',
   zboza_ozime: 'wheat', zboza_jare: 'wheat', kukurydza_ziarno: 'corn', kukurydza_kiszonka: 'corn',
   ziemniak_wczesny: 'potato', ziemniak: 'potato', burak: 'beet', rzepak: 'flower', straczkowe: 'pod',
   warzywa: 'leaf', truskawki: 'berry', drzewa_owocowe: 'tree', krzewy_owocowe: 'bush', chmiel: 'hop', tyton: 'leaf'

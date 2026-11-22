@@ -23,7 +23,7 @@ from .ml import forecaster
 from .sources import imgw, landuse, openmeteo, power, sentinel, sentinel1, soil, terrain, uldk
 
 HORIZON = 14
-REPORT_VERSION = "report-v19"  # bump when analysis logic changes (invalidates cached reports)
+REPORT_VERSION = "report-v20"  # bump when analysis logic changes (invalidates cached reports)
 STAGE_LABEL = {-2: "okres jesienno-zimowy (uprawa ozima)", -1: "poza sezonem wegetacji uprawy"}
 
 
@@ -589,7 +589,8 @@ def _simple_advice(crop, wbs, plan, P, ET0, ia, area, horizon_kind, D) -> dict:
     base["notes"].append(f"Zapotrzebowanie na nawadnianie: {pol['label']} – {pol['text']} "
                          f"(pojedyncza dawka do {pol['max_dose_mm']:.0f} mm).")
     if not wbs["in_season"]:
-        return {**base, "decision": "off", "headline": "Nie podlewaj – uprawa nie rośnie teraz na polu",
+        return {**base, "decision": "off", "headline": ("Nie podlewaj – na polu nie ma uprawy" if crop.bare else
+                                                       "Nie podlewaj – uprawa nie rośnie teraz na polu"),
                 "reason": (f"{crop.name}: {wbs['stage_name']}. " + (
                     "Gleba jest w pełni nawilżona." if (wbs["profile_deficit_mm"] or 0) < 5 else
                     f"W glebie jest {wbs['profile_fill_pct']:.0f}% możliwego zapasu wody (brakuje ok. "

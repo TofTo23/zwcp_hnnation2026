@@ -60,14 +60,15 @@ docker compose up --build    # http://localhost:8000
 ### Użycie
 
 **Start – „Zatrzymaj wodę na swoim polu.”** Jedno pole „Numer działki” (z nazwą obrębu, np. `Zielonka 273/12`, albo
-pełny identyfikator, np. `040301_2.0010.273/12`), „Uprawa (opcjonalnie)” – pięć najczęstszych upraw w Polsce
-jako przyciski z ikonami (zboża ozime, zboża jare, kukurydza, rzepak, ziemniak) i odnośnik **„Zobacz więcej”**, który
+pełny identyfikator, np. `040301_2.0010.273/12`), „Uprawa” – pięć najczęstszych upraw w Polsce i „Brak
+uprawy” (pole bez roślin) jako przyciski z ikonami (zboża ozime, zboża jare, kukurydza, rzepak, ziemniak) i odnośnik **„Zobacz więcej”**, który
 otwiera okno w stylu fiszki z pozostałymi uprawami pogrupowanymi według kategorii,
-**„Data analizy”** (domyślnie dziś; dowolny dzień z ostatnich 10 lat = analiza archiwalna) i przycisk **„Sprawdź wodę
-na działce”**. Bez wybranej uprawy przyjmujemy zboża ozime – można ją zmienić na ekranie wyniku.
-Kto nie zna numeru, wpisuje **adres lub miejscowość** w pasku „Nie znasz numeru? Wybierz działkę na mapie” – mapa
-przybliża się na tę okolicę (wyszukiwarka adresów OpenStreetMap ograniczona do Polski). Adres wpisany zamiast numeru
-działki też przenosi na mapę.
+**„Data analizy”** (domyślnie dziś; dowolny dzień z ostatnich 10 lat = analiza archiwalna) i przycisk **„Sprawdź
+wilgotność gleby”** w prawym dolnym rogu. Bez wybranej uprawy przyjmujemy zboża ozime – można ją zmienić na ekranie
+wyniku; „Brak uprawy” liczy bilans wody dla gołej gleby (bez planu nawadniania). Kto nie zna numeru, klika „Nie znasz
+numeru? Wybierz działkę na mapie” i wpisuje tam **adres lub miejscowość** – mapa przybliża się na tę okolicę
+(wyszukiwarka adresów OpenStreetMap ograniczona do Polski); strzałka „Powrót” wraca na stronę startową. Adres wpisany
+zamiast numeru działki też przenosi na mapę.
 
 **Wskaż działkę na mapie.** Wyszukiwarka okolicy, zdjęcia lotnicze od powiększenia 13, granice działek KIEG od 15,
 przycisk GPS. Po kliknięciu pola panel „Potwierdź wybrane pole” pokazuje numer i powierzchnię działki, użytek gruntu,
@@ -95,16 +96,15 @@ Nad przyciskami +/− jest przycisk własnej lokalizacji (GPS). Karty:
 3. **Plan nawadniania (opcjonalnie)** – tylko ilość wody: jedno zdanie („Jeśli posiadasz deszczownię: zalecana
    dawka …”), a po rozwinięciu dawka dla roślin (mm = l/m²), dawka z deszczowni ze stratami, m³ na całą działkę i
    ilość wody na cały sezon (typowy i suchy rok). Dawki zależą od uprawy (pkt 3).
-4. **Dobór uprawy i płodozmian** – 3 najbezpieczniejsze uprawy na tej działce (najrzadziej susza w 10 latach),
-   miejsce wybranej uprawy w rankingu, część pola, która szybciej przesycha, zasady płodozmianu zatrzymującego wodę
-   i zalecenia odmianowe.
+   **Dobór uprawy i płodozmian** jest jedną z fiszek w „Pozostałych sposobach”: 3 najbezpieczniejsze uprawy na tej
+   działce (najrzadziej susza w 10 latach), część pola, która szybciej przesycha, i główna zasada płodozmianu.
 
 **Analiza szczegółowa.** „Wróć do prostego raportu”, „Eksport JSON”, „Pobierz PDF” (wydruk do PDF), a w nim kolejno:
 **historia suszy** z 10 lat (miesiące największego ryzyka, lata suszy KBW, średni spadek plonu), **wilgotność strefy
 korzeniowej** – prognoza AI na 14 dni z przedziałem P10–P90 (opis pod ikoną „i”), **lista wszystkich sposobów**
 zatrzymania wody w glebie, agrotechniki i opcjonalnego nawadniania – w każdej kolumnie od działań możliwych teraz do
 tych z najodleglejszym terminem (każda pozycja otwiera fiszkę) – oraz rozwijana
-sekcja **„Źródła danych, aktualność i niepewność”** (w PDF drukowana w całości). Pełne dane (składowe wskaźnika,
+sekcja **„Źródła danych, aktualność i niepewność”** (w PDF drukowana w całości; pełna lista ograniczeń jest w eksporcie JSON). Pełne dane (składowe wskaźnika,
 tabele KBW i 10 sezonów) są w eksporcie JSON.
 
 **Tryb Polowy (telefon, z kodu QR, bez instalacji).** Działka i uprawa, „Zapisano z QR”, ryzyko suszy (np.
@@ -247,7 +247,7 @@ Wynik „Zapas wody w glebie” jest pokazywany z **przedziałem 90%** (wynik ±
 a przy σ ≥ 5 pkt sam wynik jest zaokrąglany („ok. 35/100”) – **bez pozornej precyzji**. Raport wymienia wprost
 **braki danych** (źródło nie odpowiedziało, brak bezchmurnego zdjęcia, wskaźnik wyłączony, dni bez pomiarów uzupełnione
 prognozą lub klimatologią) i **czynniki nieuwzględnione** (wody gruntowe, drenowanie, nawadnianie wykonane przez
-rolnika, stan zdrowotny roślin, badanie gleby, data siewu, zagęszczenie), a pod nimi pełną listę ograniczeń.
+rolnika, stan zdrowotny roślin, badanie gleby, data siewu, zagęszczenie); pełna lista ograniczeń jest w eksporcie JSON.
 
 ## 6. Metodyka (zgodność z aktualną wiedzą)
 
