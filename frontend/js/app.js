@@ -1,323 +1,357 @@
+// HydroPlon web client: start → (map picking) → result (map + 4 cards) → detailed analysis; field mode on a phone.
 import { api } from './api.js';
-import { createMap, refitParcel, showParcel, showAnalysis, focusFeature, setMapView, trackPosition } from './map.js';
+import * as P from './parcels.js';
+import { createMap, fitPoland, moveMap, refitParcel, showParcel, clearParcel, showCadastre, showSaved, showAddress,
+  clearAddress, showAnalysis, setMapView, bindViewTabs, focusFeature, trackPosition } from './map.js';
 import { renderReport } from './report.js';
-import { renderBubbles } from './advice.js';
-import { renderDiagnosis, renderRetention, renderIrrigation, renderActions } from './cards.js';
-import { ICONS, cropIcon, groupClass } from './icons.js';
+import { esc, riskOf, measureIcon, allMeasures, renderState, renderRetain, renderIrrigation, renderMore, renderDetails,
+  flashcard } from './cards.js';
+import { ICONS } from './icons.js';
 
 /* global Chart */
 if (window.Chart) Chart.defaults.animation = false; // reliable printing, faster on phones
 
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const state = { parcel: null, landuse: null, neighbors: null, crop: null, report: null, reportRendered: false };
-const STORE = 'hydroplon.reports';
+const $$ = (s) => [...document.querySelectorAll(s)];
 const params = new URLSearchParams(location.search);
 const FIELD = params.get('tryb') === 'pole';
-if (FIELD) document.body.classList.add('field-mode');
+const STORE = 'hydroplon.reports';
+const DEFAULT_CROP = 'zboza_ozime';
+const state = { parcel: null, landuse: null, neighbors: null, crop: null, report: null, compaction: 'none', date: null, view: 'home', detailsFor: null };
+const iso = (d) => d.toISOString().slice(0, 10);
 
 function store(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* private mode */ } }
 function load(key, def) { try { return JSON.parse(localStorage.getItem(key)) ?? def; } catch { return def; } }
-
-const mapCtx = createMap($('#map'), async (ll) => {
-  if (FIELD) return;
-  if (mapCtx.map.getZoom() < 13) { mapCtx.map.setView(ll, 16); toast('Przybliżono mapę – kliknij teraz w swoją działkę.'); return; }
-  await pickByPoint(ll.lat, ll.lng);
-});
+function fillIcons(root = document) { root.querySelectorAll('[data-ico]').forEach(e => { if (!e.innerHTML) e.innerHTML = ICONS[e.dataset.ico] || ''; }); }
+fillIcons();
 
 function toast(msg) {
   const d = document.createElement('div'); d.textContent = msg; d.className = 'toast'; d.setAttribute('role', 'status');
-  document.body.appendChild(d); setTimeout(() => d.remove(), 3500);
+  document.body.appendChild(d); setTimeout(() => d.remove(), 4000);
 }
-function showError(msg) { const e = $('#error'); e.textContent = msg; e.classList.toggle('hidden', !msg); }
+function showError(where, msg) { const e = $(`#${where}-error`); if (!e) { if (msg) toast(msg); return; } e.textContent = msg || ''; e.classList.toggle('hidden', !msg); }
 
-/* ---------------- Screen 1: parcel card (land use, soil class, neighbourhood) ---------------- */
-function neighborhoodHtml(lu, nb) {
+/* ---------------- map ---------------- */
+const mapEl = document.createElement('div'); mapEl.id = 'map';
+$('#pick-map-slot').prepend(mapEl);
+const mapCtx = createMap(mapEl, async (ll) => {
+  if (state.view !== 'pick') return;
+  $('#addr-results').innerHTML = '';
+  if (mapCtx.map.getZoom() < 14) { mapCtx.map.setView(ll, 16); toast('Przybliżono mapę – kliknij teraz swoje pole.'); return; }
+  await pickByPoint(ll.lat, ll.lng);
+});
+bindViewTabs(mapCtx);
+showSaved(mapCtx, P.all(), null);
+
+/* ---------------- views and navigation ---------------- */
+const SLOT = { pick: '#pick-map-slot', result: '#res-map-slot', field: '#field-map-slot' };
+function setView(view, push = true) {
+  if (FIELD && view === 'result') view = 'field';
+  if ((view === 'result' || view === 'details' || view === 'field') && !state.report) view = 'home';
+  state.view = view;
+  document.body.dataset.view = view;
+  if (SLOT[view] && $(SLOT[view])) moveMap(mapCtx, $(SLOT[view]));
+  showCadastre(mapCtx, view === 'pick');
+  if (view === 'details') renderDetailsView();
+  if (view === 'result' || view === 'field') setTimeout(() => refitParcel(mapCtx), 60);
+  if (view === 'pick' && !state.parcel && !state.addr) setTimeout(() => { if (!state.parcel && !state.addr) fitPoland(mapCtx, true); }, 60);
+  window.scrollTo({ top: 0 });
+  if (push && !FIELD) {
+    const url = view === 'home' ? location.pathname : view === 'pick' ? '?mapa' : `?report=${state.report.id}${view === 'details' ? '&widok=raport' : ''}`;
+    history.pushState({ view }, '', url);
+  }
+}
+window.addEventListener('popstate', () => {
+  const p = new URLSearchParams(location.search);
+  setView(p.has('mapa') ? 'pick' : p.get('report') ? (p.get('widok') === 'raport' ? 'details' : 'result') : 'home', false);
+});
+document.addEventListener('click', (e) => {
+  const home = e.target.closest('[data-home]');
+  if (home) { e.preventDefault(); if (FIELD) { location.href = location.pathname; return; } setView('home'); return; }
+  const go = e.target.closest('[data-go]');
+  if (go) { setView(go.dataset.go); if (go.dataset.focus) setTimeout(() => $(`#${go.dataset.focus}`)?.focus(), 50); return; }
+  const act = e.target.closest('[data-act]');
+  if (act) onAction(act.dataset.act);
+  const smp = e.target.closest('[data-sample]');
+  if (smp) { $('#home-q').value = smp.dataset.sample; $('#home-form').requestSubmit(); }
+});
+
+/* ---------------- crops ---------------- */
+const FALLBACK_CROPS = [
+  ['zboza_ozime', 'Zboża ozime', 'Zboża i kukurydza'], ['zboza_jare', 'Zboża jare', 'Zboża i kukurydza'], ['kukurydza_ziarno', 'Kukurydza na ziarno', 'Zboża i kukurydza'],
+  ['kukurydza_kiszonka', 'Kukurydza na kiszonkę', 'Zboża i kukurydza'], ['ziemniak_wczesny', 'Ziemniak wczesny', 'Okopowe'], ['ziemniak', 'Ziemniak', 'Okopowe'],
+  ['burak', 'Burak cukrowy', 'Okopowe'], ['rzepak', 'Rzepak ozimy i rzepik', 'Oleiste i strączkowe'], ['straczkowe', 'Rośliny strączkowe', 'Oleiste i strączkowe'],
+  ['warzywa', 'Warzywa gruntowe', 'Warzywa i truskawki'], ['truskawki', 'Truskawki', 'Warzywa i truskawki'], ['drzewa_owocowe', 'Drzewa owocowe', 'Sady i krzewy owocowe'],
+  ['krzewy_owocowe', 'Krzewy owocowe', 'Sady i krzewy owocowe'], ['chmiel', 'Chmiel', 'Uprawy specjalne'], ['tyton', 'Tytoń', 'Uprawy specjalne'],
+].map(([id, name, group]) => ({ id, name, group }));
+const shortName = (n) => n.replace(/\s*\(.*\)\s*$/, '');
+let CROPS = FALLBACK_CROPS;
+const cropName = (id) => shortName((CROPS.find(c => c.id === id) || {}).name || id);
+function fillCropSelects() {
+  const groups = [];
+  CROPS.forEach(c => { let g = groups.find(x => x.name === c.group); if (!g) { g = { name: c.group || 'Inne', items: [] }; groups.push(g); } g.items.push(c); });
+  const opts = groups.map(g => `<optgroup label="${esc(g.name)}">${g.items.map(c => `<option value="${esc(c.id)}">${esc(shortName(c.name))}</option>`).join('')}</optgroup>`).join('');
+  ['#home-crop', '#pick-crop'].forEach(s => { $(s).innerHTML = `<option value="">Wybierz uprawę</option>${opts}`; });
+  $('#tb-crop').innerHTML = opts;
+  syncCrop();
+}
+function syncCrop() {
+  ['#home-crop', '#pick-crop'].forEach(s => { $(s).value = state.crop || ''; });
+  $('#tb-crop').value = state.crop || DEFAULT_CROP;
+}
+['#home-crop', '#pick-crop'].forEach(s => $(s).addEventListener('change', (e) => { state.crop = e.target.value || null; syncCrop(); }));
+$('#tb-crop').addEventListener('change', (e) => { state.crop = e.target.value; if (state.parcel) runAnalysis('res'); });
+api.crops().then(c => { if (Array.isArray(c) && c.length) CROPS = c; }).catch(() => {}).finally(fillCropSelects);
+
+/* ---------------- parcel choice ---------------- */
+function neighborhoodText(lu, nb) {
   const ctx = lu?.context_1km || {};
   const items = [];
   (nb?.tuz || []).forEach(t => items.push(`${esc(t.kind)} (${esc(t.directions.join(', '))})`));
   (nb?.waters || []).forEach(w => items.push(`${esc(w.kind)} (${esc(w.directions.join(', '))})`));
-  if ((ctx.organic_soils || 0) >= 0.03) items.push(`gleby organiczne/torfowe – ${Math.round(ctx.organic_soils * 100)}% w promieniu 1 km`);
-  if ((ctx.water || 0) >= 0.01) items.push(`wody – ${Math.round(ctx.water * 100)}% w promieniu 1 km`);
-  if (items.length) return `<div class="pc-nb"><b>Cenne wodnie w sąsiedztwie:</b> ${items.join('; ')}.</div>`;
-  if (nb && nb.sampled_points) return '<div class="pc-nb muted">W sąsiedztwie (50 m) brak łąk, pastwisk, oczek i rowów w ewidencji.</div>';
-  if (nb === null && lu) return '<div class="pc-nb muted">Sprawdzam sąsiedztwo działki w ewidencji…</div>';
+  if ((ctx.organic_soils || 0) >= 0.03) items.push(`gleby organiczne – ${Math.round(ctx.organic_soils * 100)}% w promieniu 1 km`);
+  if (items.length) return `<li><span data-ico="drop"></span>Cenne wodnie w sąsiedztwie: ${items.join('; ')}</li>`;
+  if (nb === null && lu) return '<li class="muted"><span data-ico="clock"></span>Sprawdzam sąsiedztwo w ewidencji…</li>';
   return '';
 }
-
-function parcelCard(p, lu, checking) {
-  const status = checking ? '<span class="pc-chip wait">Sprawdzam w ewidencji gruntów…</span>'
-    : !lu ? '' : lu.is_agricultural === true ? `<span class="pc-chip ok">${ICONS.check}Działka rolna${lu.label ? ` – ${esc(lu.label)}` : ''}</span>`
-      : lu.is_agricultural === false ? `<span class="pc-chip warn">${ICONS.warn}Prawdopodobnie nie jest to działka rolna</span>`
-        : `<span class="pc-chip warn">${ICONS.warn}Nie udało się potwierdzić użytku</span>`;
+function renderPickSide() {
+  const p = state.parcel, lu = state.landuse;
+  const sel = $('#pick-sel');
+  if (!p) { sel.className = 'pick-sel empty'; sel.innerHTML = `${ICONS.cursor}Nie wybrano jeszcze działki`; $('#pick-facts').innerHTML = ''; $('#pick-run').disabled = true; return; }
+  sel.className = 'pick-sel';
+  sel.innerHTML = `<span class="ps-lbl">${ICONS.ok}Wybrana działka</span><div class="ps-row"><b>${esc(p.parcel)}</b><span>${p.area_ha.toLocaleString('pl-PL', { maximumFractionDigits: 2 })} ha</span></div>
+    <small>obręb ${esc(p.region)} · gm. ${esc(p.commune)}</small>`;
   const cls = Object.keys(lu?.soil_classes || {});
-  const soil = cls.length ? `<span class="pc-chip soil">Klasa gleby: ${esc(lu.soil_class_text || cls.join(', '))}</span>` : '';
-  return `<div class="pc-top">
-      <span class="ico i-green">${ICONS.pin}</span>
-      <div class="pc-name"><b>Działka ${esc(p.parcel)}</b><small>${esc(p.region)} · gm. ${esc(p.commune)}</small></div>
-      <div class="pc-area"><small>Powierzchnia</small><b>${p.area_ha.toLocaleString('pl-PL', { maximumFractionDigits: 2 })} ha</b></div>
-    </div>
-    <button type="button" class="hp-btn ghost small pc-edit" data-edit-parcel>Zmień działkę lub uprawę</button>
-    <div class="pc-chips">${status}${soil}</div>
-    ${lu && lu.is_agricultural === false ? `<p class="pc-note">${esc(lu.detail)}. Analizę można wykonać – wynik będzie orientacyjny.</p>` : ''}
-    ${checking ? '' : neighborhoodHtml(lu, state.neighbors)}
-    ${lu && lu.source ? `<p class="pc-src">Źródło: ${esc(lu.source)} · ${esc(p.id)}</p>` : ''}`;
-}
-
-function refreshCard() {
-  if (!state.parcel) return;
-  const c = $('#parcel-card'); c.innerHTML = parcelCard(state.parcel, state.landuse, false);
+  $('#pick-facts').innerHTML = `<ul class="facts">
+    ${!lu ? '<li class="muted"><span data-ico="clock"></span>Sprawdzam użytek w ewidencji gruntów…</li>'
+      : lu.is_agricultural === false ? `<li class="warn"><span data-ico="warn"></span>Prawdopodobnie nie jest to działka rolna – wynik będzie orientacyjny.</li>`
+        : lu.is_agricultural === true ? `<li><span data-ico="check"></span>Działka rolna${lu.label ? ` – ${esc(lu.label)}` : ''}</li>` : ''}
+    ${cls.length ? `<li><span data-ico="layers"></span>Klasa gleby: ${esc(lu.soil_class_text || cls.join(', '))}</li>` : ''}
+    ${neighborhoodText(lu, state.neighbors)}</ul>`;
+  fillIcons($('#pick-facts'));
+  $('#pick-run').disabled = false;
 }
 
 async function setParcel(p) {
-  state.parcel = p; state.landuse = null; state.neighbors = null; showError('');
-  showParcel(mapCtx, p);
-  $('#search-results').innerHTML = '';
-  const c = $('#parcel-card'); c.classList.remove('hidden');
-  c.innerHTML = parcelCard(p, null, true);
-  $('#q').value = p.id; updateButton();
-  // neighbourhood from the (slow) cadastral service – filled in when it answers
-  api.neighborhood(p.id).then(nb => { if (state.parcel === p) { state.neighbors = nb; refreshCard(); } })
-    .catch(() => { if (state.parcel === p) { state.neighbors = { sampled_points: 0 }; refreshCard(); } });
+  state.parcel = p; state.landuse = null; state.neighbors = null;
+  P.remember(p); showSaved(mapCtx, P.all(), p.id);
+  clearAddress(mapCtx);
+  showParcel(mapCtx, p, state.view === 'pick');
+  renderPickSide();
+  api.neighborhood(p.id).then(nb => { if (state.parcel === p) { state.neighbors = nb; renderPickSide(); } })
+    .catch(() => { if (state.parcel === p) { state.neighbors = { sampled_points: 0 }; renderPickSide(); } });
   try {
-    // land-use check + background download of all data (the analysis after choosing the crop takes 1–3 s)
-    const res = await api.prepare(p.id, $('#adate').value || null);
+    // land-use check + background download of all data (the analysis afterwards takes 1–3 s)
+    const res = await api.prepare(p.id, state.date);
     if (state.parcel !== p) return;
     state.landuse = { ...res.landuse, message: res.message };
-  } catch (e) {
-    state.landuse = { is_agricultural: null, detail: e.message };
-  }
-  refreshCard();
-  updateButton();
-  $('#btn-analyze').focus({ preventScroll: true });
+  } catch (e) { if (state.parcel === p) state.landuse = { is_agricultural: null, detail: e.message }; }
+  renderPickSide();
 }
 
 async function pickByPoint(lat, lon) {
-  try { showError(''); await setParcel(await api.point(lat.toFixed(6), lon.toFixed(6))); } catch (e) { showError(e.message); }
+  showError('pick', '');
+  const cached = P.atPoint(lat, lon); // remembered outline – no request to the cadastral service
+  if (cached) { setParcel(cached); return; }
+  $('#pick-sel').innerHTML = `${ICONS.clock}Szukam działki w ewidencji gruntów…`;
+  try { await setParcel(await api.point(lat.toFixed(6), lon.toFixed(6))); } catch (e) { renderPickSide(); showError('pick', e.message); }
 }
 
-$('#search-form').addEventListener('submit', async (ev) => {
+async function findParcels(q) {
+  const hit = P.byQuery(q);
+  if (hit) return [hit];
+  return api.search(q);
+}
+
+function choiceList(box, list, onPick, label) {
+  box.innerHTML = `<span class="hint">${esc(label)}</span>`;
+  list.forEach((p) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'res-opt';
+    b.innerHTML = p.label ? `${ICONS.pin}<span>${esc(p.label)}</span>` : `${ICONS.pin}<span><b>${esc(p.parcel)}</b> – obręb ${esc(p.region)}, gm. ${esc(p.commune)} (${p.area_ha.toFixed(2)} ha)</span>`;
+    b.addEventListener('click', () => { box.innerHTML = ''; onPick(p); });
+    box.appendChild(b);
+  });
+}
+
+// start screen: number → analysis; an address typed instead of a number → map of that area
+$('#home-form').addEventListener('submit', async (ev) => {
   ev.preventDefault();
-  const q = $('#q').value.trim(); if (q.length < 3) return;
-  const box = $('#search-results'); box.innerHTML = '<span class="hint">Szukam w ewidencji gruntów…</span>';
+  const q = $('#home-q').value.trim(); if (q.length < 3) return;
+  showError('home', '');
+  const box = $('#home-results'); box.innerHTML = '<span class="hint">Szukam działki w ewidencji gruntów…</span>';
+  let list = null;
+  try { list = await findParcels(q); } catch (e) { list = null; box.innerHTML = ''; if (!/^\d{6}_/.test(q)) { await addressSearch(q, true, true); return; } showError('home', e.message); return; }
+  box.innerHTML = '';
+  const go = async (p) => { state.parcel = null; await Promise.race([setParcel(p), new Promise(r => setTimeout(r, 50))]); runAnalysis('home'); };
+  if (list.length === 1) go(list[0]);
+  else choiceList(box, list, go, 'Znaleziono kilka działek – wybierz właściwą:');
+});
+
+async function addressSearch(q, fromHome = false, notParcel = false) {
+  const box = $('#addr-results');
+  if (fromHome) { setView('pick'); $('#addr-q').value = q; }
+  box.innerHTML = '<span class="hint">Szukam adresu…</span>';
+  showError('pick', '');
   try {
-    const res = await api.search(q);
-    if (res.length === 1) { setParcel(res[0]); return; }
-    box.innerHTML = '<span class="hint">Znaleziono kilka działek – wybierz właściwą:</span>';
-    res.forEach(p => {
-      const b = document.createElement('button'); b.type = 'button';
-      b.textContent = `${p.parcel} – obręb ${p.region}, gm. ${p.commune} (${p.area_ha.toFixed(2)} ha)`;
-      b.addEventListener('click', () => setParcel(p)); box.appendChild(b);
-    });
-  } catch (e) { box.innerHTML = ''; showError(e.message); }
-});
-
-$('#btn-locate').addEventListener('click', () => {
-  if (!navigator.geolocation) { showError('Przeglądarka nie udostępnia lokalizacji.'); return; }
-  navigator.geolocation.getCurrentPosition((pos) => { mapCtx.map.setView([pos.coords.latitude, pos.coords.longitude], 16); pickByPoint(pos.coords.latitude, pos.coords.longitude); },
-    () => showError('Nie udało się pobrać lokalizacji – wpisz numer działki lub kliknij na mapie.'), { enableHighAccuracy: true, timeout: 10000 });
-});
-
-/* ---------------- Screen 1: crop choice – popular on top + filterable list (Hick's law) ---------------- */
-const DEFAULT_CROPS = [
-  { id: 'zboza_ozime', name: 'Zboża ozime (pszenica, żyto, jęczmień, pszenżyto)', group: 'Zboża i kukurydza' },
-  { id: 'zboza_jare', name: 'Zboża jare (jęczmień, pszenica, owies)', group: 'Zboża i kukurydza' },
-  { id: 'kukurydza_ziarno', name: 'Kukurydza na ziarno', group: 'Zboża i kukurydza' },
-  { id: 'kukurydza_kiszonka', name: 'Kukurydza na kiszonkę', group: 'Zboża i kukurydza' },
-  { id: 'ziemniak_wczesny', name: 'Ziemniak wczesny (młode ziemniaki)', group: 'Okopowe' },
-  { id: 'ziemniak', name: 'Ziemniak (średniopóźny)', group: 'Okopowe' },
-  { id: 'burak', name: 'Burak cukrowy', group: 'Okopowe' },
-  { id: 'rzepak', name: 'Rzepak ozimy i rzepik', group: 'Oleiste i strączkowe' },
-  { id: 'straczkowe', name: 'Rośliny strączkowe (groch, bobik, łubin, soja)', group: 'Oleiste i strączkowe' },
-  { id: 'warzywa', name: 'Warzywa gruntowe (np. kapusta, marchew, cebula)', group: 'Warzywa i truskawki' },
-  { id: 'truskawki', name: 'Truskawki', group: 'Warzywa i truskawki' },
-  { id: 'drzewa_owocowe', name: 'Drzewa owocowe (sad z murawą)', group: 'Sady i krzewy owocowe' },
-  { id: 'krzewy_owocowe', name: 'Krzewy owocowe (porzeczka, agrest, borówka, malina)', group: 'Sady i krzewy owocowe' },
-  { id: 'chmiel', name: 'Chmiel', group: 'Uprawy specjalne' },
-  { id: 'tyton', name: 'Tytoń', group: 'Uprawy specjalne' }
-];
-// the most common crops in Poland, pinned on top
-const POPULAR = [['zboza_ozime', 'Pszenica i zboża ozime'], ['rzepak', 'Rzepak'], ['kukurydza_ziarno', 'Kukurydza'], ['ziemniak', 'Ziemniak']];
-let selectCrop = () => {};
-const shortName = (n) => n.replace(/\s*\(.*\)\s*$/, '');
-
-(async () => {
-  let crops;
-  try { crops = await api.crops(); } catch { crops = DEFAULT_CROPS; }
-  const pop = $('#crop-pop');
-  pop.innerHTML = POPULAR.filter(([id]) => crops.some(c => c.id === id)).map(([id, label]) =>
-    `<button type="button" class="pop-opt" role="radio" aria-checked="false" data-id="${esc(id)}"><span class="ci">${cropIcon(id)}</span>${esc(label)}</button>`).join('');
-  const groups = [];
-  crops.forEach(c => {
-    const g = c.group || 'Inne';
-    let grp = groups.find(x => x.name === g);
-    if (!grp) { grp = { name: g, items: [] }; groups.push(grp); }
-    grp.items.push(c);
-  });
-  const label = (c) => `<span class="ci ${groupClass(c.group)}">${cropIcon(c.id)}</span><span class="dd-name">${esc(shortName(c.name))}</span>`;
-  const grid = $('#crop-grid');
-  grid.innerHTML = `<details class="dd" id="crop-dd">
-      <summary aria-label="Inne uprawy"><span class="dd-sel">Inne uprawy (${crops.length})</span><span class="dd-chev">${ICONS.chev}</span></summary>
-      <div class="dd-list" role="listbox" aria-label="Wszystkie uprawy">
-        <input type="search" class="dd-filter" id="crop-filter" placeholder="Szukaj uprawy, np. burak, owies" aria-label="Filtruj uprawy">
-        ${groups.map(g => `<div class="${groupClass(g.name)} dd-grp" role="group" aria-label="${esc(g.name)}"><div class="dd-g">${esc(g.name)}</div>
-        ${g.items.map(c => `<button type="button" class="opt" role="option" data-id="${esc(c.id)}" data-search="${esc((c.name + ' ' + g.name).toLowerCase())}" title="${esc(c.name)}">${label(c)}</button>`).join('')}</div>`).join('')}
-      </div></details>`;
-  const dd = grid.querySelector('#crop-dd');
-  const filter = grid.querySelector('#crop-filter');
-  filter.addEventListener('input', () => {
-    const q = filter.value.trim().toLowerCase();
-    dd.querySelectorAll('.opt').forEach(o => { o.hidden = !!q && !o.dataset.search.includes(q); });
-    dd.querySelectorAll('.dd-grp').forEach(g => { g.hidden = ![...g.querySelectorAll('.opt')].some(o => !o.hidden); });
-  });
-  dd.addEventListener('toggle', () => { if (dd.open) setTimeout(() => filter.focus(), 0); });
-  selectCrop = (id, rerun = false) => {
-    const c = crops.find(x => x.id === id); if (!c) return;
-    state.crop = id;
-    const isPop = POPULAR.some(([pid]) => pid === id);
-    pop.querySelectorAll('.pop-opt').forEach(b => b.setAttribute('aria-checked', String(b.dataset.id === id)));
-    dd.querySelector('.dd-sel').innerHTML = isPop ? `Inne uprawy (${crops.length})` : label(c);
-    dd.classList.toggle('has-sel', !isPop);
-    dd.querySelectorAll('.opt').forEach(o => { const on = o.dataset.id === id; o.classList.toggle('on', on); o.setAttribute('aria-selected', String(on)); });
-    $('#crop-hint').textContent = `Wybrano: ${c.name}`;
-    updateButton();
-    if (rerun && state.report && state.parcel) runAnalysis();
-  };
-  pop.querySelectorAll('.pop-opt').forEach(b => b.addEventListener('click', () => selectCrop(b.dataset.id, b.dataset.id !== state.crop)));
-  dd.querySelectorAll('.opt').forEach(o => o.addEventListener('click', () => { const changed = o.dataset.id !== state.crop; dd.open = false; selectCrop(o.dataset.id, changed); }));
-  document.addEventListener('click', (e) => { if (dd.open && !dd.contains(e.target)) dd.open = false; });
-  if (state.crop) selectCrop(state.crop); else updateButton();
-})();
-
-const today = new Date(); const iso = (d) => d.toISOString().slice(0, 10);
-$('#adate').max = iso(today); $('#adate').min = iso(new Date(today.getFullYear() - 10, 0, 1));
-$('#planting').max = iso(today);
-$('#btn-today').addEventListener('click', () => { $('#adate').value = ''; prefetchForDate(); });
-// changing the analysis date starts the background download for that date
-function prefetchForDate() { if (state.parcel) api.prepare(state.parcel.id, $('#adate').value || null).catch(() => {}); }
-$('#adate').addEventListener('change', prefetchForDate);
-const compaction = () => document.querySelector('input[name="compaction"]:checked')?.value || 'none';
-
-function updateButton() {
-  const b = $('#btn-analyze');
-  b.disabled = !(state.parcel && state.crop);
-  b.textContent = !state.parcel ? 'Wskaż działkę' : !state.crop ? 'Wybierz uprawę' : 'Sprawdź wodę na działce';
+    const res = await api.geocode(q);
+    box.innerHTML = '';
+    toast(notParcel ? 'Nie znaleziono działki o takim numerze – pokazuję okolicę adresu. Kliknij swoje pole.' : 'Pokazuję okolicę adresu – kliknij swoje pole.');
+    state.addr = res[0]; showAddress(mapCtx, res[0]);
+    if (res.length > 1) {
+      choiceList(box, res.slice(1, 5), (r) => showAddress(mapCtx, r), `Pokazano: ${res[0].label.split(',').slice(0, 3).join(',')}. Inne miejsca o tej nazwie:`);
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'addr-x'; x.setAttribute('aria-label', 'Zamknij listę'); x.textContent = '×';
+      x.addEventListener('click', () => { box.innerHTML = ''; }); box.prepend(x);
+    }
+  } catch (e) { box.innerHTML = ''; showError('pick', e.message); }
 }
+$('#addr-banner').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const q = $('#banner-addr').value.trim();
+  if (q.length >= 3) addressSearch(q, true); else { setView('pick'); setTimeout(() => $('#addr-q').focus(), 50); }
+});
+$('#addr-form').addEventListener('submit', (ev) => { ev.preventDefault(); const q = $('#addr-q').value.trim(); if (q.length >= 3) addressSearch(q); });
+$('#btn-gps').addEventListener('click', () => {
+  if (!navigator.geolocation) { showError('pick', 'Przeglądarka nie udostępnia lokalizacji.'); return; }
+  navigator.geolocation.getCurrentPosition((pos) => { mapCtx.map.setView([pos.coords.latitude, pos.coords.longitude], 16); pickByPoint(pos.coords.latitude, pos.coords.longitude); },
+    () => showError('pick', 'Nie udało się pobrać lokalizacji – wpisz adres lub kliknij pole na mapie.'), { enableHighAccuracy: true, timeout: 10000 });
+});
+$('#pick-run').addEventListener('click', () => runAnalysis('pick'));
 
-// Doherty threshold: live messages while the sources are read (cold analysis 7–10 s, after pre-fetch 1–3 s)
+// result top bar: another parcel number, other crop, re-run
+$('#tb-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const q = $('#tb-q').value.trim(); if (q.length < 3 || (state.parcel && (q === state.parcel.id))) { runAnalysis('res'); return; }
+  try {
+    const list = await findParcels(q);
+    const go = (p) => { setParcel(p); runAnalysis('res'); };
+    if (list.length === 1) go(list[0]);
+    else { const box = document.createElement('div'); box.className = 'results'; choiceList(box, list, (p) => { $('#dlg').close(); go(p); }, 'Znaleziono kilka działek:'); $('#dlg-body').replaceChildren(box); $('#dlg').showModal(); }
+  } catch (e) { showError('res', e.message); }
+});
+$('#tb-run').addEventListener('click', () => runAnalysis('res'));
+
+/* ---------------- analysis ---------------- */
 const STEPS = ['Pobieram granice działki (ULDK GUGiK)…', 'Analizuję 10 lat opadów i temperatur IMGW…', 'Sprawdzam radar Sentinel-1…',
   'Sprawdzam zdjęcia satelitarne Sentinel-2…', 'Liczę spływ wody z modelu terenu (NMT)…', 'Sprawdzam glebę (IUNG-PIB, SoilGrids, EGiB)…',
-  'Liczę bilans wody FAO-56 dla uprawy…', 'Przygotowuję zalecenia…'];
-function startProgress() {
-  const p = $('#progress'); p.classList.remove('hidden');
-  p.innerHTML = '<b id="prog-msg"></b><div class="bar"><i></i></div><small>Wszystkie źródła sprawdzamy równolegle.</small>';
-  const bar = p.querySelector('.bar i'); const msg = p.querySelector('#prog-msg'); let w = 5, k = 0;
+  'Liczę bilans wody FAO-56 dla uprawy…', 'Dobieram działania do pory roku…'];
+function startProgress(where) {
+  const p = $(`#${where}-progress`); if (!p) return () => {};
+  p.classList.remove('hidden');
+  p.innerHTML = '<b class="prog-msg"></b><div class="bar"><i></i></div><small>Wszystkie źródła sprawdzamy równolegle.</small>';
+  const bar = p.querySelector('.bar i'); const msg = p.querySelector('.prog-msg'); let w = 5, k = 0;
   msg.textContent = STEPS[0]; bar.style.width = '5%';
   const t = setInterval(() => { w = Math.min(95, w + (95 - w) * 0.1); bar.style.width = `${w}%`; }, 300);
   const m = setInterval(() => { k = Math.min(k + 1, STEPS.length - 1); msg.textContent = STEPS[k]; }, 1100);
-  return () => { clearInterval(t); clearInterval(m); bar.style.width = '100%'; setTimeout(() => p.classList.add('hidden'), 400); };
+  return () => { clearInterval(t); clearInterval(m); bar.style.width = '100%'; setTimeout(() => p.classList.add('hidden'), 300); };
 }
 
-async function runAnalysis() {
-  if (!state.parcel || !state.crop) return;
-  showError('');
-  $('#btn-analyze').disabled = true;
-  const stop = startProgress();
+let running = false;
+async function runAnalysis(where = 'res') {
+  if (!state.parcel || running) return;
+  if (!state.crop) { state.crop = DEFAULT_CROP; syncCrop(); toast(`Nie wybrano uprawy – przyjęto: ${cropName(DEFAULT_CROP)}. Możesz ją zmienić na górze.`); }
+  running = true; showError(where, '');
+  $$('#home-run, #pick-run, #tb-run').forEach(b => { b.disabled = true; });
+  const stop = startProgress(where);
   try {
-    const body = { parcel_id: state.parcel.id, crop: state.crop, date: $('#adate').value || null, planting_date: $('#planting').value || null, compaction: compaction() };
-    const rep = await api.analyze(body);
+    const rep = await api.analyze({ parcel_id: state.parcel.id, crop: state.crop, date: state.date, compaction: state.compaction });
     stop(); showReport(rep);
     const saved = load(STORE, []).filter(x => x.id !== rep.id);
     saved.unshift({ id: rep.id, parcel: rep.parcel.id, crop: rep.crop.name, date: rep.analysis_date, headline: rep.advice?.headline });
     store(STORE, saved.slice(0, 30));
-  } catch (e) { stop(); showError(e.message); } finally { updateButton(); }
-}
-$('#btn-analyze').addEventListener('click', runAnalysis);
-
-/* ---------------- Screen 2: three cards, action bar, "why" panel ---------------- */
-function renderAdvanced() {
-  if (state.reportRendered || !state.report) return;
-  renderReport($('#report'), state.report, { focus: (k) => focusFeature(mapCtx, k), toast, bindObservations });
-  state.reportRendered = true;
+  } catch (e) { stop(); showError(where, e.message); } finally {
+    running = false;
+    $$('#home-run, #tb-run').forEach(b => { b.disabled = false; });
+    $('#pick-run').disabled = !state.parcel;
+  }
 }
 
-function fieldUrl(rep) {
-  const u = new URL(location.pathname, location.origin);
-  // api/parcel/crop/… also let the HydroPlon Flutter app read the same code
-  Object.entries({ report: rep.id, tryb: 'pole', api: location.origin, parcel: rep.parcel.id, crop: rep.crop.id,
-    crop_name: rep.crop.name, region: rep.parcel.region || rep.parcel.commune, area_ha: rep.parcel.area_ha,
-    ...(rep.crop.planting_date ? { planting_date: rep.crop.planting_date } : {}) }).forEach(([k, v]) => u.searchParams.set(k, v));
-  u.hash = `k=${api.key()}`; // anonymous measurement key – fragment is never sent to the server
-  return u.href;
+/* ---------------- result screen ---------------- */
+const doneKey = () => `hydroplon.done.${state.report?.parcel?.id}`;
+const isDone = (m) => load(doneKey(), []).includes(m.title);
+function toggleDone(m) {
+  const s = new Set(load(doneKey(), [])); if (s.has(m.title)) s.delete(m.title); else s.add(m.title); store(doneKey(), [...s]);
 }
-
-function showQr(rep) {
-  const url = fieldUrl(rep);
-  let qrSvg = '<p class="hint">Nie udało się wygenerować kodu QR.</p>';
-  try {
-    const qr = window.qrcode(0, 'L');
-    window.qrcode.stringToBytes = window.qrcode.stringToBytesFuncs['UTF-8'];
-    qr.addData(url, 'Byte'); qr.make();
-    qrSvg = qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true, alt: 'Kod QR – Tryb Polowy tej działki' });
-  } catch { /* hint above */ }
-  const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname);
-  $('#dlg-body').innerHTML = `<div class="qr-dlg">
-      <h2>Zabierz w pole</h2>
-      <p>Zeskanuj aparatem telefonu – otworzy się <b>Tryb Polowy</b> tej działki w przeglądarce, bez instalacji i logowania: mapa z Twoją pozycją GPS, spływ wody i lista rzeczy do sprawdzenia.</p>
-      <div class="qr-box">${qrSvg}</div>
-      <p class="hint">Działka ${esc(rep.parcel.id)} · ${esc(rep.crop.name)}. Kod zawiera anonimowy klucz Twoich pomiarów – pomiary wpisane w polu trafią do tej samej działki. Nie udostępniaj go obcym.</p>
-      ${local ? `<p class="tip">Ten kod zawiera adres <b>${esc(location.origin)}</b>, z którym telefon się nie połączy. Uruchom serwer poleceniem <code>.\\run.ps1 -Lan</code>, otwórz stronę pod adresem komputera w sieci Wi-Fi (wypisanym w konsoli) i wygeneruj kod ponownie.</p>` : ''}
-      <p><a class="link" href="${esc(url)}" target="_blank" rel="noopener">Otwórz Tryb Polowy na tym urządzeniu</a></p>
-    </div>`;
-  $('#dlg').showModal();
-}
-
-function savedDialog() {
-  const local = load(STORE, []);
-  const body = $('#dlg-body');
-  body.innerHTML = '<h2>Zapisane raporty</h2>' + (local.length ? `<table><thead><tr><th>Data</th><th>Działka</th><th>Uprawa</th><th>Zalecenie</th><th></th></tr></thead><tbody>${local.map(r => `<tr><td>${esc(r.date)}</td><td>${esc(r.parcel)}</td><td>${esc(r.crop)}</td><td>${esc(r.headline || '')}</td><td><button class="link" data-id="${esc(r.id)}">otwórz</button></td></tr>`).join('')}</tbody></table>` : '<p>Nie masz jeszcze zapisanych raportów na tym urządzeniu.</p>');
-  body.querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', async () => { $('#dlg').close(); await openReport(b.dataset.id); }));
-  $('#dlg').showModal();
-}
-
-function onAction(act) {
-  const rep = state.report; if (!rep) return;
-  if (act === 'qr') showQr(rep);
-  else if (act === 'print') { openAdvanced(); setTimeout(() => window.print(), 200); }
-  else if (act === 'link') {
-    const url = `${location.origin}${location.pathname}?report=${rep.id}`;
-    (navigator.clipboard?.writeText(url) || Promise.reject()).then(() => toast('Skopiowano link do raportu.'), () => toast(url));
-  } else if (act === 'json') {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(rep, null, 1)], { type: 'application/json' }));
-    a.download = `hydroplon_${rep.parcel.id.replace(/[^\w.-]/g, '_')}_${rep.analysis_date}.json`;
-    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  } else if (act === 'saved') savedDialog();
-}
-renderActions($('#actions'));
-$('#actions').addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) onAction(b.dataset.act); });
 
 function showReport(rep) {
-  state.report = rep; state.reportRendered = false;
-  $('#actions').classList.remove('hidden');
-  $('#result').classList.remove('hidden');
-  renderDiagnosis($('#card-diag'), rep);
-  renderRetention($('#card-ret'), rep, { onFocus: (k) => focusFeature(mapCtx, k) });
+  state.report = rep; state.detailsFor = null;
+  state.parcel = { ...rep.parcel }; state.crop = rep.crop.id; state.compaction = rep.step1_assessment?.soil?.compaction?.level || 'none';
+  P.remember(rep.parcel); showSaved(mapCtx, P.all(), rep.parcel.id);
+  syncCrop();
+  $('#tb-q').value = `${rep.parcel.region} ${rep.parcel.parcel}`;
+  const cls = Object.keys(rep.step1_assessment?.soil?.bonitation?.classes || rep.landuse?.soil_classes || {});
+  $('#res-parcel-chip').textContent = `Działka ${rep.parcel.parcel} • ${rep.parcel.area_ha.toLocaleString('pl-PL', { maximumFractionDigits: 2 })} ha${cls.length ? ` • Klasa ${cls.join(' / ')}` : ''}`;
+  renderState($('#card-state'), rep);
+  renderRetain($('#card-retain'), rep, { onOpen: (list, i) => openFlash(list, i), isDone });
   renderIrrigation($('#card-irr'), rep);
-  renderBubbles($('#bubbles'), rep);
+  addDatePicker($('#card-irr'), rep);
+  renderMore($('#card-more'), rep);
+  clearAddress(mapCtx);
+  showParcel(mapCtx, rep.parcel, false);
   showAnalysis(mapCtx, rep);
-  const adv = $('#advanced'); adv.classList.remove('hidden');
-  if (adv.open) renderAdvanced(); else $('#report').innerHTML = '';
-  ['tab-result', 'tab-report'].forEach(id => { const t = document.getElementById(id); if (t) t.disabled = false; });
   if (FIELD) renderField(rep);
-  else { window.hpView?.('result'); refitParcel(mapCtx); }
-  history.replaceState(null, '', FIELD ? location.search : `?report=${rep.id}`);
+  setView(FIELD ? 'field' : state.view === 'details' ? 'details' : 'result', !FIELD && !['result', 'details'].includes(state.view));
+  if (!FIELD) history.replaceState({ view: state.view }, '', `?report=${rep.id}${state.view === 'details' ? '&widok=raport' : ''}`);
 }
 
-function openAdvanced() { const adv = $('#advanced'); if (!adv.open) adv.open = true; renderAdvanced(); }
-$('#advanced').addEventListener('toggle', () => { if ($('#advanced').open) renderAdvanced(); });
-window.addEventListener('beforeprint', openAdvanced);
-document.addEventListener('hp:view', (e) => { if (e.detail === 'report') openAdvanced(); refitParcel(mapCtx); });
+// analysis for another day (10-year archive) – inside the irrigation card, e.g. to see a summer situation
+function addDatePicker(el, rep) {
+  const body = el.querySelector('.irr-body'); if (!body) return;
+  const today = new Date();
+  const f = document.createElement('form'); f.className = 'date-form';
+  f.innerHTML = `<label for="an-date">Sprawdź inny dzień (archiwum 10 lat)</label><div class="row"><input type="date" id="an-date" min="${iso(new Date(today.getFullYear() - 10, 0, 1))}" max="${iso(today)}" value="${esc(rep.analysis_date)}"><button class="btn btn-ghost" type="submit">Przelicz</button></div>`;
+  f.addEventListener('submit', (ev) => { ev.preventDefault(); const v = f.querySelector('input').value; state.date = v && v < iso(today) ? v : null; runAnalysis('res'); });
+  body.appendChild(f);
+}
+
+/* ---------------- flashcards ---------------- */
+const fc = { list: [], i: 0 };
+function openFlash(list, i) {
+  fc.list = list; fc.i = i;
+  drawFlash();
+  $('#fc').classList.remove('hidden');
+  document.body.classList.add('no-scroll');
+  $('#fc-close').focus();
+}
+function closeFlash() { $('#fc').classList.add('hidden'); document.body.classList.remove('no-scroll'); }
+function drawFlash() {
+  const m = fc.list[fc.i]; if (!m) return;
+  const card = $('#fc-card');
+  card.classList.remove('flipped');
+  card.innerHTML = flashcard(m, { done: isDone(m), field: FIELD });
+  $('#fc-count').textContent = `Sposób ${fc.i + 1} z ${fc.list.length}`;
+  $('#fc-prev').disabled = fc.i === 0; $('#fc-next').disabled = fc.i === fc.list.length - 1;
+  card.querySelectorAll('[data-flip]').forEach(b => b.addEventListener('click', () => card.classList.toggle('flipped')));
+  card.querySelector('[data-done]')?.addEventListener('click', () => { toggleDone(m); drawFlash(); refreshLists(); });
+  card.querySelector('[data-map]')?.addEventListener('click', (e) => { closeFlash(); if (!focusFeature(mapCtx, e.currentTarget.dataset.map)) toast('Brak tego elementu na mapie działki.'); });
+}
+function refreshLists() {
+  if (!state.report) return;
+  if (FIELD) renderFieldMeasures(state.report);
+  else renderRetain($('#card-retain'), state.report, { onOpen: (list, i) => openFlash(list, i), isDone });
+}
+$('#fc-close').addEventListener('click', closeFlash);
+$('#fc').addEventListener('click', (e) => { if (e.target.id === 'fc') closeFlash(); });
+$('#fc-prev').addEventListener('click', () => { if (fc.i > 0) { fc.i--; drawFlash(); } });
+$('#fc-next').addEventListener('click', () => { if (fc.i < fc.list.length - 1) { fc.i++; drawFlash(); } });
+document.addEventListener('keydown', (e) => {
+  if ($('#fc').classList.contains('hidden')) return;
+  if (e.key === 'Escape') closeFlash(); else if (e.key === 'ArrowRight') $('#fc-next').click(); else if (e.key === 'ArrowLeft') $('#fc-prev').click();
+});
+let touchX = null; // swipe between flashcards on a phone
+$('#fc-card').addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+$('#fc-card').addEventListener('touchend', (e) => {
+  if (touchX === null) return; const dx = e.changedTouches[0].clientX - touchX; touchX = null;
+  if (dx < -60) $('#fc-next').click(); else if (dx > 60) $('#fc-prev').click();
+});
+
+/* ---------------- detailed analysis ("Raport") ---------------- */
+function renderDetailsView() {
+  const rep = state.report; if (!rep || state.detailsFor === rep.id) return;
+  state.detailsFor = rep.id;
+  $('#det-h').textContent = `Analiza szczegółowa • Działka ${rep.parcel.parcel}`;
+  renderDetails($('#det-grid'), $('#det-meta'), rep);
+  renderReport($('#report'), rep, { focus: (k) => { setView('result'); setTimeout(() => focusFeature(mapCtx, k), 300); }, toast, bindObservations });
+}
 
 async function bindObservations(el, rep) {
   const pid = rep.parcel.id; const list = el.querySelector('#obs-list');
@@ -326,7 +360,7 @@ async function bindObservations(el, rep) {
     try {
       const obs = await api.observations(pid);
       list.innerHTML = obs.length ? `Zapisane pomiary (${obs.length}): ` + obs.slice(-8).map(o => `${esc(o.date)}: ${esc(o.value)} ${o.type === 'irrigation' ? 'mm nawadniania' : o.type === 'rainfall_mm' ? 'mm opadu' : '% obj.'}`).join(' · ') + ' <button class="link" id="obs-clear" type="button">usuń wszystkie</button>' : 'Brak zapisanych pomiarów dla tej działki.';
-      const clr = list.querySelector('#obs-clear'); if (clr) clr.addEventListener('click', async () => { await api.clearObservations(pid); refresh(); });
+      list.querySelector('#obs-clear')?.addEventListener('click', async () => { await api.clearObservations(pid); refresh(); });
     } catch { list.textContent = ''; }
   };
   el.querySelector('#obs-date').value = rep.analysis_date;
@@ -337,79 +371,160 @@ async function bindObservations(el, rep) {
       el.querySelector('#obs-val').value = ''; toast('Zapisano pomiar.'); refresh();
     } catch (e) { toast(e.message); }
   });
-  el.querySelector('#obs-rerun')?.addEventListener('click', () => { window.scrollTo({ top: 0, behavior: 'smooth' }); runAnalysis(); });
+  el.querySelector('#obs-rerun')?.addEventListener('click', () => { state.view = 'result'; runAnalysis('res'); });
   refresh();
 }
 
-$('#btn-saved').addEventListener('click', savedDialog);
-$('#btn-help').addEventListener('click', () => { $('#dlg-body').innerHTML = $('#tpl-help').innerHTML; $('#dlg').showModal(); });
+/* ---------------- actions ---------------- */
+function fieldUrl(rep) {
+  const u = new URL(location.pathname, location.origin);
+  // api/parcel/crop/… also let the HydroPlon Flutter app read the same code
+  Object.entries({ report: rep.id, tryb: 'pole', api: location.origin, parcel: rep.parcel.id, crop: rep.crop.id,
+    crop_name: rep.crop.name, region: rep.parcel.region || rep.parcel.commune, area_ha: rep.parcel.area_ha,
+    ...(rep.crop.planting_date ? { planting_date: rep.crop.planting_date } : {}) }).forEach(([k, v]) => u.searchParams.set(k, v));
+  u.hash = `k=${api.key()}`; // anonymous measurement key – the fragment is never sent to the server
+  return u.href;
+}
+function showQr(rep) {
+  const url = fieldUrl(rep);
+  let qrSvg = '<p class="hint">Nie udało się wygenerować kodu QR.</p>';
+  try {
+    const qr = window.qrcode(0, 'L');
+    window.qrcode.stringToBytes = window.qrcode.stringToBytesFuncs['UTF-8'];
+    qr.addData(url, 'Byte'); qr.make();
+    qrSvg = qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true, alt: 'Kod QR – Tryb Polowy tej działki' });
+  } catch { /* hint above */ }
+  const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname);
+  $('#dlg-body').innerHTML = `<div class="qr-dlg"><h2>Otwórz w telefonie</h2>
+      <p>Zeskanuj aparatem telefonu – otworzy się <b>Tryb Polowy</b> tej działki, bez instalacji i logowania: mapa z Twoją pozycją GPS, spływ wody i 3 najważniejsze działania z fiszkami.</p>
+      <div class="qr-box">${qrSvg}</div>
+      <p class="hint">Działka ${esc(rep.parcel.id)} · ${esc(rep.crop.name)}. Kod zawiera anonimowy klucz Twoich pomiarów – pomiary wpisane w polu trafią do tej samej działki. Nie udostępniaj go obcym.</p>
+      ${local ? `<p class="note warn">${ICONS.warn}<span>Ten kod zawiera adres <b>${esc(location.origin)}</b>, z którym telefon się nie połączy. Uruchom serwer poleceniem <code>.\\run.ps1 -Lan</code>, otwórz stronę pod adresem komputera w sieci Wi-Fi i wygeneruj kod ponownie.</span></p>` : ''}
+      <p><a class="link" href="${esc(url)}" target="_blank" rel="noopener">Otwórz Tryb Polowy na tym urządzeniu</a></p></div>`;
+  $('#dlg').showModal();
+}
+function savedDialog() {
+  const local = load(STORE, []);
+  $('#dlg-body').innerHTML = '<h2>Zapisane raporty</h2>' + (local.length ? `<div class="tbl-wrap"><table><thead><tr><th>Data</th><th>Działka</th><th>Uprawa</th><th></th></tr></thead><tbody>${local.map(r => `<tr><td>${esc(r.date)}</td><td>${esc(r.parcel)}</td><td>${esc(r.crop)}</td><td><button class="link" data-id="${esc(r.id)}">otwórz</button></td></tr>`).join('')}</tbody></table></div>` : '<p>Nie masz jeszcze zapisanych raportów na tym urządzeniu.</p>');
+  $('#dlg-body').querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', async () => { $('#dlg').close(); await openReport(b.dataset.id); }));
+  $('#dlg').showModal();
+}
+function onAction(act) {
+  if (act === 'saved') { savedDialog(); return; }
+  const rep = state.report; if (!rep) return;
+  if (act === 'details') setView('details');
+  else if (act === 'qr') showQr(rep);
+  else if (act === 'print') { if (state.view !== 'details') setView('details'); setTimeout(() => window.print(), 300); }
+  else if (act === 'obs') document.getElementById('obs-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  else if (act === 'json') {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(rep, null, 1)], { type: 'application/json' }));
+    a.download = `hydroplon_${rep.parcel.id.replace(/[^\w.-]/g, '_')}_${rep.analysis_date}.json`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+}
+window.addEventListener('beforeprint', () => { if (state.report && state.view !== 'details') { state.view = 'details'; document.body.dataset.view = 'details'; renderDetailsView(); } });
 
-async function openReport(id) {
+async function openReport(id, view = 'result') {
   try {
     const rep = await api.report(id);
-    state.parcel = { ...rep.parcel }; state.landuse = rep.landuse || null;
-    const nb = rep.step1_assessment?.neighborhood; state.neighbors = nb && nb.sampled_points !== undefined ? nb : null;
-    showParcel(mapCtx, rep.parcel);
-    const c = $('#parcel-card'); c.classList.remove('hidden'); c.innerHTML = parcelCard(rep.parcel, state.landuse, false);
-    $('#q').value = rep.parcel.id;
-    state.crop = rep.crop.id;
-    const lvl = rep.step1_assessment?.soil?.compaction?.level || 'none';
-    const r = document.querySelector(`input[name="compaction"][value="${lvl}"]`); if (r) r.checked = true;
-    selectCrop(rep.crop.id);
-    updateButton();
+    state.view = view;
     showReport(rep);
-  } catch (e) { showError('Nie udało się otworzyć raportu: ' + e.message); if (FIELD) renderFieldError(e.message); }
+  } catch (e) {
+    if (FIELD) renderFieldError(e.message); else { setView('home', false); showError('home', 'Nie udało się otworzyć raportu: ' + e.message); }
+  }
 }
 
-/* ---------------- Screen 3: field mode (phone, opened from the QR code) ---------------- */
+/* ---------------- field mode (phone, opened from the QR code) ---------------- */
 function renderFieldError(msg) {
-  const fs = $('#field-sheet'); fs.classList.remove('hidden');
-  fs.innerHTML = `<h2>Nie udało się otworzyć działki</h2><p>${esc(msg)}</p><p>Wygeneruj kod QR ponownie na komputerze.</p>`;
+  document.body.dataset.view = 'field';
+  $('#v-field').innerHTML = `<div class="fm-card"><h2>Nie udało się otworzyć działki</h2><p>${esc(msg)}</p><p>Wygeneruj kod QR ponownie na komputerze.</p></div>`;
 }
-
+function daysWithoutRain(rep) {
+  const ch = rep.chart || {}; const ia = ch.analysis_index; const pr = ch.precip;
+  if (!Array.isArray(pr) || ia === undefined) return null;
+  let n = 0; for (let i = ia; i >= 0 && (pr[i] ?? 0) < 1; i--) n++;
+  return n;
+}
+const COMPACTION = [['none', 'Luźna'], ['moderate', 'Umiarkowana'], ['strong', 'Twarda']];
+function renderFieldMeasures(rep) {
+  const box = $('#fm-measures'); if (!box) return;
+  const { top, rest, all } = allMeasures(rep);
+  const row = (m, i) => `<button type="button" class="fm-m${isDone(m) ? ' done' : ''}" data-m="${i}"><span class="m-ico">${measureIcon(m.title)}</span>
+    <span class="m-body"><b>${esc(m.short || m.title)}</b>${m.timing ? `<span class="tag ${m.timing.now ? 'tag-now' : 'tag-later'}">${esc(m.timing.label)}</span>` : ''}</span>
+    <span class="m-go">${isDone(m) ? ICONS.check : ICONS.chevR}</span></button>`;
+  box.innerHTML = `${top.map(row).join('')}
+    ${rest.length ? `<details class="fm-rest"><summary>Pozostałe sposoby (${rest.length})${ICONS.chev}</summary>${rest.map((m, i) => row(m, top.length + i)).join('')}</details>` : ''}`;
+  box.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => openFlash(all, Number(b.dataset.m))));
+}
 function renderField(rep) {
-  const a = rep.advice || {};
-  const fs = $('#field-sheet'); fs.classList.remove('hidden');
-  const items = rep.field_checklist || [];
-  const doneKey = `hydroplon.check.${rep.id}`;
-  const done = new Set(load(doneKey, []));
-  const dec = a.decision === 'now' ? 'go' : a.decision === 'off' ? 'off' : 'wait';
-  fs.innerHTML = `
-    <div class="fs-head ${dec}"><b>${esc(a.headline || '')}</b><small>Działka ${esc(rep.parcel.parcel)} · ${esc(rep.parcel.region)} · ${esc(rep.crop.name)}</small></div>
-    ${items.length ? `<h2>Do sprawdzenia na polu</h2><ul class="fs-check">${items.map((it, i) => `<li><label><input type="checkbox" data-i="${i}" ${done.has(i) ? 'checked' : ''}><span>${esc(it.text)}</span></label></li>`).join('')}</ul>` : ''}
-    <form class="fs-obs hidden" id="fs-obs">
-      <label for="fs-val">Wilgotność gleby z czujnika (% obj.)</label>
-      <div class="row"><input id="fs-val" type="number" inputmode="decimal" min="0" max="100" step="0.1" required><button class="hp-btn" type="submit">Zapisz</button></div>
-    </form>
-    <div class="fs-actions">
-      <button type="button" class="hp-btn ghost" id="fs-gps" aria-pressed="false">${ICONS.pin}Moja pozycja</button>
-      <button type="button" class="hp-btn ghost" id="fs-add">${ICONS.drop}Dodaj pomiar</button>
-      <a class="hp-btn ghost" href="?report=${esc(rep.id)}">Pełny raport</a>
-    </div>`;
-  fs.querySelectorAll('.fs-check input').forEach(cb => cb.addEventListener('change', () => {
-    const i = Number(cb.dataset.i); if (cb.checked) done.add(i); else done.delete(i); store(doneKey, [...done]);
-  }));
-  const gps = fs.querySelector('#fs-gps');
-  gps.addEventListener('click', () => {
-    const on = gps.getAttribute('aria-pressed') !== 'true';
+  const rk = riskOf(rep);
+  const d = rep.step1_assessment?.diagnosis || {};
+  const dry = daysWithoutRain(rep);
+  const se = rep.step2_recommendations?.season;
+  const comp = rep.step1_assessment?.soil?.compaction?.level || 'none';
+  $('#v-field').innerHTML = `
+    <header class="fm-head"><a class="fm-brand" href="./" data-home>${ICONS.drop}HydroPlon – Tryb Polowy</a>
+      <div class="fm-sub">Działka ${esc(rep.parcel.parcel)} • ${esc(cropName(rep.crop.id))}</div>
+      <span class="fm-badge">${ICONS.check}Zapisano z QR</span></header>
+    <section class="fm-risk ${rk.cls}">${ICONS[rk.cls === 'r-low' ? 'ok' : 'warn']}<div><small>Ryzyko suszy:</small><b>${esc(rk.field)}${d.score !== undefined && d.score !== null ? ` (${d.score}/100)` : ''}</b>
+      <span>${dry !== null && dry >= 3 ? `Brak opadu od ${dry} dni` : esc((d.causes || [])[0] || '')}</span></div></section>
+    <section class="fm-card"><h2>Co zrobić na tym polu</h2>${se ? `<p class="small muted">${esc(se.month_name)} · ${esc(se.period)} – dotknij, aby zobaczyć fiszkę</p>` : ''}<div id="fm-measures"></div></section>
+    <section class="fm-mapwrap"><div class="map-card" id="field-map-slot">
+      <div class="map-chip chip-tl">Spływ wody</div>
+      <button type="button" class="map-chip chip-br fm-full" id="fm-full">${ICONS.expand}<span>Pełny ekran</span></button>
+      <button type="button" class="map-round chip-gps" id="fm-gps" aria-pressed="false" title="Moja pozycja" aria-label="Moja pozycja">${ICONS.gps}</button></div></section>
+    <section class="fm-card"><h2>Zagęszczenie gleby (doucz AI)</h2>
+      <div class="fm-seg" role="radiogroup" aria-label="Zagęszczenie gleby">${COMPACTION.map(([v, t]) => `<button type="button" role="radio" aria-checked="${comp === v}" data-comp="${v}">${t}</button>`).join('')}</div>
+      <p class="small muted">Wbij szpadel: twarda warstwa na 25–35 cm lub koleiny = zagęszczenie. Wybór przelicza wodę dostępną dla korzeni.</p>
+      <details class="fm-obs"><summary>Dodaj pomiar z czujnika wilgotności${ICONS.chev}</summary>
+        <form id="fs-obs"><label for="fs-val">Wilgotność gleby (% obj.)</label>
+          <div class="row"><input id="fs-val" type="number" inputmode="decimal" min="0" max="100" step="0.1" required><button class="btn btn-primary" type="submit">Zapisz</button></div></form></details></section>
+    <nav class="fm-bottom"><button type="button" class="btn btn-ghost" id="fm-plan">Plan podlewania</button>
+      <button type="button" class="btn btn-primary" data-act="print">${ICONS.download}Raport PDF</button></nav>`;
+  renderFieldMeasures(rep);
+  moveMap(mapCtx, $('#field-map-slot'));
+  setMapView(mapCtx, 'water');
+  const gps = $('#fm-gps');
+  const setGps = (on, silent = false) => {
     gps.setAttribute('aria-pressed', String(on));
-    trackPosition(mapCtx, on, (coords, err) => { if (err) { toast(err); gps.setAttribute('aria-pressed', 'false'); } });
+    trackPosition(mapCtx, on, (coords, err) => { if (err) { if (!silent) toast(err); trackPosition(mapCtx, false); gps.setAttribute('aria-pressed', 'false'); } });
+  };
+  gps.addEventListener('click', () => setGps(gps.getAttribute('aria-pressed') !== 'true'));
+  setGps(true, true); // start quietly – a refused permission shows no error
+  $('#fm-full').addEventListener('click', () => {
+    const slot = $('#field-map-slot'); const on = !slot.classList.contains('fs');
+    slot.classList.toggle('fs', on); document.body.classList.toggle('no-scroll', on);
+    $('#fm-full span').textContent = on ? 'Zamknij' : 'Pełny ekran';
+    setTimeout(() => { mapCtx.map.invalidateSize(); refitParcel(mapCtx, 18); }, 60);
   });
-  const form = fs.querySelector('#fs-obs');
-  fs.querySelector('#fs-add').addEventListener('click', () => { form.classList.toggle('hidden'); if (!form.classList.contains('hidden')) form.querySelector('input').focus(); });
-  form.addEventListener('submit', async (ev) => {
+  $$('[data-comp]').forEach(b => b.addEventListener('click', async () => {
+    if (b.dataset.comp === state.compaction) return;
+    state.compaction = b.dataset.comp;
+    toast('Przeliczam z nowym zagęszczeniem gleby…');
+    await runAnalysis('res');
+    toast(`Zapisano: zagęszczenie ${b.textContent.toLowerCase()} – wynik przeliczony.`);
+  }));
+  $('#fm-plan').addEventListener('click', () => {
+    const d2 = document.createElement('details'); d2.className = 'card c-irr'; d2.open = true;
+    $('#dlg-body').replaceChildren(d2); renderIrrigation(d2, rep);
+    $('#dlg').showModal();
+  });
+  $('#fs-obs').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     try {
-      await api.addObservations(rep.parcel.id, [{ date: iso(new Date()), type: 'soil_moisture_pct', value: parseFloat(form.querySelector('input').value) }]);
-      form.reset(); form.classList.add('hidden'); toast('Zapisano pomiar – uwzględnimy go przy kolejnej analizie.');
+      await api.addObservations(rep.parcel.id, [{ date: iso(new Date()), type: 'soil_moisture_pct', value: parseFloat($('#fs-val').value) }]);
+      ev.target.reset(); toast('Zapisano pomiar – uwzględnimy go przy kolejnej analizie.');
     } catch (e) { toast(e.message); }
   });
-  setMapView(mapCtx, 'water');
-  refitParcel(mapCtx);
 }
 
+/* ---------------- start ---------------- */
 const rid = params.get('report');
-if (rid && /^[a-f0-9]{6,32}$/.test(rid)) openReport(rid);
+if (FIELD) document.body.classList.add('field-mode');
+if (rid && /^[a-f0-9]{6,32}$/.test(rid)) openReport(rid, params.get('widok') === 'raport' ? 'details' : 'result');
 else if (FIELD) renderFieldError('Brak identyfikatora raportu w adresie.');
+else if (params.has('mapa')) setView('pick', false);
+else setView('home', false);
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

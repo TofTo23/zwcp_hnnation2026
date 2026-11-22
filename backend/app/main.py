@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field, field_validator
 from . import http, pipeline, reports
 from .analysis.crops import crop_list
 from .config import settings
-from .sources import imgw, landuse, uldk
+from .sources import geocode, imgw, landuse, uldk
 
 
 def jsonable(o):
@@ -175,6 +175,9 @@ async def parcel_search(request: Request, q: str = Query(..., min_length=3, max_
     except uldk.ParcelNotFound as e:
         raise HTTPException(404, f"Nie znaleziono działki: {e}") from e
     except Exception as e:  # noqa: BLE001
+        if isinstance(e, uldk.ServiceBlocked):
+            raise HTTPException(503, "Serwer działek GUGiK (ULDK) czasowo blokuje zapytania z tego komputera. Spróbuj za kilka "
+                                     "minut albo wybierz działkę zapamiętaną wcześniej na mapie.") from e
         raise HTTPException(502, f"Usługa ULDK GUGiK niedostępna: {type(e).__name__}") from e
 
 
@@ -187,7 +190,23 @@ async def parcel_point(request: Request, lat: float = Query(..., ge=48.9, le=55.
     except uldk.ParcelNotFound as e:
         raise HTTPException(404, "W tym miejscu nie znaleziono działki ewidencyjnej.") from e
     except Exception as e:  # noqa: BLE001
+        if isinstance(e, uldk.ServiceBlocked):
+            raise HTTPException(503, "Serwer działek GUGiK (ULDK) czasowo blokuje zapytania z tego komputera. Spróbuj za kilka "
+                                     "minut albo wybierz działkę zapamiętaną wcześniej na mapie.") from e
         raise HTTPException(502, f"Usługa ULDK GUGiK niedostępna: {type(e).__name__}") from e
+
+
+@app.get("/api/geocode")
+async def geocode_search(request: Request, q: str = Query(..., min_length=3, max_length=120)):
+    """Place or address in Poland (OpenStreetMap) – used to move the map to the area of the parcel."""
+    rate_limit(request)
+    try:
+        res = await geocode.search(q)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Wyszukiwarka adresów niedostępna: {type(e).__name__}") from e
+    if not res:
+        raise HTTPException(404, "Nie znaleziono takiego adresu w Polsce – wpisz miejscowość, np. „Brzeziny”.")
+    return jresp(res)
 
 
 @app.get("/api/parcel/neighborhood")

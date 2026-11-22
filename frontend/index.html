@@ -3,112 +3,172 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>HydroPlon – woda na Twojej działce</title>
-  <meta name="description" content="Sprawdź wodę na działce rolnej: diagnoza wilgotności, zatrzymanie wody bez podlewania, dobór upraw i plan nawadniania. Dane IMGW, Sentinel, IUNG, GUGiK.">
-  <meta name="theme-color" content="#15803d">
+  <title>HydroPlon – zatrzymaj wodę na swoim polu</title>
+  <meta name="description" content="Asystent retencji wody dla rolników: stan wody na działce, jak zatrzymać wodę i plan nawadniania. Dane IMGW, IUNG, Sentinel-1/2, GUGiK.">
+  <meta name="theme-color" content="#1f5f2e">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="css/app.css">
 </head>
-<body>
-<div class="hp">
-  <!-- Full-screen 2D map -->
-  <section class="mapwrap" aria-label="Mapa działki">
-    <div id="map"></div>
-    <div class="legend" id="map-legend" hidden></div>
-    <!-- exactly three map views, one active (Hick's law) -->
-    <div class="map-views hidden" id="map-views" role="radiogroup" aria-label="Widok mapy">
-      <button type="button" role="radio" data-view="water" aria-checked="true">Gdzie ucieka woda</button>
-      <button type="button" role="radio" data-view="ndmi" aria-checked="false">Wilgotność z satelity</button>
-      <button type="button" role="radio" data-view="soil" aria-checked="false">Gleba</button>
+<body data-view="home">
+
+<!-- ============ top bar (start and map-picking screens) ============ -->
+<header class="topbar topbar-simple">
+  <a class="brand" href="./" data-home aria-label="HydroPlon – strona startowa"><span class="brand-ico" data-ico="drop"></span>HydroPlon</a>
+  <span class="tagline">Asystent retencji wody dla rolników</span>
+  <button type="button" class="btn-text" data-act="saved"><span data-ico="bookmark"></span>Zapisane raporty</button>
+</header>
+
+<!-- ============ top bar (result screen) ============ -->
+<header class="topbar topbar-result">
+  <a class="brand" href="./" data-home aria-label="HydroPlon – strona startowa"><span class="brand-ico" data-ico="drop"></span>HydroPlon</a>
+  <form class="tb-search" id="tb-form" autocomplete="off" role="search">
+    <span class="in-ico" data-ico="search"></span>
+    <input id="tb-q" type="search" aria-label="Numer działki" placeholder="Numer działki" minlength="3" maxlength="120">
+  </form>
+  <select id="tb-crop" class="sel" aria-label="Uprawa"></select>
+  <button type="button" class="btn btn-primary" id="tb-run"><span data-ico="drop"></span>Sprawdź wodę na działce</button>
+  <button type="button" class="btn btn-ghost" data-act="details"><span data-ico="doc"></span>Raport</button>
+  <button type="button" class="btn btn-ghost" data-act="qr"><span data-ico="qr"></span>Otwórz w telefonie (QR)</button>
+</header>
+
+<main>
+  <!-- ============ Screen: start ============ -->
+  <section class="page page-home" id="v-home" aria-labelledby="home-h">
+    <h1 id="home-h">Zatrzymaj wodę na swoim polu.</h1>
+    <p class="lead">Wpisz numer działki lub znajdź ją na mapie po adresie.</p>
+
+    <form class="panel home-form" id="home-form" autocomplete="off">
+      <div class="f-col">
+        <label for="home-q">Numer działki</label>
+        <div class="in-wrap"><span class="in-ico" data-ico="search"></span>
+          <input id="home-q" type="search" placeholder="Wpisz numer działki (np. Zielonka 273/12)" minlength="3" maxlength="120" required></div>
+      </div>
+      <div class="f-col f-crop">
+        <label for="home-crop">Uprawa (opcjonalnie)</label>
+        <select id="home-crop" class="sel"></select>
+      </div>
+      <button type="submit" class="btn btn-primary btn-lg" id="home-run"><span data-ico="drop"></span>Sprawdź wodę na działce</button>
+      <p class="hint f-full">Numer działki znajdziesz w ewidencji gruntów lub dokumentach gospodarstwa – wpisz go z nazwą obrębu albo pełny identyfikator (np. 040301_2.0010.273/12).
+        <span class="samples">Przykłady: <button type="button" class="link" data-sample="Zielonka 273/12">Zielonka 273/12</button> · <button type="button" class="link" data-sample="302503_2.0017.16">Skoraczew 16</button> · <button type="button" class="link" data-sample="140105_2.0003.148">Kolonia Bobrek 148</button></span></p>
+      <div class="f-full results" id="home-results" aria-live="polite"></div>
+      <div class="f-full progress hidden" id="home-progress" aria-live="polite"></div>
+      <div class="f-full error hidden" id="home-error" role="alert"></div>
+    </form>
+
+    <form class="map-banner" id="addr-banner" autocomplete="off">
+      <span class="mb-ico" data-ico="map"></span>
+      <button type="button" class="mb-title" data-go="pick">Nie znasz numeru? Wybierz działkę na mapie</button>
+      <input id="banner-addr" type="search" placeholder="Wpisz adres" aria-label="Wpisz adres lub miejscowość" maxlength="120">
+      <button type="submit" class="mb-go" aria-label="Pokaż okolicę na mapie"><span data-ico="arrowRight"></span></button>
+    </form>
+
+    <h2 class="sec-title">Po wybraniu działki otrzymasz</h2>
+    <div class="feat-grid">
+      <article class="panel feat"><span class="feat-ico" data-ico="drop"></span><h3>Stan wody</h3><p>Ocena ryzyka suszy i krótkie wyjaśnienie, z czego wynika wynik.</p></article>
+      <article class="panel feat"><span class="feat-ico" data-ico="retain"></span><h3>Jak zatrzymać wodę</h3><p>Trzy konkretne działania dopasowane do spływu, wilgotności, gleby i pory roku.</p></article>
+      <article class="panel feat"><span class="feat-ico" data-ico="sprinkler"></span><h3>Nawadnianie, jeśli potrzebujesz</h3><p>Opcjonalna dawka wody dopasowana do uprawy, jeśli masz deszczownię. Retencja jest pierwsza.</p></article>
+    </div>
+    <div class="info-strip">
+      <span class="is-ico" data-ico="info"></span>
+      <div><b>Przejrzyste dane, praktyczne wskazówki</b><small>IMGW • IUNG • Sentinel-1/2 • model terenu (NMT) • GUGiK</small></div>
+      <p>Oceny są szacunkowe i zależą od dostępności danych. Nie zastępują obserwacji pola ani badania gleby.</p>
     </div>
   </section>
 
-  <header class="hp-top">
-    <div class="hp-brand hp-card"><span class="hp-ico hp-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/></svg></span>HydroPlon<span class="field-badge">Tryb polowy</span></div>
-    <nav class="hp-tabs hp-card" aria-label="Nawigacja">
-      <button class="head-tab active" type="button" id="tab-filters">Moje pole</button>
-      <button class="head-tab" type="button" id="tab-result" disabled>Wynik</button>
-      <button class="head-tab" type="button" id="tab-report" disabled>Dlaczego?</button>
-    </nav>
-    <div class="hp-acts">
-      <button class="hp-round hp-card" id="btn-saved" type="button" title="Zapisane raporty" aria-label="Zapisane raporty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
-      <button class="hp-round hp-card" id="btn-help" type="button" title="Pomoc" aria-label="Pomoc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01"/></svg></button>
-    </div>
-  </header>
-
-  <div class="hp-wrap">
-    <!-- Screen 1: two mandatory decisions – parcel and crop -->
-    <aside class="hp-left hp-card" id="wizard" aria-label="Wybór działki i uprawy">
-      <h1>Sprawdź wodę na działce</h1>
-      <p class="hp-sub">Dwa kroki: wskaż działkę i wybierz uprawę.</p>
-
-      <span class="hp-lbl" id="parcel-lbl">1. Gdzie jest pole?</span>
-      <form id="search-form" class="hp-search" autocomplete="off" aria-labelledby="parcel-lbl">
-        <input id="q" name="q" type="search" placeholder="np. 040708_2.0017.173/4 lub Zielonka 273/12" aria-label="Numer działki lub obręb i numer" required minlength="3" maxlength="120">
-        <button class="hp-btn" type="submit">Szukaj</button>
-      </form>
-      <button class="hp-btn ghost" type="button" id="btn-locate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Moja lokalizacja (GPS)</button>
-      <p class="hint">Albo kliknij działkę na mapie – granice działek widać po przybliżeniu.</p>
-      <div class="hp-samples"><span>Przykłady:</span>
-        <button type="button" class="chip-sample" data-q="Zielonka 273/12">Zielonka 273/12</button>
-        <button type="button" class="chip-sample" data-q="302503_2.0017.16" title="woj. wielkopolskie, 11,9 ha">Skoraczew 16</button>
-        <button type="button" class="chip-sample" data-q="140105_2.0003.148" title="woj. mazowieckie, 1,3 ha">Kolonia Bobrek 148</button>
+  <!-- ============ Screen: pick the parcel on the map ============ -->
+  <section class="page page-pick" id="v-pick" aria-labelledby="pick-h">
+    <h1 id="pick-h">Wskaż działkę na mapie</h1>
+    <p class="lead">Podaj miejscowość lub adres. Następnie kliknij swoje pole i sprawdź jego granice.</p>
+    <form class="pick-search" id="addr-form" autocomplete="off" role="search">
+      <div class="in-wrap"><span class="in-ico" data-ico="search"></span>
+        <input id="addr-q" type="search" placeholder="np. Brzeziny, ul. Polna" aria-label="Adres lub miejscowość" minlength="3" maxlength="120"></div>
+      <button type="submit" class="btn btn-primary">Znajdź okolicę</button>
+      <button type="button" class="btn btn-ghost" data-go="home" data-focus="home-q">Znam numer działki</button>
+      <div class="addr-results" id="addr-results" aria-live="polite"></div>
+    </form>
+    <div class="pick-grid">
+      <div class="map-card" id="pick-map-slot">
+        <div class="map-chip chip-tl"><span data-ico="cursor"></span>Kliknij pole, aby wybrać działkę</div>
+        <button type="button" class="map-round chip-gps" id="btn-gps" title="Moja lokalizacja (GPS)" aria-label="Moja lokalizacja (GPS)"><span data-ico="gps"></span></button>
+        <div class="map-chip dark chip-bl" id="pick-base" data-basemap>Mapa poglądowa</div>
+        <div class="map-chip chip-br"><i class="sw sw-parcel"></i>Zaznaczona granica Twojej działki</div>
       </div>
-      <div id="search-results" class="results"></div>
+      <aside class="panel pick-side" aria-labelledby="ps-h">
+        <span class="eyebrow">Wybór działki</span>
+        <h2 id="ps-h">Potwierdź wybrane pole</h2>
+        <p class="muted">Kliknij pole na mapie, a następnie upewnij się, że zaznaczone granice są właściwe.</p>
+        <div id="pick-sel" class="pick-sel empty" aria-live="polite"><span data-ico="cursor"></span>Nie wybrano jeszcze działki</div>
+        <p class="hint">Możesz wskazać inne pole, klikając je na mapie.</p>
+        <div id="pick-facts" class="pick-facts"></div>
+        <label for="pick-crop">Uprawa (opcjonalnie)</label>
+        <select id="pick-crop" class="sel"></select>
+        <button type="button" class="btn btn-primary btn-lg btn-block" id="pick-run" disabled>Sprawdź wilgotność gleby</button>
+        <div class="progress hidden" id="pick-progress" aria-live="polite"></div>
+        <div class="error hidden" id="pick-error" role="alert"></div>
+        <p class="note"><span data-ico="info"></span>Adres wskazuje okolicę, nie granice działki. Przed analizą potwierdź właściwe pole.</p>
+      </aside>
+    </div>
+  </section>
 
-      <span class="hp-lbl" id="crop-lbl">2. Co rośnie na polu?</span>
-      <div id="crop-pop" class="crop-pop" role="radiogroup" aria-labelledby="crop-lbl"></div>
-      <div id="crop-grid"></div>
-      <p id="crop-hint" class="crop-hint" aria-live="polite"></p>
-
-      <button class="hp-btn big cta" id="btn-analyze" type="button" disabled>Sprawdź wodę na działce</button>
-      <div id="progress" class="progress hidden" aria-live="polite"></div>
-      <div id="error" class="error hidden" role="alert"></div>
-
-      <details class="hp-more" id="adv-opts">
-        <summary>Opcje zaawansowane</summary>
-        <div class="hp-more-body">
-          <span class="opt-lbl" id="comp-lbl">Zagęszczenie gleby („twardość”)</span>
-          <div class="seg" role="radiogroup" aria-labelledby="comp-lbl">
-            <label><input type="radio" name="compaction" value="none" checked><span>Brak</span></label>
-            <label><input type="radio" name="compaction" value="moderate"><span>Umiarkowane</span></label>
-            <label><input type="radio" name="compaction" value="strong"><span>Silne</span></label>
+  <!-- ============ Screen: result (map + four cards) ============ -->
+  <section class="page page-result" id="v-result" aria-label="Wynik dla działki">
+    <div class="res-progress progress hidden" id="res-progress" aria-live="polite"></div>
+    <div class="error hidden" id="res-error" role="alert"></div>
+    <div class="res-grid">
+      <div class="res-map">
+        <div class="map-card" id="res-map-slot">
+          <div class="map-tabs" role="radiogroup" aria-label="Widok mapy">
+            <button type="button" role="radio" data-view="water" aria-checked="true">Spływ wody</button>
+            <button type="button" role="radio" data-view="ndmi" aria-checked="false">Wilgotność gleby</button>
+            <button type="button" role="radio" data-view="soil" aria-checked="false">Kategorie gleb</button>
           </div>
-          <p class="hint">Uwrocia, koleiny, podeszwa płużna – twarda warstwa na ok. 25–35 cm (sprawdzisz szpadlem).</p>
-          <label for="planting">Data siewu / sadzenia (opcjonalnie)</label>
-          <input type="date" id="planting">
-          <p class="hint">Bez daty przyjmujemy typowy termin dla Polski, skorygowany temperaturą.</p>
-          <label for="adate">Data analizy</label>
-          <div class="row"><input type="date" id="adate"><button class="hp-btn ghost small" type="button" id="btn-today">Dziś</button></div>
-          <p class="hint">Domyślnie dziś. Dowolna data z ostatnich 10 lat = analiza archiwalna.</p>
+          <div class="map-north" aria-hidden="true"><b>N</b><span data-ico="north"></span></div>
+          <div class="map-chip chip-bl" id="res-parcel-chip"></div>
+          <div class="map-chip dark chip-br" data-basemap>Zdjęcia lotnicze (Esri)</div>
         </div>
-      </details>
-    </aside>
-
-    <div class="hp-info" id="infocol">
-      <section id="parcel-card" class="hp-card hp-parcel hidden" aria-live="polite" aria-label="Wybrana działka"></section>
-      <div class="hp-bubbles hidden" id="bubbles" aria-label="Pogoda"></div>
-    </div>
-
-    <!-- Screen 2: three decision cards + "why" panel -->
-    <div class="hp-right" id="rightcol">
-      <div class="hp-card act-bar hidden" id="actions" aria-label="Akcje raportu"></div>
-      <div class="result hidden" id="result" aria-live="polite">
-        <section class="hp-card k-card k1" id="card-diag" aria-label="Krok 1: stan wody"></section>
-        <section class="hp-card k-card k2" id="card-ret" aria-label="Krok 2: zatrzymanie wody i płodozmian"></section>
-        <section class="hp-card k-card k3" id="card-irr" aria-label="Krok 3: nawadnianie"></section>
+        <div class="map-legend" id="map-legend" aria-live="polite"></div>
       </div>
-      <details class="hp-card hp-advanced advanced hidden" id="advanced">
-        <summary><span>Szczegóły, wykresy i AI (Dlaczego?)</span><small>Uzasadnienia, składowe oceny, 10 sezonów, prognoza AI, źródła i ograniczenia</small></summary>
-        <div id="report" class="report"></div>
-      </details>
+      <div class="res-cards" id="res-cards">
+        <section class="card c-state" id="card-state" aria-label="1. Stan wody"></section>
+        <section class="card c-retain" id="card-retain" aria-label="2. Jak zatrzymać wodę"></section>
+        <details class="card c-irr" id="card-irr"></details>
+        <details class="card c-more" id="card-more"></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Screen: detailed analysis ("Raport") ============ -->
+  <section class="page page-details" id="v-details" aria-labelledby="det-h">
+    <header class="det-head">
+      <button type="button" class="btn btn-ghost" data-go="result"><span data-ico="arrowLeft"></span>Wróć do prostego raportu</button>
+      <div class="det-title"><span class="eyebrow">HydroPlon • szczegóły i dane</span><h1 id="det-h">Analiza szczegółowa</h1></div>
+      <div class="det-acts">
+        <button type="button" class="btn btn-ghost" data-act="json"><span data-ico="code"></span>Eksport JSON</button>
+        <button type="button" class="btn btn-primary" data-act="print"><span data-ico="download"></span>Pobierz PDF</button>
+      </div>
+    </header>
+    <div class="det-meta" id="det-meta"></div>
+    <div class="det-grid" id="det-grid"></div>
+    <h2 class="sec-title det-full-h">Pełny raport: ocena, rekomendacje z uzasadnieniem, nawadnianie, źródła</h2>
+    <div id="report" class="report"></div>
+  </section>
+
+  <!-- ============ Screen: field mode (phone, opened from the QR code) ============ -->
+  <section class="page page-field" id="v-field" aria-label="Tryb polowy"></section>
+</main>
+
+<!-- flashcards: one method per card – what to do now, why it works -->
+<div class="fc-overlay hidden" id="fc" role="dialog" aria-modal="true" aria-labelledby="fc-title">
+  <div class="fc-sheet">
+    <div class="fc-top"><span class="fc-count" id="fc-count"></span><button type="button" class="fc-close" id="fc-close" aria-label="Zamknij">×</button></div>
+    <div class="fc-card" id="fc-card"></div>
+    <div class="fc-nav">
+      <button type="button" class="btn btn-ghost" id="fc-prev" aria-label="Poprzedni sposób"><span data-ico="arrowLeft"></span>Poprzedni</button>
+      <button type="button" class="btn btn-ghost" id="fc-next" aria-label="Następny sposób">Następny<span data-ico="arrowRight"></span></button>
     </div>
   </div>
-
-  <!-- Screen 3: field mode (opened from the QR code on a phone) -->
-  <section class="field-sheet hidden" id="field-sheet" aria-label="Tryb polowy"></section>
 </div>
 
 <dialog id="dlg">
@@ -116,21 +176,9 @@
   <div id="dlg-body"></div>
 </dialog>
 
-<template id="tpl-help">
-  <h2>Jak korzystać z HydroPlon?</h2>
-  <ol>
-    <li><b>Wskaż działkę</b> – wpisz numer (np. 040708_2.0017.173/4 albo „Zielonka 273/12”), użyj GPS albo kliknij działkę na mapie.</li>
-    <li><b>Wybierz uprawę</b> – najpopularniejsze są na górze, pozostałe w liście „Inne uprawy”.</li>
-    <li><b>Kliknij „Sprawdź wodę na działce”</b> – wynik pokazujemy w trzech krokach: stan wody → jak zatrzymać wodę bez podlewania i co siać → plan nawadniania.</li>
-  </ol>
-  <p>Szczegóły, wykresy i prognoza AI są w panelu <b>„Dlaczego?”</b>. Przycisk <b>„Zabierz w pole”</b> pokazuje kod QR – po zeskanowaniu telefonem otwiera się Tryb Polowy z mapą GPS i listą rzeczy do sprawdzenia.</p>
-  <p class="hint">Dane: IMGW-PIB, NASA POWER, Open-Meteo, Sentinel-1 i Sentinel-2 (Copernicus), IUNG-PIB, SoilGrids, GUGiK. Bez kont i logowania – pomiary przypisujemy tylko do anonimowego klucza tego urządzenia.</p>
-</template>
-
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="vendor/chartjs/chart.umd.min.js"></script>
 <script src="vendor/qrcode/qrcode.js"></script>
 <script type="module" src="js/app.js"></script>
-<script src="js/ui-extras.js" defer></script>
 </body>
 </html>

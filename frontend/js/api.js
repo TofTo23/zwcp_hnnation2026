@@ -51,6 +51,8 @@ export const api = {
   crops: () => call('/api/crops'),
   // permanent grassland, waters and ditches around the parcel (EGiB) – slow cadastral service, background call
   neighborhood: (id) => call('/api/parcel/neighborhood?id=' + encodeURIComponent(id), {}, 25000),
+  // place / address in Poland (OpenStreetMap) – moves the map to the area of the parcel
+  geocode: (q) => call('/api/geocode?q=' + encodeURIComponent(q), {}, 20000),
   search: (q) => call('/api/parcel/search?q=' + encodeURIComponent(q), {}, 20000),
   point: (lat, lon) => call(`/api/parcel/point?lat=${lat}&lon=${lon}`, {}, 20000),
   prepare: (parcelId, date) => call('/api/prepare', { method: 'POST', body: JSON.stringify({ parcel_id: parcelId, date: date || null }) }, 30000),

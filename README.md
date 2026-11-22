@@ -57,55 +57,59 @@ python -m venv .venv
 docker compose up --build    # http://localhost:8000
 ```
 
-### Użycie – trzy ekrany (zgodnie ze specyfikacją UX)
+### Użycie
 
-**Ekran 1 – start: tylko dwie obowiązkowe decyzje** (prawo Hicka).
-1. **Działka:** identyfikator (np. `040708_2.0017.173/4`), „obręb numer” (np. `Zielonka 273/12`), kliknięcie na
-   mapie (granice działek KIEG i ortofotomapa od powiększenia 15) albo przycisk **„Moja lokalizacja (GPS)”**.
-   Od razu pojawia się **karta działki**: użytek gruntu (EGiB/IUNG – dla działek nierolnych ostrzeżenie, analiza nadal
-   możliwa), **klasa bonitacyjna** z KIEG (np. „RIIIa – gleby orne dobre, wyższa retencja”) i **obiekty cenne wodnie w
-   sąsiedztwie**: łąki i pastwiska trwałe (TUZ), oczka, cieki i rowy z ewidencji (pierścień 50 m) oraz gleby
-   organiczne/torfowe i wody w promieniu 1 km (IUNG). W tym samym momencie w tle pobierane są wszystkie dane
-   (`POST /api/prepare`), więc wynik po wyborze uprawy jest po 1–3 s.
-2. **Uprawa:** 4 najpopularniejsze (pszenica i zboża ozime, rzepak, kukurydza, ziemniak) na górze, pozostałe 11
-   w liście „Inne uprawy” z wyszukiwarką (14 grup SMSR IUNG-PIB + ziemniak wczesny).
-3. **„Sprawdź wodę na działce”** – jedyny wypełniony przycisk na ekranie, tuż pod wyborem uprawy; w trakcie analizy
-   pasek postępu z komunikatami o sprawdzanych źródłach (IMGW, Sentinel-1/2, NMT, IUNG).
-4. **Opcje zaawansowane** (zwinięte): zagęszczenie gleby Brak / Umiarkowane / Silne, data siewu, data analizy
-   (dowolny dzień z 10 lat – tryb retrospektywny, wyraźnie oznaczony w wyniku).
+**Start – „Zatrzymaj wodę na swoim polu.”** Jedno pole „Numer działki” (z nazwą obrębu, np. `Zielonka 273/12`, albo
+pełny identyfikator, np. `040301_2.0010.273/12`), lista „Uprawa (opcjonalnie)” i przycisk **„Sprawdź wodę na
+działce”**. Bez wybranej uprawy przyjmujemy zboża ozime (najczęstsza uprawa) – można ją zmienić na ekranie wyniku.
+Kto nie zna numeru, wpisuje **adres lub miejscowość** w pasku „Nie znasz numeru? Wybierz działkę na mapie” – mapa
+przybliża się na tę okolicę (wyszukiwarka adresów OpenStreetMap ograniczona do Polski). Adres wpisany zamiast numeru
+działki też przenosi na mapę.
 
-**Ekran 2 – wynik: dokładnie trzy karty w kolejności KOWR** (prawo Millera, stopniowe ujawnianie):
-1. **Stan wody na działce** – indeks sytuacji wodnej 0–100 na 3-stopniowej skali (kolor + ikona + etykieta),
-   pewność oceny, główne przyczyny w liczbach, jedno zdanie o suszy w ostatnich 10 latach.
-2. **Jak zatrzymać wodę bez podlewania** – 2–3 kluczowe działania ułożone od najtańszych: poziom 1 gleba i
-   agrotechnika, poziom 2 krajobraz/teren (NMT) i ochrona sąsiedztwa, poziom 3 inwestycja (mały zbiornik – tylko przy
-   chronicznym deficycie); przy każdym konkretna korzyść w liczbach. Blok **doboru uprawy i płodozmianu**: 3
-   najbezpieczniejsze uprawy z 10-letniego rankingu KBW, zasady płodozmianu dla kategorii gleby (gleby lekkie: min.
-   3 gatunki, bobowate 20–25%, ozime zamiast jarych, sorgo C4 na najsuchszych stanowiskach), wskazówka strefowa
-   (która część pola szybciej przesycha – NDMI Sentinel-2, IUNG, NMT), zalecenia odmianowe i termiczne.
-3. **Plan nawadniania** – Nawadniaj teraz / Jeszcze nie / Poza sezonem, dawka netto i brutto, m³/ha i m³ na
-   działkę, termin kolejnego nawadniania, plan 14 dni, **sezonowe zapotrzebowanie** (mediana i rok suchy P80),
-   wymagana wydajność źródła wody (m³/dobę, m³/h), informacja o pozwoleniu wodnoprawnym i opłacalności.
+**Wskaż działkę na mapie.** Wyszukiwarka okolicy, zdjęcia lotnicze od powiększenia 13, granice działek KIEG od 15,
+przycisk GPS. Po kliknięciu pola panel „Potwierdź wybrane pole” pokazuje numer i powierzchnię działki, użytek gruntu,
+klasę bonitacyjną i obiekty cenne wodnie w sąsiedztwie; przycisk **„Sprawdź wilgotność gleby”** uruchamia analizę.
+Dane działki są pobierane w tle już po kliknięciu, więc wynik jest po 1–3 s. **Kontury wybranych działek aplikacja
+zapamiętuje** (w pamięci i w przeglądarce, do 60 działek): są widoczne na mapie, a kliknięcie w zapamiętaną działkę
+albo wpisanie jej numeru nie wymaga ponownego zapytania do ULDK. Mapa nie pozwala oddalić się dalej niż do widoku
+całej Polski (z wąskim pasem krajów sąsiednich).
 
-Nad kartami pasek akcji: **„Zabierz w pole (kod QR)”**, „Drukuj / PDF”, „Zapisz link” (`?report=…`), „Pobierz
-JSON”, „Zapisane raporty”. Mapa ma **dokładnie trzy widoki** (aktywny zawsze jeden): „Gdzie ucieka woda”
-(zagłębienia z pojemnością, linie spływu, punkty odpływu), „Wilgotność z satelity” (NDMI Sentinel-2 w obrębie
-pola), „Gleba” (kategorie IUNG). Zakładka **„Dlaczego?”** otwiera szczegóły: uzasadnienie każdej rekomendacji,
-składowe indeksu (z korektą radarową Sentinel-1), analizę 10 sezonów, prognozę AI P10/P50/P90 z formularzem
-„Douczaj model”, źródła z datami, czasy i ograniczenia.
+**Wynik – mapa i cztery karty.** U góry: logo (powrót na stronę startową), numer działki, uprawa, „Sprawdź wodę na
+działce”, **„Raport”** (analiza szczegółowa) i „Otwórz w telefonie (QR)”. Mapa ma trzy widoki: **Spływ wody**
+(strzałki kierunku spływu z NMT, zagłębienia z pojemnością w m³, linie spływu, punkty odpływu), **Wilgotność gleby**
+(względne NDMI z Sentinel-2 z etykietami części suchszej i wilgotniejszej) i **Kategorie gleb** (IUNG-PIB);
+pod mapą legenda z jednym zdaniem objaśnienia. Karty:
+1. **Stan wody dziś** – ryzyko suszy (kolor + ikona + tekst), wskaźnik 0–100 „Zapas wody w glebie”, przyczyny
+   w liczbach.
+2. **Jak zatrzymać wodę** – **3 sposoby dobrane do obecnej pory roku** (np. w listopadzie: resztki pożniwne i
+   ściernisko na zimę, zamknięcie zastawek, obornik do 30 XI), każdy z oznaczeniem „Teraz (miesiąc)” lub „Zaplanuj:
+   miesiące” i krótkim „Dlaczego?” z danymi działki. Pozostałe sposoby są w liście rozwijanej, a dobór uprawy i
+   płodozmian – w osobnej sekcji. Kliknięcie sposobu otwiera **fiszkę**: co zrobić teraz, korzyść, a po odwróceniu
+   – dlaczego to działa i co pokazały dane tej działki.
+3. **Plan nawadniania (opcjonalnie)** – jedno zdanie („Jeśli posiadasz deszczownię: zalecana dawka …”), po
+   rozwinięciu przeliczenie mm → l/m² → m³ na działkę, **zapotrzebowanie uprawy na wodę** (wysokie / średnie /
+   niskie), wykres zapasu wody, plan 14 dni, woda na cały sezon, wydajność źródła i pozwolenie wodnoprawne oraz
+   analiza dowolnego dnia z ostatnich 10 lat.
+4. **Szczegóły, historia 10 lat, model AI i źródła danych** – skrót i przejście do analizy szczegółowej.
 
-**Ekran 3 – Tryb Polowy (telefon, bez instalacji):** kod QR otwiera w przeglądarce telefonu ten sam raport w trybie
-wysokiego kontrastu: mapa z niebieską kropką GPS na tle działki, linii spływu i zagłębień, **lista 3–4 rzeczy do
-sprawdzenia w terenie** (np. odpływ w konkretnej części działki, zagłębienie, twardość gleby w koleinach,
-sąsiedztwo oczka/łąki) i szybki wpis pomiaru wilgotności. Przyciski mają co najmniej 48 × 48 px i są w dolnej
-części ekranu (strefa kciuka). Kod zawiera anonimowy klucz pomiarów w części adresu po `#` (nie trafia do
-serwera), więc pomiar z pola trafia do tej samej działki co na komputerze. Ten sam kod odczytuje też aplikacja
-mobilna Flutter (`mobile/`). Do testów z telefonem uruchom serwer z `.\run.ps1 -Lan`.
+**Raport – analiza szczegółowa.** „Wróć do prostego raportu”, „Eksport JSON”, „Pobierz PDF” (wydruk do PDF) i cztery
+karty: historia suszy z 10 lat (miesiące największego ryzyka, lata suszy KBW, średni spadek plonu), prognoza AI na
+14 dni z przedziałem P10–P90 i przyciskiem „Masz czujnik? Dodaj pomiar, aby douczyć model”, składowe oceny
+wilgotności (5 wskaźników), źródła danych z datami i ograniczenia. Niżej pełny raport: ocena, wszystkie
+rekomendacje z uzasadnieniem i źródłem, nawadnianie, tabele KBW i 10 sezonów, formularz pomiarów.
 
-**Zasady UX w interfejsie** (zgodnie ze specyfikacją): *Hick* – na starcie dwie decyzje, reszta w „Opcjach
-zaawansowanych”; *Fitts* – cele dotykowe ≥ 48 × 48 px, przycisk „Sprawdź wodę” tuż pod wyborem uprawy, w trybie
-polowym przyciski na dole ekranu; *Miller* – trzy karty wyniku, 2–3 kluczowe działania; *stopniowe ujawnianie* –
-uzasadnienia i wykresy w „Dlaczego?”; *Jakob* – znane wzorce (wyszukiwarka, karty, zakładki, pasek akcji);
+**Tryb Polowy (telefon, z kodu QR, bez instalacji).** Działka i uprawa, „Zapisano z QR”, ryzyko suszy (np.
+„NISKIE (64/100)”, „Brak opadu od 14 dni”), **„Co zrobić na tym polu”: 3 najważniejsze sposoby na zatrzymanie
+wody + lista rozwijana z pozostałymi; dotknięcie otwiera fiszki** (przesuwanie palcem między fiszkami, „Oznacz jako
+zrobione”). Mapa z pozycją GPS („Tu jesteś”) i trybem pełnoekranowym, „Zagęszczenie gleby (doucz AI)”: Luźna /
+Umiarkowana / Twarda – wybór przelicza wodę dostępną dla korzeni, pomiar z czujnika, a na dole „Plan podlewania” i
+„Raport PDF”. Kod QR zawiera anonimowy klucz pomiarów w części adresu po `#` (nie trafia do serwera), więc pomiar z
+pola trafia do tej samej działki co na komputerze. Ten sam kod odczytuje aplikacja mobilna Flutter (`mobile/`).
+Do testów z telefonem uruchom serwer z `.\run.ps1 -Lan`.
+
+**Zasady UX w interfejsie** (zgodnie ze specyfikacją): *Hick* – na starcie numer działki i (opcjonalnie) uprawa;
+*Fitts* – cele dotykowe ≥ 44–48 px, w trybie polowym przyciski na dole ekranu; *Miller* – karty wyniku w kolejności
+KOWR, 3 kluczowe działania; *stopniowe ujawnianie* – fiszki, listy rozwijane, analiza szczegółowa w „Raport”; *Jakob* – znane wzorce (wyszukiwarka, karty, zakładki, pasek akcji);
 *Doherty* – dane pobierane w tle po wskazaniu działki, komunikaty o postępie; *Von Restorff* – jeden wyróżniony
 przycisk na ekranie; *WCAG* – stan sygnalizowany kolorem, ikoną i tekstem, kontrast w trybie polowym,
 etykiety ARIA, obsługa klawiaturą.
@@ -115,12 +119,13 @@ API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {
 
 ## 3. Funkcjonalności
 
-- **Wskazanie działki**: wyszukiwanie po identyfikatorze lub obrębie i numerze (ULDK GUGiK), kliknięcie na
-  ortofotomapie (mapa ograniczona do Polski), „moja lokalizacja”. Karta działki pokazuje **klasy bonitacyjne z
+- **Wskazanie działki**: wyszukiwanie po identyfikatorze lub obrębie i numerze (ULDK GUGiK), wyszukiwanie adresu lub
+  miejscowości (OpenStreetMap Nominatim, zapasowo Photon) z przybliżeniem mapy, kliknięcie na zdjęciu lotniczym
+  (mapa ograniczona do Polski), GPS; **zapamiętane kontury działek** (wybór bez ponownego zapytania do ULDK). Karta działki pokazuje **klasy bonitacyjne z
   ewidencji gruntów** (np. „RIIIa – gleby orne dobre, wyższa retencja”), które doprecyzowują retencję gleby w
   granicach kategorii IUNG, oraz **sąsiedztwo cenne wodnie** (TUZ, oczka, cieki, rowy z EGiB w pierścieniu 50 m;
   gleby organiczne i wody w promieniu 1 km).
-- **Zagęszczenie gleby („twardość”)**: w „Opcjach zaawansowanych” rolnik może wskazać zagęszczenie
+- **Zagęszczenie gleby („twardość”)**: w Trybie Polowym („Zagęszczenie gleby (doucz AI)”) rolnik może wskazać zagęszczenie
   (koleiny, uwrocia, podeszwa płużna): brak / umiarkowane / silne. Raport pokazuje, ile wody użytecznej ubywa w
   strefie korzeni, jak rośnie spływ i liczba dni stresu na tej działce, a krok 2 dodaje zalecenia (ograniczenie
   przejazdów, stałe ścieżki, niższe ciśnienie w oponach, głęboszowanie przy suchej glebie, rośliny palowe).
@@ -141,17 +146,26 @@ API (OpenAPI/Swagger): `http://127.0.0.1:8000/docs` – np. `POST /api/analyze {
   spowolnienie spływu (punkt odpływu, kierunek spadku), sterowany odpływ z drenowania/rowów, ochrona gleb
   organicznych, zadrzewienia, materia organiczna (efekt ilościowy), mulcz/uprawa uproszczona, zalecenia
   specyficzne dla uprawy (np. odmiany ziemniaka tolerujące suszę, stres cieplny w okresie tuberyzacji),
-  ochrona sąsiadujących TUZ i oczek; blok **doboru upraw i płodozmianu** (3 najbezpieczniejsze uprawy z rankingu
-  KBW, zasady dla kategorii gleby, strefa pola, która szybciej przesycha).
+  ochrona sąsiadujących TUZ i oczek, międzyplon, zatrzymanie śniegu, „zamknięcie wilgoci” wiosną; blok **doboru
+  upraw i płodozmianu** (3 najbezpieczniejsze uprawy z rankingu KBW, zasady dla kategorii gleby, strefa pola, która
+  szybciej przesycha). **Dopasowanie do okresu rolniczego:** każde działanie ma miesiące, w których da się je wykonać,
+  i konkretny krok na bieżący okres (np. listopad – późna jesień: ściernisko na zimę, zastawki, obornik do 30 XI);
+  Top 3 to najważniejsze działania możliwe teraz, a gdy teraz nic nie pasuje – najważniejsze do zaplanowania
+  (z podanymi miesiącami). Każde działanie ma też opis „dlaczego działa” (fiszki).
 - **Krok 3 – nawadnianie**: decyzja (nawadniaj teraz / jeszcze nie / poza sezonem), dawka netto/brutto, m³/ha i
   na działkę, plan 14 dni, sezonowe zapotrzebowanie (mediana, rok suchy P80) → wielkość źródła wody, informacja
-  o pozwoleniu wodnoprawnym, opłacalność dla zbóż.
+  o pozwoleniu wodnoprawnym, opłacalność. **Dawki zależą od uprawy:** ziemniak, warzywa, truskawki, sady, chmiel,
+  tytoń – zapotrzebowanie wysokie (nawadnianie przed progiem stresu, 0,8 × RAW, dawki do 35 mm); kukurydza i burak
+  – średnie (próg RAW, do 30 mm); zboża, rzepak i strączkowe – niskie (tylko dawka ratunkowa do 20 mm w fazach
+  krytycznych po silnym przesuszeniu, 1,4 × RAW). Przykład dla tej samej działki: potrzeby sezonowe ziemniaka
+  ok. 250 mm, zbóż ozimych ok. 90 mm.
 - **AI**: prognoza 14-dniowa wilgotności strefy korzeniowej (P10/P50/P90) + **douczanie na pomiarach rolnika**.
 - **Raport**: zapis w systemie (trwały link `?report=…`), druk/PDF (styl wydruku A4), JSON; lista „Zapisane raporty”.
-- **Mapa – 3 widoki**: „Gdzie ucieka woda” (zagłębienia, spływ, odpływ), „Wilgotność z satelity” (NDMI),
-  „Gleba” (IUNG); jeden aktywny, legenda zawsze widoczna.
-- **Tryb Polowy**: kod QR → raport na telefonie, GPS na tle działki, checklista 3–4 rzeczy do sprawdzenia w
-  terenie, szybki pomiar wilgotności (ten sam anonimowy klucz co na komputerze).
+- **Mapa – 3 widoki**: „Spływ wody” (strzałki kierunku spływu, zagłębienia z pojemnością, spływ, odpływ),
+  „Wilgotność gleby” (względne NDMI w obrębie pola), „Kategorie gleb” (IUNG); jeden aktywny, legenda pod mapą.
+- **Tryb Polowy**: kod QR → raport na telefonie, GPS na tle działki, 3 najważniejsze sposoby zatrzymania wody +
+  lista pozostałych, fiszki z opisem i „dlaczego działa”, zagęszczenie gleby, szybki pomiar wilgotności (ten sam
+  anonimowy klucz co na komputerze).
 - **Mobilnie**: responsywny układ, PWA (manifest, service worker), cele dotykowe ≥ 48 px.
 
 ## 4. Architektura
@@ -187,7 +201,8 @@ Struktura katalogów: `backend/app` (API, źródła, analizy, ML runtime), `back
 |---|---|---|---|---|
 | przestrzenne (działki) | ULDK GUGiK – GetParcelById/ByIdOrNr/ByXY | cała Polska, geometria EGiB | na żywo | – |
 | przestrzenne (użytkowanie) | KIEG GUGiK – użytki gruntowe i kontury klasyfikacyjne EGiB (GetFeatureInfo), fallback: mapa użytkowania IUNG-PIB | punkty w obrębie działki | na żywo (cache 30 dni) | – |
-| przestrzenne (mapa) | Geoportal ortofotomapa WMS, KIEG WMS (działki) | cała Polska | na żywo w przeglądarce | – |
+| przestrzenne (mapa) | Esri World Imagery (zdjęcia lotnicze), Esri Light Gray (podkład), KIEG WMS (działki), IUNG WMS (gleby) | cała Polska | na żywo w przeglądarce | – |
+| przestrzenne (adresy) | OpenStreetMap Nominatim (zapasowo Photon) – tylko wpisany tekst adresu, ograniczenie do Polski | cała Polska | na żywo (cache 30 dni) | – |
 | meteorologiczne | **IMGW-PIB archiwum dobowe** (synop, klimat, opad) | 2005-01-01 – 2026-10-31; 522 stacje opadowe, 206 temperatur., 59 synop. (ET0 FAO-56 PM) | **pobrane wcześniej** (`backend/scripts/fetch_imgw_archive.py`) | 2026-11-21 |
 | meteorologiczne | IMGW-PIB API: synop (bieżące), hydro (wodowskazy), ostrzeżenia hydro i meteo | bieżące | na żywo (dla daty bieżącej) | – |
 | meteorologiczne + wilgotność gleby | NASA POWER (MERRA-2): opad, T, RH, wiatr, promieniowanie, GWETROOT, GWETTOP | 2004 – dziś−2 dni, ~0,5° | na żywo (cache 6 h) | – |
@@ -410,7 +425,8 @@ modelem produkcyjnym jest TFT (trening produkcyjny, eksport ONNX i douczanie –
 | Dane: Copernicus Sentinel-1 RTC (Microsoft Planetary Computer) | dane Copernicus (wolny dostęp); przetworzenie RTC i API statystyk – warunki Planetary Computer |
 | Dane: NASA POWER | dane otwarte NASA (prośba o cytowanie) |
 | Dane: Open-Meteo | CC BY 4.0; API bezpłatne do użytku niekomercyjnego (komercyjnie – płatny klucz, zmienna `OPENMETEO_API_KEY`) |
-| Mapa: OpenStreetMap | ODbL (© OpenStreetMap contributors) |
+| Mapa: OpenStreetMap, wyszukiwarka adresów Nominatim / Photon | ODbL (© OpenStreetMap contributors); polityka użycia Nominatim (≤ 1 zapytanie/s, cache) |
+| Mapa: Esri World Imagery, Esri Light Gray Canvas | warunki Esri (z przypisaniem źródła) |
 
 **Narzędzia sztucznej inteligencji:** (1) własny model `HybridForecaster` (opis w pkt 7); (2) przy tworzeniu kodu
 i dokumentacji zespół korzystał z asystenta programistycznego AI (Claude Code, Anthropic) – kod został
@@ -442,6 +458,10 @@ przejrzany i przetestowany przez zespół. Aplikacja nie wysyła danych do zewn�
 - Model AI jest uczony na reanalizie (MERRA-2), nie na pomiarach in situ – dlatego pełni rolę uzupełniającą,
   a personalizacja wymaga pomiarów rolnika.
 - Rowy melioracyjne i cieki nie są jeszcze pobierane z MPHP/BDOT10k (planowane); spływ i zagłębienia wynikają z NMT.
+- Usługi GUGiK (ULDK, ortofotomapa, geokoder UUG) czasowo blokują adres IP, z którego wysyła się dużo zapytań
+  (odpowiedź „blocked for abuse” lub przekierowanie na stronę blokady). Aplikacja rozpoznaje blokadę ULDK i podaje
+  komunikat zamiast „nie znaleziono działki”; działki zapamiętane w przeglądarce i w pamięci serwera działają dalej.
+  Z tego powodu zdjęcia lotnicze pochodzą z Esri World Imagery, a adresy z OpenStreetMap.
 
 ## 10. Weryfikacja wyników
 

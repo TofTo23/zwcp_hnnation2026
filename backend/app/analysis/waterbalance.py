@@ -170,6 +170,8 @@ def run(
     auto_irrigation: bool = False,
     auto_from: dt.date | None = None,
     trigger_fraction: float = 1.0,
+    max_dose: float = 35.0,
+    irrigable_stages: tuple[int, ...] | None = None,
     init_state: tuple[float, float, float] | None = None,
     kc_override: dict[int, float] | None = None,
     params: dict | None = None,
@@ -242,11 +244,15 @@ def run(
         raw = p_t * taw_r
         # irrigation is normally stopped at the start of maturation of annual crops (FAO-56 ch. 8, practice)
         irrigable = stage[i] >= 0 and (crop.perennial or stage[i] < 3)
+        if irrigable_stages is not None and stage[i] not in irrigable_stages:
+            irrigable = False
         if auto_irrigation and irrigable and (auto_from is None or dates[i] >= auto_from):
-            if dr_before > raw * trigger_fraction:
-                # refill towards 90 % of TAW, single dose limited to RAW (min 15, max 35 mm) to avoid
-                # percolation below the root zone (light soils)
-                irr += min(max(dr_before - 0.1 * taw_r, 0.0), max(raw, 15.0), 35.0)
+            # trigger relative to RAW (crop policy: earlier for high-value crops, later for cereals),
+            # never beyond 85 % of TAW
+            if dr_before > min(raw * trigger_fraction, 0.85 * taw_r):
+                # refill towards 90 % of TAW, single dose limited to RAW (min 15 mm) and to the crop's
+                # maximum dose to avoid percolation below the root zone (light soils)
+                irr += min(max(dr_before - 0.1 * taw_r, 0.0), max(raw, 15.0), max_dose)
         wr += peff + irr
         dp = 0.0
         if wr > taw_r:

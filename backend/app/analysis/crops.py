@@ -204,3 +204,33 @@ def crop_list() -> list[dict]:
         }
         for g, c in ((g, CROPS[cid]) for g, cid in order)
     ]
+
+
+# Irrigation need of the crop group (Polish practice, IUNG-PIB / ITP Falenty; FAO-33 Ky):
+#   wysoka  – potato, vegetables, strawberries, orchards, hops, tobacco: high value per ha, shallow roots,
+#             irrigation usually pays off -> irrigate early (before the RAW threshold) with full doses;
+#   srednia – maize, sugar beet: irrigate at the FAO-56 RAW threshold, moderate doses;
+#   niska   – cereals, rapeseed, legumes: irrigation rarely pays off -> only a small rescue dose in the
+#             critical stages (development, mid-season) after a deep depletion.
+IRRIGATION_NEED = {
+    "ziemniak": "wysoka", "ziemniak_wczesny": "wysoka", "warzywa": "wysoka", "truskawki": "wysoka",
+    "drzewa_owocowe": "wysoka", "krzewy_owocowe": "wysoka", "chmiel": "wysoka", "tyton": "wysoka",
+    "kukurydza_ziarno": "srednia", "kukurydza_kiszonka": "srednia", "burak": "srednia",
+    "zboza_ozime": "niska", "zboza_jare": "niska", "rzepak": "niska", "straczkowe": "niska",
+}
+IRRIGATION_POLICY = {
+    "wysoka": {"trigger_fraction": 0.8, "max_dose_mm": 35.0, "stages": None, "label": "wysokie",
+               "text": "uprawa wymaga wody – nawadnianie zwykle się opłaca; podlewaj zanim pojawi się stres, "
+                       "pełnymi dawkami"},
+    "srednia": {"trigger_fraction": 1.0, "max_dose_mm": 30.0, "stages": None, "label": "średnie",
+                "text": "nawadniaj dopiero po przekroczeniu progu wody łatwo dostępnej, najważniejszy jest "
+                        "okres krytyczny"},
+    "niska": {"trigger_fraction": 1.4, "max_dose_mm": 20.0, "stages": (1, 2), "label": "niskie",
+              "text": "nawadnianie zwykle się nie opłaca – tylko mała dawka ratunkowa w fazie krytycznej przy "
+                      "silnym przesuszeniu; ważniejsze jest zatrzymanie wody w glebie"},
+}
+
+
+def irrigation_policy(crop: Crop) -> dict:
+    need = IRRIGATION_NEED.get(crop.id, "srednia")
+    return {"need": need, **IRRIGATION_POLICY[need]}

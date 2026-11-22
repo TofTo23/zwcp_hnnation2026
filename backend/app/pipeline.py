@@ -15,7 +15,7 @@ import numpy as np
 
 from .analysis import assess, indices, recommend, rotation, s1moisture, vegetation
 from .analysis import waterbalance as wbm
-from .analysis.crops import CROPS
+from .analysis.crops import CROPS, irrigation_policy
 from .analysis.meteo_fusion import fuse
 from .cache import cache
 from .config import settings
@@ -23,7 +23,7 @@ from .ml import forecaster
 from .sources import imgw, landuse, openmeteo, power, sentinel, sentinel1, soil, terrain, uldk
 
 HORIZON = 14
-REPORT_VERSION = "report-v15"  # bump when analysis logic changes (invalidates cached reports)
+REPORT_VERSION = "report-v16"  # bump when analysis logic changes (invalidates cached reports)
 STAGE_LABEL = {-2: "okres jesienno-zimowy (uprawa ozima)", -1: "poza sezonem wegetacji uprawy"}
 
 
@@ -236,8 +236,11 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
     common = dict(dates=dates, precip=P, et0=ET0, tmax=TX, tmin=TN, crop=crop, soil=soil_info,
                   irrigation=irrig_obs, params=params)
     wb = wbm.run(**common, kc_override=kc_override)
-    wb_irr = wbm.run(**common, auto_irrigation=True)
-    wb_plan = wbm.run(**common, kc_override=kc_override, auto_irrigation=True, auto_from=D)
+    pol = irrigation_policy(crop)
+    irr_kw = dict(trigger_fraction=pol["trigger_fraction"], max_dose=pol["max_dose_mm"],
+                  irrigable_stages=pol["stages"])
+    wb_irr = wbm.run(**common, auto_irrigation=True, **irr_kw)
+    wb_plan = wbm.run(**common, kc_override=kc_override, auto_irrigation=True, auto_from=D, **irr_kw)
     # ---------- Sentinel-1 radar soil moisture -> assimilation into the water balance ----------
     s1_raw = res.get("s1") or {}
     s1_ret = s1moisture.retrieve(s1_raw.get("observations") or [], dates, TN, TX, wb["snow"])
@@ -246,7 +249,8 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
     if s1_tg:
         wb_open = wb
         wb = wbm.run(**common, kc_override=kc_override, assim=s1_tg)
-        wb_plan = wbm.run(**common, kc_override=kc_override, auto_irrigation=True, auto_from=D, assim=s1_tg)
+        wb_plan = wbm.run(**common, kc_override=kc_override, auto_irrigation=True, auto_from=D, assim=s1_tg,
+                          **irr_kw)
     s1_info = _s1_summary(s1_raw, s1_ret, s1_diag, wb, wb_open, dates, ia, D)
     seasons = wbm.season_summaries(dates, wb, wb_irr, crop, D)
     if soil_ref is not None:
@@ -472,8 +476,9 @@ async def analyze(parcel_id: str | None, lat: float | None, lon: float | None, c
         },
         "step2_recommendations": {"top": recs["top"], "retencja": recs["retencja"],
                                   "agrotechnika": recs["agrotechnika"], "monitoring": recs["monitoring"],
-                                  "rotation": rot},
-        "step3_irrigation": {"plan": plan, "season": season, "recommendations": recs["nawadnianie"]},
+                                  "rotation": rot, "season": recs["season"]},
+        "step3_irrigation": {"plan": plan, "season": season, "recommendations": recs["nawadnianie"],
+                             "policy": {k: pol[k] for k in ("need", "label", "text", "max_dose_mm")}},
         "field_checklist": checklist,
         "chart": chart,
         "data_sources": _sources(arch, imgw_s, met, res, errors, iung, prof, terr, s2, sat, D, recent, s1_info,
@@ -575,16 +580,17 @@ def _simple_advice(crop, wbs, plan, P, ET0, ia, area, horizon_kind, D) -> dict:
             "stage": wbs["stage_name"], "rain_next3_mm": round(rain3), "rain_next14_mm": round(rain14),
             "et0_next7_mm": round(et7), "forecast_source": horizon_kind, "events": plan.get("events", []),
             "method": crop.irrigation_typical, "notes": []}
-    if crop.id in ("zboza_ozime", "zboza_jare", "rzepak", "straczkowe"):
-        base["notes"].append("Dla zbóż, rzepaku i strączkowych nawadnianie rzadko się opłaca – ważniejsze jest "
-                             "zatrzymanie wody w glebie (Zaawansowane → rekomendacje).")
+    pol = irrigation_policy(crop)
+    base["need"] = pol["need"]
+    base["notes"].append(f"Zapotrzebowanie na nawadnianie: {pol['label']} – {pol['text']} "
+                         f"(pojedyncza dawka do {pol['max_dose_mm']:.0f} mm).")
     if not wbs["in_season"]:
         return {**base, "decision": "off", "headline": "Nie podlewaj – uprawa nie rośnie teraz na polu",
                 "reason": (f"{crop.name}: {wbs['stage_name']}. " + (
                     "Gleba jest w pełni nawilżona." if (wbs["profile_deficit_mm"] or 0) < 5 else
                     f"W glebie jest {wbs['profile_fill_pct']:.0f}% możliwego zapasu wody (brakuje ok. "
                     f"{wbs['profile_deficit_mm']:.0f} mm do pełnego nawilżenia).")),
-                "tip": "Zadbaj o zatrzymanie wody z deszczu i śniegu na polu – podpowiedzi w panelu Zaawansowane."}
+                "tip": "Zadbaj o zatrzymanie wody z deszczu i śniegu na polu – zobacz „Jak zatrzymać wodę”."}
     if plan.get("late_stage_stop"):
         return {**base, "decision": "off", "headline": "Nie podlewaj – rośliny dojrzewają",
                 "reason": (f"Faza: {wbs['stage_name']}. Podlewanie na tym etapie prawie nie zwiększa plonu, a może "

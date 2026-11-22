@@ -371,3 +371,24 @@ def test_parcel_forecast_offers_finetuned_tft_candidate():
     method, scores, test_days, values = fc._parcel_forecast(y, q50, emb, np.full(14, 0.45), rng.normal(size=(14, d)), tft)
     assert fc.TFT_METHOD in scores and test_days > 0
     assert np.all(np.isfinite(values)) and values.shape == (14,)
+
+
+def test_season_ranges_and_top_measures_prefer_now():
+    from app.analysis.recommend import _ranges, _season, top_measures
+    assert _ranges((10, 11, 12, 1, 2, 3)) == "X–III"
+    assert _ranges((3, 4, 5, 8, 9, 10)) == "III–V, VIII–X"
+    winter = {"category": "retencja", "priority": 2, "level": 2, "title": "Sterowany odpływ z drenowania i rowów (zastawki)"}
+    summer = {"category": "agrotechnika", "priority": 1, "level": 1, "title": "Wysiej międzyplon po zbiorach"}
+    for r in (winter, summer):
+        _season(r, 11)
+    assert winter["timing"]["now"] and not summer["timing"]["now"]
+    top = top_measures({"agrotechnika": [summer], "retencja": [winter]}, n=1)
+    assert top == [winter]  # doable in November wins over a more important summer measure
+    assert top_measures({"agrotechnika": [summer], "retencja": []}, n=1) == [summer]  # nothing fits -> plan it
+
+
+def test_irrigation_policy_by_crop():
+    from app.analysis.crops import CROPS, irrigation_policy
+    assert irrigation_policy(CROPS["ziemniak"])["need"] == "wysoka"
+    assert irrigation_policy(CROPS["zboza_ozime"])["need"] == "niska"
+    assert irrigation_policy(CROPS["zboza_ozime"])["max_dose_mm"] < irrigation_policy(CROPS["ziemniak"])["max_dose_mm"]

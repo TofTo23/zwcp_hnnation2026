@@ -34,24 +34,205 @@ def _r(cat, prio, title, action, why, effect=None, when=None, ref=None, feature=
             "level_name": LEVEL_NAMES.get(lvl), "benefit": benefit}
 
 
+MONTH_NAMES = ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień", "wrzesień",
+               "październik", "listopad", "grudzień"]
+ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"]
+ALL = tuple(range(1, 13))
+
+
+def farm_period(month: int) -> str:
+    """Agricultural period of the year in Poland (what work is possible on the field now)."""
+    return {12: "zima", 1: "zima", 2: "zima / przedwiośnie", 3: "przedwiośnie", 4: "wiosna – siewy",
+            5: "wiosna – wegetacja", 6: "lato – wegetacja", 7: "żniwa", 8: "żniwa i uprawa pożniwna",
+            9: "jesień – siewy ozimin", 10: "jesień – po zbiorach", 11: "późna jesień – przed zimą"}[month]
+
+
+def _ranges(months) -> str:
+    """(10, 11, 12, 1, 2, 3) -> 'X–III' (cyclic month ranges, Roman numerals)."""
+    ms = sorted(set(months))
+    if len(ms) == 12:
+        return "cały rok"
+    runs, start, prev = [], ms[0], ms[0]
+    for m in ms[1:] + [None]:
+        if m is not None and m == prev + 1:
+            prev = m
+            continue
+        runs.append([start, prev])
+        if m is not None:
+            start = prev = m
+    if len(runs) > 1 and runs[0][0] == 1 and runs[-1][1] == 12:  # wrap around the new year
+        runs[0][0] = runs.pop()[0]
+    return ", ".join(ROMAN[a - 1] if a == b else f"{ROMAN[a - 1]}–{ROMAN[b - 1]}" for a, b in runs)
+
+
+# When each measure can be done, what to do in a given part of the year and why it works (flashcards).
+# tips: ((months), "what to do in these months"); later: shown when the measure is not doable now.
+SEASON = {
+    "Zatrzymaj wodę w naturalnym zagłębieniu terenu": dict(
+        short="Zatrzymaj spływ w zagłębieniu", months=(10, 11, 12, 1, 2, 3),
+        tips=(((10, 11, 12, 1, 2, 3), "Wytycz zagłębienie i zgłoś prace w Wodach Polskich; prace ziemne wykonaj "
+                                      "przy suchej lub zamarzniętej glebie, przed roztopami."),),
+        later="Prace ziemne zaplanuj na jesień–zimę (X–III). Teraz po ulewie zobacz, gdzie stoi woda.",
+        works="Zagłębienie bez odpływu zbiera wodę z roztopów i ulew z całego pola. Woda zamiast odpłynąć rowem "
+              "wsiąka powoli i zasila glebę oraz wody gruntowe wokół."),
+    "Spowolnij spływ powierzchniowy z działki": dict(
+        short="Spowolnij spływ wody z pola", months=(3, 4, 5, 8, 9, 10),
+        tips=(((3, 4, 5), "Przy wiosennej uprawie i siewie prowadź przejazdy w poprzek stoku; przy punkcie odpływu "
+                          "wysiej pas trawy 5–10 m."),
+              ((8, 9, 10), "Uprawę pożniwną i siew ozimin prowadź w poprzek stoku; przy punkcie odpływu wysiej pas "
+                           "trawy 5–10 m.")),
+        later="Przy najbliższej uprawie (III–V lub VIII–X) uprawiaj w poprzek stoku i wysiej pas buforowy.",
+        works="Bruzdy i rzędy w poprzek spadku działają jak małe progi: woda dłużej zostaje na polu i wsiąka, zamiast "
+              "spływać razem z glebą."),
+    "Sterowany odpływ z drenowania i rowów (zastawki)": dict(
+        short="Zamknij odpływ z drenów i rowów", months=(10, 11, 12, 1, 2, 3),
+        tips=(((10, 11, 12, 1, 2), "Zamknij zastawki na rowach i wylotach drenarskich – zatrzymasz wodę z jesiennych "
+                                   "deszczy i roztopów."),
+              ((3,), "Trzymaj zastawki zamknięte; otwórz je tylko na kilka dni przed wjazdem maszyn.")),
+        later="Zastawki zamykaj po zbiorach (X–III); wiosną otwieraj tylko na czas wjazdu maszyn.",
+        works="Zamknięty odpływ podnosi poziom wody w rowie i drenach, więc woda zimowa zostaje w glebie i czeka na "
+              "rośliny wiosną."),
+    "Chroń glebę organiczną przed przesuszeniem": dict(
+        short="Chroń glebę torfową przed przesuszeniem", months=ALL,
+        tips=((ALL, "Utrzymuj wysoki poziom wody w rowach (piętrzenie), nie pogłębiaj odwodnienia i nie orz "
+                    "głęboko."),),
+        works="Torf i mursz magazynują wielokrotnie więcej wody niż gleba mineralna, ale przesuszone tracą tę "
+              "zdolność bezpowrotnie."),
+    "Zadrzewienia śródpolne i pasy wiatrochronne": dict(
+        short="Posadź pas wiatrochronny", months=(10, 11, 3, 4),
+        tips=(((10, 11, 3, 4), "Posadź pas drzew i krzewów na granicy działki, prostopadle do wiatrów zachodnich."),),
+        later="Sadzenie zaplanuj na jesień (X–XI) lub wczesną wiosnę (III–IV).",
+        works="Pas drzew spowalnia wiatr, który wysusza glebę i rośliny. Za pasem parowanie jest mniejsze, a zimą "
+              "zatrzymuje się więcej śniegu."),
+    "Chroń mokre siedliska w sąsiedztwie działki": dict(
+        short="Chroń łąki i oczka przy polu", months=ALL,
+        tips=((ALL, "Zostaw pas trwałej roślinności 5–10 m od łąki, oczka lub rowu; nie zaorywuj łąk i nie pogłębiaj "
+                    "rowów."),),
+        works="Łąki, oczka i mokradła przy polu spowalniają odpływ i zasilają wody gruntowe, z których korzysta też "
+              "Twoja działka."),
+    "Zwiększ zawartość materii organicznej": dict(
+        short="Zwiększ próchnicę w glebie", months=(3, 4, 5, 6, 7, 8, 9, 10, 11),
+        tips=(((7, 8, 9, 10, 11), "Po zbiorach zostaw lub przyoraj słomę i zastosuj obornik albo kompost (nawozy "
+                                  "naturalne najpóźniej do 30 listopada)."),
+              ((3, 4, 5, 6), "Przed siewem zastosuj obornik lub kompost; zaplanuj międzyplon po zbiorach.")),
+        later="Obornik i kompost stosuj od marca do listopada (zimą obowiązuje zakaz). Teraz zaplanuj płodozmian z "
+              "bobowatymi i międzyplonami.",
+        works="Próchnica działa jak gąbka: zatrzymuje wodę w glebie i poprawia jej strukturę, więc deszcz łatwiej "
+              "wsiąka."),
+    "Ogranicz zagęszczenie gleby": dict(
+        short="Rozluźnij ugniecioną glebę", months=(7, 8, 9, 10),
+        tips=(((7, 8, 9, 10), "Po zbiorach, przy suchej glebie, rozluźnij podeszwę płużną głęboszem; jeździj stałymi "
+                              "śladami i z niższym ciśnieniem w oponach."),),
+        later="Głęboszuj latem lub wczesną jesienią przy suchej glebie (VII–X). Teraz nie wjeżdżaj na mokre pole.",
+        works="Ugnieciona warstwa nie przepuszcza wody i zatrzymuje korzenie. Po rozluźnieniu deszcz wsiąka głębiej, "
+              "a korzenie sięgają po więcej wody."),
+    "Ogranicz parowanie z gleby – mulcz i uprawa uproszczona": dict(
+        short="Zostaw resztki pożniwne, uprawiaj bez orki", months=(7, 8, 9, 10, 11, 12, 1, 2, 3, 4),
+        tips=(((7, 8, 9), "Zaraz po zbiorze zostaw resztki pożniwne na powierzchni i wykonaj płytką uprawę pożniwną "
+                          "zamiast orki."),
+              ((10, 11, 12, 1, 2), "Zostaw ściernisko lub mulcz na zimę – nie orz jesienią gleby lekkiej; resztki "
+                                   "zatrzymają śnieg i wodę z roztopów."),
+              ((3, 4), "Nie orz wiosną – wykonaj płytką uprawę bezorkową lub pasową, a po siewie zwałuj glebę lekką.")),
+        later="Resztki zostaw po najbliższych zbiorach; zamiast orki stosuj płytką uprawę.",
+        works="Okryta gleba paruje znacznie mniej, a resztki roślin chronią ją przed słońcem i wiatrem."),
+    "Ziemniak: odmiana i ochrona okresu tuberyzacji": dict(
+        short="Dobierz odmianę ziemniaka odporną na suszę", months=(1, 2, 3, 4, 6, 7),
+        tips=(((1, 2, 3, 4), "Zamów sadzeniaki odmiany tolerującej suszę (np. Gwiazda, Tajfun)."),
+              ((6, 7), "Pilnuj wilgotności gleby powyżej 65–70% wody użytecznej w czasie zawiązywania bulw.")),
+        later="Odmianę wybierz przed sezonem (I–IV); wilgotność pilnuj w czerwcu i lipcu.",
+        works="Odmiany o głębszych korzeniach sięgają po wodę z niższych warstw gleby, a okres zawiązywania bulw "
+              "decyduje o liczbie bulw."),
+    "Wczesny siew – wykorzystaj zapas wody zimowej": dict(
+        short="Siej wcześnie – wykorzystaj wodę zimową", months=(2, 3, 4),
+        tips=(((2, 3, 4), "Wysiej, gdy tylko gleba obeschnie na tyle, by wjechać."),),
+        later="Przygotuj się do siewu na przedwiośnie (II–IV).",
+        works="Wcześnie wysiane rośliny ukorzeniają się w wilgotnej po zimie glebie i przechodzą krytyczne fazy przed "
+              "letnią suszą."),
+    "Kukurydza na glebie lekkiej – wczesność i obsada": dict(
+        short="Kukurydza: wcześniejsza odmiana, mniejsza obsada", months=(1, 2, 3, 4),
+        tips=(((1, 2, 3, 4), "Zamów mieszańca o niższej liczbie FAO i zaplanuj umiarkowaną obsadę."),),
+        later="Mieszańca i obsadę wybierz przed siewem (I–IV).",
+        works="Wcześniejsze mieszańce kwitną przed szczytem lipcowej suszy, a mniejsza obsada zużywa mniej wody z ha."),
+    "Ściółkowanie rzędów": dict(
+        short="Ściółkuj rzędy", months=(4, 5, 6, 7, 8, 9),
+        tips=(((4, 5, 6, 7, 8, 9), "Rozłóż ściółkę (słoma, kora, agrowłóknina) w rzędach i koś międzyrzędzia."),),
+        later="Ściółkę rozłóż wiosną (IV–V), zanim gleba przeschnie.",
+        works="Ściółka zasłania glebę przed słońcem i wiatrem, więc woda zostaje dla korzeni zamiast parować."),
+    "Dobór upraw do warunków wodnych działki": dict(
+        short="Dobierz uprawę do suchej działki", months=(7, 8, 9, 1, 2, 3),
+        tips=(((7, 8, 9), "Przed siewem ozimin wybierz uprawę rzadziej zagrożoną suszą na tej glebie."),
+              ((1, 2, 3), "Przed siewem jarych wybierz uprawę rzadziej zagrożoną suszą na tej glebie.")),
+        later="Decyzję podejmij przed siewem ozimin (VII–IX) lub jarych (I–III).",
+        works="Oziminy i rośliny o głębokich korzeniach wykorzystują wodę zimową i rzadziej trafiają w suszę."),
+    "Mały zbiornik retencyjny – krok ostateczny": dict(
+        short="Mały zbiornik retencyjny", months=(10, 11, 12, 1, 2, 3),
+        tips=(((10, 11, 12, 1, 2, 3), "Zleć projekt i złóż zgłoszenie lub wniosek wodnoprawny – budowa poza "
+                                      "sezonem wegetacji."),),
+        later="Projekt i budowę zaplanuj poza sezonem wegetacji (X–III).",
+        works="Zbiornik magazynuje nadmiar wody z roztopów i ulew i oddaje ją w czasie suszy do nawadniania."),
+    "Wysiej międzyplon po zbiorach": dict(
+        short="Wysiej międzyplon po zbiorach", months=(7, 8, 9),
+        tips=(((7, 8, 9), "Zaraz po zbiorze wysiej gorczycę, facelię lub mieszankę z bobowatymi i zostaw ją na "
+                          "zimę."),),
+        later="Zaplanuj międzyplon na lato (VII–IX), zaraz po zbiorze przedplonu; teraz zostaw okrywę na polu.",
+        works="Rośliny międzyplonu okrywają glebę, a ich korzenie tworzą kanały, którymi woda wsiąka; obumarła masa "
+              "zostaje jako mulcz i próchnica."),
+    "Zatrzymaj śnieg na polu": dict(
+        short="Zatrzymaj śnieg na polu", months=(11, 12, 1, 2),
+        tips=(((11, 12, 1, 2), "Zostaw wysokie ściernisko lub pasy roślin w poprzek wiatru; nie wygładzaj pola przed "
+                               "zimą."),),
+        later="Przed zimą (XI) zostaw wysokie ściernisko i pasy roślin w poprzek wiatru.",
+        works="Ściernisko i pasy roślin zatrzymują nawiewany śnieg; topniejąc powoli, woda wsiąka w glebę zamiast "
+              "spływać."),
+    "Zamknij wilgoć wczesną wiosną": dict(
+        short="Zamknij wilgoć wczesną wiosną", months=(3, 4),
+        tips=(((3, 4), "Gdy gleba obeschnie, zwłókuj lub zbronuj pole – nie orz wiosną."),),
+        later="Zaplanuj na przedwiośnie (III–IV), gdy tylko da się wjechać w pole.",
+        works="Płytkie spulchnienie wierzchniej warstwy przerywa kapilary, którymi woda z głębi ucieka do powietrza."),
+}
+
+
+def _season(rec: dict, month: int) -> None:
+    """Attach timing (doable now?), a concrete step for this part of the year and 'why it works'."""
+    meta = SEASON.get(rec["title"])
+    if not meta:
+        return
+    now = month in meta["months"]
+    tip = next((t for ms, t in meta["tips"] if month in ms), None) if now else None
+    rec["short"] = meta["short"]
+    rec["works"] = meta["works"]
+    rec["timing"] = {"now": now, "months": list(meta["months"]), "range": _ranges(meta["months"]),
+                     "label": f"Teraz ({MONTH_NAMES[month - 1]})" if now else f"Zaplanuj: {_ranges(meta['months'])}",
+                     "step": tip or meta.get("later") or rec.get("when") or ""}
+
+
 def top_measures(recs: dict, n: int = 3) -> list[dict]:
-    """2–3 key non-irrigation measures: the best of each cost level first, then the next most important,
-    shown from the cheapest (level 1) to the investment (level 3)."""
+    """2–3 key non-irrigation measures. Measures that can be done in the current agricultural period come
+    first (the farmer can act now); if fewer than n fit, the most important remaining measures are added
+    with the period when to plan them. Within each group: the best of each cost level, cheapest first."""
     cands = [r for k in ("agrotechnika", "retencja") for r in recs.get(k, [])]
     if not cands:
         return []
     cands.sort(key=lambda r: (r["priority"], r["level"] or 9))
-    top = []
-    for lvl in (1, 2, 3):
-        best = next((r for r in cands if r["level"] == lvl), None)
-        if best and (lvl < 3 or best["priority"] <= 2):
-            top.append(best)
-    for r in cands:
-        if len(top) >= n:
-            break
-        if r not in top:
-            top.append(r)
-    return sorted(top[:n], key=lambda r: (r["level"] or 9, r["priority"]))
+
+    def pick(pool, k):
+        out = []
+        for lvl in (1, 2, 3):
+            best = next((r for r in pool if r["level"] == lvl), None)
+            if best and (lvl < 3 or best["priority"] <= 2):
+                out.append(best)
+        for r in pool:
+            if len(out) >= k:
+                break
+            if r not in out:
+                out.append(r)
+        return sorted(out[:k], key=lambda r: (r["level"] or 9, r["priority"]))
+
+    now = [r for r in cands if (r.get("timing") or {}).get("now")]
+    top = pick(now, n)
+    if len(top) < n:
+        top += pick([r for r in cands if r not in top], n - len(top))
+    return top
 
 
 def build(ctx: dict) -> dict:
@@ -324,6 +505,47 @@ def build(ctx: dict) -> dict:
                 "programy retencji ARiMR/WFOŚiGW.",
             level=3, benefit=f"ok. {vol:.0f} m³ wody na rok suchy"))
 
+    # ---------------- SEASONAL FIELD MEASURES (catch crop, snow, spring moisture) ----------------
+    if not crop.perennial and (cat in (1, 2, 3) or (runoff or 0) >= 8 or (dp or 0) >= 50):
+        recs["agrotechnika"].append(_r(
+            "agrotechnika", 2, "Wysiej międzyplon po zbiorach",
+            "Zaraz po zbiorze przedplonu wysiej międzyplon (np. gorczyca, facelia, rzodkiew oleista albo mieszanka z "
+            "bobowatymi) i zostaw go na zimę jako mulcz; wiosną przykryj płytko lub siej bezpośrednio w mulcz.",
+            (f"Gleba kat. {iung.get('category_roman') or '?'}" if cat else "Na tej działce")
+            + (f"; poza sezonem ok. {dp:.0f} mm/rok wody przesiąka poza strefę korzeni" if dp is not None else "")
+            + (f", spływ ok. {runoff:.0f} mm/rok" if runoff is not None else "") + " – goła gleba traci wodę.",
+            effect="Międzyplony zwiększają wsiąkanie wody i zawartość próchnicy; zimą okrywają glebę.",
+            when="lipiec–wrzesień, zaraz po zbiorze przedplonu",
+            ref="Basche A., DeLonge M. 2019, PLoS ONE 14:e0215702 (międzyplony zwiększają infiltrację); ekoschemat "
+                "'Międzyplony ozime lub wsiewki śródplonowe' (PS WPR 2023–2027).",
+            level=1, benefit="okryta gleba zimą: mniej spływu i parowania, więcej próchnicy"))
+    snow = wbs.get("snow_mm") or 0
+    if not crop.perennial and (cat in (1, 2, 3) or (ctx1 and ctx1.get("forest", 1) < 0.15)):
+        recs["agrotechnika"].append(_r(
+            "agrotechnika", 2, "Zatrzymaj śnieg na polu",
+            "Zostaw na zimę wysokie ściernisko (15–25 cm) albo pasy nieskoszonych roślin (np. kukurydzy, "
+            "słonecznika, międzyplonu) w poprzek przeważających wiatrów zachodnich; nie zostawiaj gładko zaoranego "
+            "pola.",
+            "Woda z roztopów to główny zapas wody na wiosnę; na otwartym polu wiatr zwiewa śnieg do rowów i zagłębień"
+            + (f" (w promieniu 1 km lasy zajmują tylko {ctx1['forest'] * 100:.0f}%)"
+               if ctx1 and ctx1.get("forest") is not None else "")
+            + (f"; teraz na polu leży ok. {snow:.0f} mm wody w śniegu." if snow >= 1 else "."),
+            effect="Zatrzymany śnieg topnieje powoli i wsiąka w glebę zamiast spływać.",
+            when="listopad–luty (przygotuj przed zimą: bez jesiennej orki, wysokie ściernisko)",
+            ref="Kodeks Dobrej Praktyki Rolniczej (MRiRW/IUNG-PIB); Steppuhn H. 1981, Snow management for crop "
+                "production (Handbook of Snow).",
+            level=1, benefit="każde 10 cm śniegu to ok. 10–30 mm wody wiosną"))
+    if not crop.perennial and cat in (1, 2, 3):
+        recs["agrotechnika"].append(_r(
+            "agrotechnika", 2, "Zamknij wilgoć wczesną wiosną",
+            "Gdy tylko gleba obeschnie na tyle, by wjechać, zwłókuj lub zbronuj pole przed siewem roślin jarych "
+            "(zamknięcie wilgoci); na oziminach wykonaj bronowanie pielęgnacyjne. Unikaj wiosennej orki.",
+            f"Gleba kat. {iung.get('category_roman')} szybko przesycha, a wiosną parowanie (ET0) szybko rośnie.",
+            effect="Płytkie spulchnienie przerywa kapilary, którymi woda z głębszych warstw ucieka do atmosfery.",
+            when="marzec–kwiecień, przy pierwszej możliwości wjazdu",
+            ref="Kodeks Dobrej Praktyki Rolniczej (MRiRW/IUNG-PIB); FAO-56 rozdz. 11 (parowanie z gleby).",
+            level=1, benefit="mniejsze straty wody zimowej przed siewem"))
+
     # ---------------- IRRIGATION (optional step 3) ----------------
     if plan:
         dose_unit = crop.irrigation_typical
@@ -434,7 +656,14 @@ def build(ctx: dict) -> dict:
             "monitoring", 1, "Stres cieplny w prognozie",
             heat["advice"], heat["why"], ref=heat.get("ref"),
         ))
+    ad = ctx.get("analysis_date")
+    month = (dt.date.fromisoformat(ad) if isinstance(ad, str) else ad or dt.date.today()).month
     for k in recs:
         recs[k].sort(key=lambda r: (r["priority"], r.get("level") or 9))
+        for r in recs[k]:
+            _season(r, month)
     recs["top"] = top_measures(recs)
+    recs["season"] = {"month": month, "month_name": MONTH_NAMES[month - 1], "period": farm_period(month),
+                      "n_now": sum(1 for k in ("agrotechnika", "retencja") for r in recs[k]
+                                   if (r.get("timing") or {}).get("now"))}
     return recs

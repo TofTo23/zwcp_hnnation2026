@@ -27,6 +27,10 @@ class ParcelNotFound(Exception):
     pass
 
 
+class ServiceBlocked(Exception):
+    """GUGiK redirected the request to its abuse page – a temporary block of this client's IP address."""
+
+
 def _parse_rows(text: str) -> list[dict]:
     lines = [ln for ln in text.strip().splitlines() if ln.strip()]
     if not lines or lines[0].startswith("-1"):
@@ -64,6 +68,9 @@ async def _query(params: dict) -> list[dict]:
         return hit
     r = await client().get(ULDK, params=params, timeout=15)
     r.raise_for_status()
+    # GUGiK anti-abuse: a blocked client is redirected to /resp/… with a dummy answer (not "parcel not found")
+    if "/resp/" in str(r.url):
+        raise ServiceBlocked("usługa GUGiK czasowo blokuje zapytania z tego adresu IP")
     rows = [_enrich(p) for p in _parse_rows(r.text)]
     cache.set(key, rows, ttl=30 * 86400)
     return rows

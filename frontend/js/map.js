@@ -1,285 +1,297 @@
-// Leaflet map: Esri Light Gray Canvas (clean SaaS default, no watermarks), orthophoto (Geoportal), OSM, cadastral parcels (KIEG), IUNG soil categories, analysis layers.
+// Leaflet map shared by the map-picking, result and field screens (one map, moved between the screens).
+// Light base map for the overview of Poland, orthophoto (GUGiK) from zoom 13, cadastral parcels (KIEG) from 15,
+// IUNG soil categories, analysis layers of the parcel and the outlines of parcels remembered in this browser.
 /* global L */
+import { ICONS } from './icons.js';
 
-// Example parcels (verified in ULDK) – markers on the start view; click → analysis of that parcel
-const EXAMPLES = [
-  { id: '040301_2.0010.273/12', name: 'Zielonka 273/12', place: 'gm. Białe Błota, woj. kujawsko-pomorskie', area: 0.3, lat: 53.05014, lon: 17.95032 },
-  { id: '302503_2.0017.16', name: 'Skoraczew 16', place: 'gm. Nowe Miasto nad Wartą, woj. wielkopolskie', area: 11.86, lat: 52.01837, lon: 17.31163 },
-  { id: '140105_2.0003.148', name: 'Kolonia Bobrek 148', place: 'gm. Stromiec, woj. mazowieckie', area: 1.27, lat: 51.61878, lon: 21.05189 },
-  { id: '121405_5.0008.4/5', name: 'Kadzice 4/5', place: 'gm. Proszowice, woj. małopolskie', area: 0.55, lat: 50.24997, lon: 20.34944 }
-];
+// The app works only for Polish cadastral parcels: view and tiles limited to Poland. At the smallest zoom the
+// country fills the map and only thin strips of the neighbouring countries are visible.
+const PL_BOUNDS = L.latLngBounds([49.0, 14.12], [54.84, 24.15]);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const n0 = (v) => (v === null || v === undefined) ? '–' : Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 0 });
 
-// The app works only for Polish cadastral parcels: the view and every tile layer are limited to Poland
-// (with a ~20 km margin), so no tiles outside the country are requested.
-const PL_BOUNDS = L.latLngBounds([48.95, 13.95], [54.95, 24.25]);
+let parcelLayer = null, savedLayer = null, addrLayer = null, waterLayer = null, ndmiLayer = null, gpsLayer = null, gpsWatch = null;
+let currentView = 'water', report = null, ndmiInfo = null;
 
 export function createMap(el, onClick) {
-  const map = L.map(el, {
-    zoomControl: false, maxZoom: 19, maxBounds: PL_BOUNDS.pad(0.04), maxBoundsViscosity: 1.0,
-  });
+  const map = L.map(el, { zoomControl: false, maxZoom: 19, zoomSnap: 0.25, zoomDelta: 1, maxBoundsViscosity: 1.0, attributionControl: true });
   map.fitBounds(PL_BOUNDS);
-  // cannot zoom out further than "whole Poland" on this screen
-  map.setMinZoom(Math.max(5, map.getBoundsZoom(PL_BOUNDS)));
+  L.control.zoom({ position: 'bottomright', zoomInTitle: 'Przybliż', zoomOutTitle: 'Oddal' }).addTo(map);
 
-  // Position zoom controls cleanly at bottom right (inspired by Dribbble design)
-  L.control.zoom({ position: 'bottomright' }).addTo(map);
-
-  // 1. Clean, minimalist Esri Light Gray Base (no API key required, no watermarks)
-  const esriBase = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 16, bounds: PL_BOUNDS,
-    attribution: 'Esri, HERE, Garmin, © OpenStreetMap contributors'
-  });
-  const esriRef = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 16, bounds: PL_BOUNDS,
-    pane: 'overlayPane'
-  });
-  const lightGroup = L.layerGroup([esriBase, esriRef]);
-
-  // 2. OpenStreetMap (full detailed road map)
-  const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19, bounds: PL_BOUNDS,
-    attribution: '© OpenStreetMap contributors'
-  });
-
-  // 3. Polish Orthophotomapa (GUGiK satellite)
-  // Pre-rendered WMTS tiles in Web Mercator (much faster than WMS, which renders every tile on request)
-  const orto = L.tileLayer('https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMTS/StandardResolution?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTOFOTOMAPA&STYLE=default&FORMAT=image/jpeg&TILEMATRIXSET=EPSG:3857&TILEMATRIX=EPSG:3857:{z}&TILEROW={y}&TILECOL={x}', {
-    maxZoom: 20, maxNativeZoom: 19, bounds: PL_BOUNDS, keepBuffer: 4,
-    attribution: 'Ortofotomapa © GUGiK'
-  });
-
-  // Overlays
+  const light = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 16, bounds: PL_BOUNDS.pad(0.1), attribution: 'Esri, © OpenStreetMap' });
+  const lightRef = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 16, bounds: PL_BOUNDS.pad(0.1), pane: 'overlayPane' });
+  const base = L.layerGroup([light, lightRef]).addTo(map);
+  // aerial photos for picking the field: Esri World Imagery (global CDN, reliable). The GUGiK orthophoto WMTS
+  // blocks clients that send many requests (returns error pictures instead of tiles), so it is not used here.
+  const orto = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 20, maxNativeZoom: 18, bounds: PL_BOUNDS.pad(0.05), keepBuffer: 4, attribution: 'Zdjęcia lotnicze © Esri, Maxar, Earthstar Geographics' });
   const parcels = L.tileLayer.wms('https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow', {
-    layers: 'dzialki,numery_dzialek',
-    format: 'image/png',
-    transparent: true,
-    // a failing municipal server returns a white error picture – ask for an empty tile instead
-    exceptions: 'application/vnd.ogc.se_blank',
-    // fewer, larger requests: faster on the slow KIEG service
-    tileSize: 512,
-    minZoom: 15,
-    maxZoom: 19, bounds: PL_BOUNDS,
-    attribution: 'Działki © GUGiK (KIEG)'
-  });
-
+    layers: 'dzialki,numery_dzialek', format: 'image/png', transparent: true, exceptions: 'application/vnd.ogc.se_blank',
+    tileSize: 512, minZoom: 15, maxZoom: 19, bounds: PL_BOUNDS, attribution: 'Działki © GUGiK (KIEG)' });
   const soils = L.tileLayer.wms('https://sgeo.iung.pl/geoserver/Susza/wms', {
-    layers: 'Susza:katgl_landuse2024',
-    format: 'image/png',
-    transparent: true,
-    opacity: 0.55, bounds: PL_BOUNDS,
-    attribution: 'Podatność gleb © IUNG-PIB'
-  });
+    layers: 'Susza:katgl_landuse2024', format: 'image/png', transparent: true, opacity: 0.6, bounds: PL_BOUNDS,
+    attribution: 'Kategorie gleb © IUNG-PIB' });
 
-  // Default active layers: clean light gray canvas + parcels overlay
-  lightGroup.addTo(map);
-  parcels.addTo(map);
-
-  // No base-layer switcher (Hick's law: the map offers exactly three analysis views). The base follows the
-  // zoom: light map for the overview, orthophoto from zoom 15 – where parcels are clicked.
-  map.on('zoomend', () => {
+  const ctx = { map, layers: { base, orto, parcels, soils }, el };
+  const syncBase = () => {
     const z = map.getZoom();
-    if (z >= 15 && !map.hasLayer(orto)) { orto.addTo(map); orto.bringToBack(); }
-    else if (z < 14 && map.hasLayer(orto) && !parcelLayer) map.removeLayer(orto);
-  });
-  void osm;
-  L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
-
-  // Markers of the example parcels on the start view (real, verified parcels)
-  const clusterGroup = L.layerGroup();
-  EXAMPLES.forEach((c, k) => {
-    const icon = L.divIcon({
-      className: 'map-cluster-pin',
-      html: `<span>${k + 1}</span>`,
-      iconSize: [40, 40],
-      iconAnchor: [20, 20]
-    });
-
-    const m = L.marker([c.lat, c.lon], { icon, title: `Przykładowa działka: ${c.name}` }).addTo(clusterGroup);
-    m.bindPopup(`
-      <div class="cluster-popup">
-        <strong>Przykład: ${c.name}</strong>
-        <p>${c.place} · ${c.area.toLocaleString('pl-PL')} ha<br><small>${c.id}</small></p>
-        <button type="button" class="btn-cluster-pick" data-q="${c.id}">Wybierz tę działkę</button>
-      </div>
-    `);
-  });
-  clusterGroup.addTo(map);
-
-  // Wire popup buttons to search
-  map.on('popupopen', (e) => {
-    const btn = e.popup.getElement()?.querySelector('.btn-cluster-pick');
-    if (btn) {
-      btn.addEventListener('click', () => {
-        const q = btn.dataset.q;
-        const qInput = document.getElementById('q');
-        if (qInput) {
-          qInput.value = q;
-          document.getElementById('search-form')?.dispatchEvent(new Event('submit'));
-          map.closePopup();
-        }
-      });
-    }
-  });
-
-  // Remove clusters when user zooms in close to a specific parcel
-  map.on('zoomend', () => {
-    if (map.getZoom() >= 13) {
-      if (map.hasLayer(clusterGroup)) map.removeLayer(clusterGroup);
-    } else {
-      if (!map.hasLayer(clusterGroup)) map.addLayer(clusterGroup);
-    }
-  });
-
-  map.on('click', (e) => onClick && onClick(e.latlng));
-
-  const hint = L.control({ position: 'topleft' });
-  hint.onAdd = () => {
-    const d = L.DomUtil.create('div', 'map-floating-hint');
-    d.innerHTML = '<span>💡 Kliknij działkę na mapie lub wpisz jej numer w panelu po lewej</span>';
-    return d;
+    // light overview map ↔ aerial photos (the light base is opaque, so only one of them is shown)
+    if (z >= 13 && !map.hasLayer(orto)) { orto.addTo(map); orto.bringToBack(); map.removeLayer(base); }
+    else if (z < 12.5 && map.hasLayer(orto)) { map.removeLayer(orto); base.addTo(map); }
+    if (savedLayer) { if (z >= 11 && !map.hasLayer(savedLayer)) savedLayer.addTo(map); else if (z < 11 && map.hasLayer(savedLayer)) map.removeLayer(savedLayer); }
+    document.querySelectorAll('[data-basemap]').forEach(b => { b.textContent = map.hasLayer(orto) ? 'Zdjęcia lotnicze (Esri)' : 'Mapa poglądowa'; });
   };
-  // hint hidden: the floating panel already explains it
-
-  map.on('zoomend', () => {
-    const c = hint.getContainer();
-    if (c) c.style.display = map.getZoom() >= 14 ? 'none' : '';
-  });
-
-  return { map, layers: { soils, orto, lightGroup, parcels, clusterGroup } };
+  map.on('zoomend', syncBase);
+  map.on('click', (e) => onClick && onClick(e.latlng));
+  L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+  fitPoland(ctx);
+  syncBase();
+  return ctx;
 }
 
-// Fit the selected parcel into the map area left free by the floating panels.
-export function refitParcel(ctx) {
+// Smallest zoom = the whole of Poland in the current map size (recomputed after every move / resize).
+export function fitPoland(ctx, reset = false) {
+  const { map } = ctx;
+  map.invalidateSize();
+  const z = Math.max(4.5, map.getBoundsZoom(PL_BOUNDS, false));
+  // set directly: map.setMinZoom() would start an animated zoom that ends after (and overrides) a parcel fit
+  map.options.minZoom = z;
+  map.setMaxBounds(PL_BOUNDS.pad(0.06));
+  if (reset || !(map.getZoom() >= z)) map.fitBounds(PL_BOUNDS, { animate: false });
+}
+
+// Move the one map into another screen's slot.
+export function moveMap(ctx, slot) {
+  if (!slot || ctx.el.parentElement === slot) { fitPoland(ctx); return; }
+  slot.prepend(ctx.el);
+  setTimeout(() => { fitPoland(ctx); if (parcelLayer) refitParcel(ctx); }, 30);
+}
+
+export function refitParcel(ctx, maxZoom = 17) {
   if (!parcelLayer) return;
-  // both views have a ~340–390 px column on each side
-  const wide = window.innerWidth > 900;
   ctx.map.invalidateSize();
-  ctx.map.fitBounds(parcelLayer.getBounds(), wide
-    ? { maxZoom: 17, paddingTopLeft: [380, 90], paddingBottomRight: [430, 30] }
-    : { maxZoom: 17, padding: [30, 30] });
+  const small = ctx.map.getSize().y < 360; // field-mode mini map: little room for padding
+  ctx.map.fitBounds(parcelLayer.getBounds(), small ? { maxZoom, animate: false, padding: [16, 16] }
+    : { maxZoom, animate: false, paddingTopLeft: [40, 90], paddingBottomRight: [70, 60] });
 }
 
-let parcelLayer = null, analysisLayer = null, ndmiLayer = null, gaugeLayer = null, gpsLayer = null, gpsWatch = null;
-let currentView = 'water', viewsReady = false;
-
-export function showParcel(ctx, parcel) {
-  const { map, layers } = ctx;
+export function showParcel(ctx, parcel, fit = true) {
+  const { map } = ctx;
   if (parcelLayer) map.removeLayer(parcelLayer);
-  // outline: dark halo under a bright yellow line, readable on aerial photo and on the light map
-  const halo = L.geoJSON(parcel.geometry, { interactive: false, style: { color: '#0f172a', weight: 7, opacity: 0.45, fill: false } });
-  const line = L.geoJSON(parcel.geometry, { style: { color: '#fde047', weight: 3.5, fillColor: '#fde047', fillOpacity: 0.16 } });
-  const area = Number(parcel.area_ha).toLocaleString('pl-PL', { maximumFractionDigits: 2 });
-  line.bindTooltip(`Działka ${String(parcel.parcel || parcel.id).replace(/[<>&]/g, '')} · ${area} ha`,
-    { permanent: true, direction: 'center', className: 'parcel-label' });
+  const halo = L.geoJSON(parcel.geometry, { interactive: false, style: { color: '#10240f', weight: 7, opacity: 0.35, fill: false } });
+  const line = L.geoJSON(parcel.geometry, { interactive: false, style: { color: '#c8f26b', weight: 3.5, fillColor: '#c8f26b', fillOpacity: 0.08 } });
   parcelLayer = L.featureGroup([halo, line]).addTo(map);
-  refitParcel(ctx);
-
-  // the selected parcel has its own outline; the KIEG boundaries layer (slow, sometimes returns white
-  // error pictures) is switched off – it can be turned back on in the layers control
-  if (layers && layers.parcels && map.hasLayer(layers.parcels)) map.removeLayer(layers.parcels);
-
-  // When zooming close to a parcel, automatically switch to satellite orthophoto for rich visual detail if desired
-  if (layers && layers.orto && !map.hasLayer(layers.orto)) {
-    layers.orto.addTo(map);
-  }
+  if (fit) refitParcel(ctx);
+  // the KIEG layer is slow; with the parcel outline known it is not needed on the result screen
+  if (map.hasLayer(ctx.layers.parcels)) map.removeLayer(ctx.layers.parcels);
 }
 
+export function parcelLabel(ctx, text) {
+  if (!parcelLayer) return;
+  const line = parcelLayer.getLayers()[1];
+  line.unbindTooltip();
+  if (text) line.bindTooltip(text, { permanent: true, direction: 'center', className: 'parcel-label' }).openTooltip();
+}
+
+export function clearParcel(ctx) {
+  if (parcelLayer) ctx.map.removeLayer(parcelLayer);
+  parcelLayer = null;
+}
+
+// KIEG boundaries help while picking a parcel (from zoom 15)
+export function showCadastre(ctx, on) {
+  const { map, layers } = ctx;
+  if (on && !map.hasLayer(layers.parcels)) layers.parcels.addTo(map);
+  if (!on && map.hasLayer(layers.parcels)) map.removeLayer(layers.parcels);
+}
+
+// Outlines of the parcels remembered in this browser
+export function showSaved(ctx, list, currentId) {
+  const { map } = ctx;
+  if (savedLayer) map.removeLayer(savedLayer);
+  savedLayer = L.layerGroup();
+  list.filter(p => p.id !== currentId).forEach(p => {
+    L.geoJSON(p.geometry, { interactive: false, style: { color: '#ffffff', weight: 2, dashArray: '5 5', opacity: 0.9, fillColor: '#ffffff', fillOpacity: 0.06 } })
+      .bindTooltip(`Zapamiętana działka ${esc(p.region)} ${esc(p.parcel)}`, { sticky: true }).addTo(savedLayer);
+  });
+  if (map.getZoom() >= 11) savedLayer.addTo(map);
+}
+
+// Result of an address search: marker "Okolica adresu" and zoom to the area
+export function showAddress(ctx, res) {
+  const { map } = ctx;
+  if (addrLayer) map.removeLayer(addrLayer);
+  const icon = L.divIcon({ className: 'addr-pin', html: `${ICONS.pin}<span>Okolica adresu</span>`, iconSize: [24, 24], iconAnchor: [12, 22] });
+  addrLayer = L.marker([res.lat, res.lon], { icon, interactive: false, keyboard: false }).addTo(map);
+  const b = res.bbox;
+  if (b && Math.abs(b[2] - b[0]) > 0.004) map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { maxZoom: 16, padding: [30, 30] });
+  else map.setView([res.lat, res.lon], 16);
+}
+export function clearAddress(ctx) { if (addrLayer) ctx.map.removeLayer(addrLayer); addrLayer = null; }
+
+/* ---------------- analysis layers ---------------- */
 const STY = {
-  depression: { color: '#0284c7', weight: 2, fillColor: '#38bdf8', fillOpacity: 0.5 },
-  wet_zone: { color: '#06b6d4', weight: 1.5, fillColor: '#67e8f9', fillOpacity: 0.35, dashArray: '4' },
-  flow_path: { color: '#1d4ed8', weight: 2, fillColor: '#2563eb', fillOpacity: 0.7 },
+  depression: { color: '#ffffff', weight: 2, dashArray: '6 5', fillColor: '#1f7fb8', fillOpacity: 0.55 },
+  wet_zone: { color: '#5ec5e8', weight: 1, fillColor: '#5ec5e8', fillOpacity: 0.28 },
+  flow_path: { color: '#2b8fd6', weight: 1, fillColor: '#2b8fd6', fillOpacity: 0.75 },
 };
 
-function ndmiColor(v) {
-  const stops = [[-0.2, [178, 24, 43]], [0.0, [239, 138, 98]], [0.2, [253, 219, 120]], [0.35, [120, 198, 121]], [0.5, [49, 130, 189]]];
-  if (v <= stops[0][0]) return stops[0][1];
-  for (let i = 1; i < stops.length; i++) {
-    if (v <= stops[i][0]) {
-      const [a, ca] = stops[i - 1], [b, cb] = stops[i]; const t = (v - a) / (b - a);
-      return ca.map((c, k) => Math.round(c + (cb[k] - c) * t));
-    }
-  }
-  return stops[stops.length - 1][1];
+function geomPolys(g) { return g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []; }
+function inGeom(lon, lat, g) {
+  const inRing = (ring) => { let ins = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, yi] = ring[i], [xj, yj] = ring[j]; if (((yi > lat) !== (yj > lat)) && (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi)) ins = !ins; } return ins; };
+  return geomPolys(g).some(r => inRing(r[0]));
 }
 
-export function showAnalysis(ctx, report) {
+// arrows of the main downslope direction (real DEM azimuth), spread over the parcel
+function flowArrows(parcel, az) {
+  const g = L.geoJSON(parcel.geometry).getBounds();
+  const out = [];
+  const n = 4;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    if ((i + j) % 2) continue;
+    const lat = g.getSouth() + (g.getNorth() - g.getSouth()) * (i + 0.5) / n;
+    const lon = g.getWest() + (g.getEast() - g.getWest()) * (j + 0.5) / n;
+    if (!inGeom(lon, lat, parcel.geometry)) continue;
+    const icon = L.divIcon({ className: 'flow-arrow', iconSize: [44, 44], iconAnchor: [22, 22],
+      html: `<svg viewBox="0 0 44 44" style="transform:rotate(${az}deg)" aria-hidden="true"><path d="M22 38V9M12 18l10-10 10 10" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 38V9M12 18l10-10 10 10" fill="none" stroke="#2b8fd6" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>` });
+    out.push(L.marker([lat, lon], { icon, interactive: false, keyboard: false }));
+  }
+  return out;
+}
+
+// relative NDMI colours inside the parcel (brown = drier, teal = middle, blue = wetter)
+function relColor(t) {
+  const stops = [[0, [185, 119, 47]], [0.5, [108, 195, 192]], [1, [31, 120, 180]]];
+  const k = t <= 0.5 ? 0 : 1; const [a, ca] = stops[k], [b, cb] = stops[k + 1]; const u = Math.max(0, Math.min(1, (t - a) / (b - a)));
+  return ca.map((c, m) => Math.round(c + (cb[m] - c) * u));
+}
+const quant = (arr, q) => { const s = [...arr].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.max(0, Math.round(q * (s.length - 1))))]; };
+
+function buildNdmi(r) {
+  const lat = r.step1_assessment.satellite?.latest;
+  const grid = lat?.grid;
+  if (!grid || !grid.values || !grid.values.length) return null;
+  const vals = grid.values.flat().filter(v => v !== null && v !== undefined);
+  if (vals.length < 4) return null;
+  const lo = quant(vals, 0.1), hi = quant(vals, 0.9), span = Math.max(hi - lo, 0.02);
+  const h = grid.values.length, w = grid.values[0].length;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d'); const img = g.createImageData(w, h);
+  const p33 = quant(vals, 0.33), p67 = quant(vals, 0.67);
+  const acc = { dry: [0, 0, 0], wet: [0, 0, 0] };
+  const [lo0, la0, lo1, la1] = grid.bbox;
+  grid.values.forEach((row, y) => row.forEach((v, x) => {
+    const k = (y * w + x) * 4;
+    if (v === null || v === undefined) { img.data[k + 3] = 0; return; }
+    const [rr, gg, bb] = relColor((v - lo) / span);
+    img.data[k] = rr; img.data[k + 1] = gg; img.data[k + 2] = bb; img.data[k + 3] = 175;
+    const la = la1 - (y + 0.5) / h * (la1 - la0), lo_ = lo0 + (x + 0.5) / w * (lo1 - lo0);
+    if (v <= p33) { acc.dry[0] += la; acc.dry[1] += lo_; acc.dry[2]++; }
+    if (v >= p67) { acc.wet[0] += la; acc.wet[1] += lo_; acc.wet[2]++; }
+  }));
+  g.putImageData(img, 0, 0);
+  const group = L.layerGroup([L.imageOverlay(cv.toDataURL(), [[la0, lo0], [la1, lo1]], { opacity: 0.85, className: 'pixelated' })]);
+  if (p67 - p33 >= 0.015) {
+    const side = r.step2_recommendations?.rotation?.zone?.side;
+    [['dry', side ? `${side[0].toUpperCase()}${side.slice(1)}: niższa wilgotność` : 'Niższa wilgotność', 'lbl-dry'], ['wet', 'Względnie wilgotniej', 'lbl-wet']].forEach(([k, txt, cls]) => {
+      const a = acc[k]; if (!a[2]) return;
+      L.marker([a[0] / a[2], a[1] / a[2]], { opacity: 0, interactive: false, keyboard: false, icon: L.divIcon({ className: 'blank', iconSize: [1, 1] }) })
+        .bindTooltip(txt, { permanent: true, direction: 'center', className: `map-label ${cls}` }).addTo(group);
+    });
+  }
+  ndmiInfo = { date: lat.date };
+  return group;
+}
+
+export function showAnalysis(ctx, r) {
   const { map } = ctx;
-  [analysisLayer, ndmiLayer, gaugeLayer].forEach(l => l && map.removeLayer(l));
-  const terr = report.step1_assessment.terrain;
-  analysisLayer = L.layerGroup();
-  if (terr && terr.features) {
+  [waterLayer, ndmiLayer].forEach(l => l && map.removeLayer(l));
+  report = r; ndmiInfo = null;
+  const terr = r.step1_assessment.terrain || {};
+  waterLayer = L.layerGroup();
+  const feats = terr.features?.features || [];
+  if (feats.length) {
     L.geoJSON(terr.features, {
       style: f => STY[f.properties.kind] || {},
-      pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#ef4444', fillOpacity: 1 }),
+      pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#e2553b', fillOpacity: 1 }),
       onEachFeature: (f, layer) => {
         const p = f.properties;
-        const txt = p.kind === 'depression' ? `<b>Zagłębienie terenu</b><br>pow. ok. ${p.area_m2} m², głęb. do ${p.max_depth_m} m<br>pojemność ok. ${p.volume_m3} m³ – miejsce na retencję`
-          : p.kind === 'outlet' ? `<b>Punkt odpływu wody z działki</b><br>zlewnia ok. ${(p.contributing_area_m2 / 10000).toFixed(1)} ha – miejsce na pas buforowy`
-          : p.kind === 'wet_zone' ? '<b>Strefa najwilgotniejsza</b> (wysoki wskaźnik TWI)' : '<b>Główna linia spływu wody</b>';
-        layer.bindPopup(txt);
+        layer.bindPopup(p.kind === 'depression' ? `<b>Naturalne zagłębienie</b><br>pow. ok. ${n0(p.area_m2)} m², głęb. do ${p.max_depth_m} m<br>pojemność ok. ${n0(p.volume_m3)} m³ – miejsce na retencję`
+          : p.kind === 'outlet' ? `<b>Tędy woda odpływa z działki</b><br>zlewnia ok. ${(p.contributing_area_m2 / 10000).toFixed(1)} ha – miejsce na pas buforowy`
+            : p.kind === 'wet_zone' ? '<b>Strefa najwilgotniejsza</b> (wysoki wskaźnik TWI)' : '<b>Główna linia spływu wody</b>');
       },
-    }).addTo(analysisLayer);
+    }).addTo(waterLayer);
+    const deps = feats.filter(f => f.properties.kind === 'depression').sort((a, b) => (b.properties.volume_m3 || 0) - (a.properties.volume_m3 || 0));
+    if (deps.length && deps[0].properties.volume_m3 >= 5) {
+      const c = L.geoJSON(deps[0]).getBounds().getCenter();
+      L.marker(c, { opacity: 0, interactive: false, keyboard: false, icon: L.divIcon({ className: 'blank', iconSize: [1, 1] }) })
+        .bindTooltip(`Zagłębienie: ok. ${n0(deps[0].properties.volume_m3)} m³`, { permanent: true, direction: 'top', offset: [0, -14], className: 'map-label lbl-dep' }).addTo(waterLayer);
+    }
   }
-
-  const grid = report.step1_assessment.satellite?.latest?.grid;
-  if (grid && grid.values && grid.values.length) {
-    const h = grid.values.length, w = grid.values[0].length;
-    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-    const g = cv.getContext('2d'); const img = g.createImageData(w, h);
-    grid.values.forEach((row, y) => row.forEach((v, x) => {
-      const k = (y * w + x) * 4;
-      if (v === null) { img.data[k + 3] = 0; return; }
-      const [r, gg, b] = ndmiColor(v); img.data[k] = r; img.data[k + 1] = gg; img.data[k + 2] = b; img.data[k + 3] = 200;
-    }));
-    g.putImageData(img, 0, 0);
-    const [lo0, la0, lo1, la1] = grid.bbox;
-    ndmiLayer = L.imageOverlay(cv.toDataURL(), [[la0, lo0], [la1, lo1]], { opacity: 0.75, className: 'pixelated' });
+  if (terr.downslope_azimuth_deg !== null && terr.downslope_azimuth_deg !== undefined && (terr.slope_mean_pct ?? 0) >= 0.3) {
+    flowArrows(r.parcel, terr.downslope_azimuth_deg).forEach(m => m.addTo(waterLayer));
   }
-
-  const gauges = report.step1_assessment.hydrology?.gauges || [];
-  gaugeLayer = L.layerGroup();
-  gauges.forEach(gq => L.marker([gq.lat, gq.lon]).bindPopup(`<b>Wodowskaz IMGW: ${gq.station}</b> (${gq.river})<br>stan wody: ${gq.level_cm ?? '–'} cm, ${gq.distance_km} km od działki<br><small>${gq.measured_at || ''}</small>`).addTo(gaugeLayer));
-
-  ctx.report = report;
-  const ndmiBtn = document.querySelector('#map-views [data-view="ndmi"]');
-  if (ndmiBtn) { ndmiBtn.disabled = !ndmiLayer; ndmiBtn.title = ndmiLayer ? '' : 'Brak aktualnego bezchmurnego zdjęcia Sentinel-2'; }
-  document.getElementById('map-views')?.classList.remove('hidden');
-  if (!viewsReady) {
-    viewsReady = true;
-    document.querySelectorAll('#map-views [data-view]').forEach(b => b.addEventListener('click', () => setMapView(ctx, b.dataset.view)));
-  }
+  ndmiLayer = buildNdmi(r);
+  const nb = document.querySelector('.map-tabs [data-view="ndmi"]');
+  if (nb) { nb.disabled = !ndmiLayer; nb.title = ndmiLayer ? '' : 'Brak aktualnego bezchmurnego zdjęcia Sentinel-2 dla tej działki'; }
   setMapView(ctx, currentView === 'ndmi' && !ndmiLayer ? 'water' : currentView);
 }
 
-const LEGEND = {
-  water: `<div class="legend-header">Gdzie ucieka woda (model terenu)</div>
-    <div><span class="sw" style="background:#38bdf8"></span>zagłębienie – miejsce na retencję</div>
-    <div><span class="sw" style="background:#67e8f9"></span>strefa najwilgotniejsza</div>
-    <div><span class="sw" style="background:#2563eb"></span>linia spływu wody</div>
-    <div><span class="sw" style="background:#ef4444;border-radius:50%"></span>punkt odpływu – miejsce na pas buforowy</div>`,
-  ndmi: `<div class="legend-header">Wilgotność roślin z satelity (NDMI)</div>
-    <div class="ndmi-scale"><span>sucho</span><i></i><span>wilgotno</span></div>
-    <div><small>Sentinel-2, ostatnie bezchmurne zdjęcie</small></div>`,
-  soil: `<div class="legend-header">Gleba – podatność na suszę (IUNG-PIB)</div>
-    <div><span class="sw" style="background:#FFFF54"></span>kat. I – bardzo podatne (gleby lekkie)</div>
-    <div><span class="sw" style="background:#FF9D00"></span>kat. II – podatne</div>
-    <div><span class="sw" style="background:#FD4200"></span>kat. III – średnio podatne</div>
-    <div><span class="sw" style="background:#804000"></span>kat. IV – mało podatne</div>
-    <div><span class="sw" style="background:#64CD6E"></span>gleby organiczne (torf, mursz)</div>
-    <div><span class="sw" style="background:#73B2FF"></span>wody</div>`,
-};
+function legend(view) {
+  const r = report; if (!r) return '';
+  const s1 = r.step1_assessment; const terr = s1.terrain || {};
+  if (view === 'water') {
+    const flat = (terr.slope_mean_pct ?? 0) < 0.3;
+    return `<div class="lg-items">
+      ${flat ? '' : `<span><i class="lg-arrow">${ICONS.arrowRight}</i>Kierunek spływu</span>`}
+      <span><i class="lg-dot" style="background:#1f7fb8"></i>Naturalne zagłębienie</span>
+      <span><i class="lg-sq" style="background:#2b8fd6"></i>Linia spływu</span>
+      <span><i class="lg-dot" style="background:#e2553b"></i>Odpływ z działki</span>
+      <span><i class="lg-sq lg-parcel"></i>Granica działki</span></div>
+      <p>${flat ? 'Teren jest prawie płaski – woda raczej stoi w zagłębieniach, niż spływa.' : `Niebieskie strzałki pokazują, dokąd spływa woda po deszczu (spadek średnio ${String(terr.slope_mean_pct).replace('.', ',')}%, w kierunku ${esc(terr.downslope_direction || '–')}).`} Źródło: ${esc(terr.source || 'NMT GUGiK')}.</p>`;
+  }
+  if (view === 'ndmi') {
+    return `<div class="lg-items"><span><i class="lg-sq" style="background:#b9772f"></i>Niższa</span><span><i class="lg-sq" style="background:#6cc3c0"></i>Pośrednia</span><span><i class="lg-sq" style="background:#1f78b4"></i>Wyższa</span></div>
+      <p>Względna wilgotność roślin w obrębie działki (NDMI, Sentinel-2${ndmiInfo ? ` z ${new Date(ndmiInfo.date).toLocaleDateString('pl-PL')}` : ''}), nie bezpośredni pomiar wody w glebie.</p>`;
+  }
+  const iung = s1.soil?.iung || {};
+  const COL = { 1: '#FFFF54', 2: '#FF9D00', 3: '#FD4200', 4: '#804000', 5: '#64CD6E', 6: '#73B2FF' };
+  const items = Object.entries(iung.parcel_shares || {}).filter(([, v]) => v >= 0.02).map(([k, v]) =>
+    `<span><i class="lg-sq" style="background:${COL[k] || '#ccc'}"></i>${esc((iung.legend?.[k]?.label || `kat. ${k}`).split('–')[0].trim())} • ${Math.round(v * 100)}%</span>`).join('');
+  const cls = Object.keys(s1.soil?.bonitation?.classes || r.landuse?.soil_classes || {});
+  return `<div class="lg-items">${items || '<span>Brak danych IUNG dla tej działki</span>'}${cls.length ? `<span class="lg-cls">Klasy bonitacyjne: ${esc(cls.join(', '))}</span>` : ''}</div>
+    <p>Kategorie podatności gleb na suszę (IUNG-PIB) – poglądowe; dokładny skład gleby potwierdź badaniem.</p>`;
+}
 
-// One of the three map views: 'water' (terrain: depressions, runoff, outlets), 'ndmi' (Sentinel-2), 'soil' (IUNG).
+// One of the three map views: 'water' (terrain), 'ndmi' (Sentinel-2), 'soil' (IUNG).
 export function setMapView(ctx, view) {
   const { map, layers } = ctx;
   currentView = view;
-  [analysisLayer, gaugeLayer, ndmiLayer, layers?.soils].forEach(l => l && map.hasLayer(l) && map.removeLayer(l));
-  if (view === 'water') { [analysisLayer, gaugeLayer].forEach(l => l && l.addTo(map)); }
+  [waterLayer, ndmiLayer, layers.soils].forEach(l => l && map.hasLayer(l) && map.removeLayer(l));
+  if (view === 'water' && waterLayer) waterLayer.addTo(map);
   if (view === 'ndmi' && ndmiLayer) ndmiLayer.addTo(map);
-  if (view === 'soil' && layers?.soils) layers.soils.addTo(map);
-  document.querySelectorAll('#map-views [data-view]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.view === view)));
+  if (view === 'soil') layers.soils.addTo(map);
+  document.querySelectorAll('.map-tabs [data-view]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.view === view)));
   const lg = document.getElementById('map-legend');
-  if (lg) { lg.innerHTML = LEGEND[view] || ''; lg.hidden = !ctx.report; }
+  if (lg) lg.innerHTML = legend(view);
+}
+
+export function bindViewTabs(ctx) {
+  document.querySelectorAll('.map-tabs [data-view]').forEach(b => b.addEventListener('click', () => setMapView(ctx, b.dataset.view)));
+}
+
+export function focusFeature(ctx, kind) {
+  if (!waterLayer) return false;
+  let target = null;
+  waterLayer.eachLayer(g => g.eachLayer && g.eachLayer(l => { if (!target && l.feature && l.feature.properties.kind === kind) target = l; }));
+  if (!target) return false;
+  if (currentView !== 'water') setMapView(ctx, 'water');
+  ctx.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (target.getBounds) ctx.map.fitBounds(target.getBounds(), { maxZoom: 18, padding: [60, 60] }); else ctx.map.setView(target.getLatLng(), 18);
+  target.openPopup();
+  return true;
 }
 
 // Field mode: live GPS position (blue dot + accuracy circle) over the parcel and the runoff layers.
@@ -298,28 +310,14 @@ export function trackPosition(ctx, on, onFix) {
     const ll = [pos.coords.latitude, pos.coords.longitude];
     if (gpsLayer) map.removeLayer(gpsLayer);
     gpsLayer = L.featureGroup([
-      L.circle(ll, { radius: pos.coords.accuracy, color: '#2563eb', weight: 1, fillColor: '#3b82f6', fillOpacity: 0.12, interactive: false }),
-      L.circleMarker(ll, { radius: 9, color: '#ffffff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).bindTooltip('Tu jesteś'),
+      L.circle(ll, { radius: pos.coords.accuracy, color: '#1d6fd8', weight: 1, fillColor: '#3b82f6', fillOpacity: 0.12, interactive: false }),
+      L.circleMarker(ll, { radius: 9, color: '#ffffff', weight: 3, fillColor: '#1d6fd8', fillOpacity: 1 })
+        .bindTooltip('Tu jesteś', { permanent: true, direction: 'right', offset: [10, 0], className: 'map-label' }),
     ]).addTo(map);
-    if (first) { map.setView(ll, Math.max(map.getZoom(), 17)); first = false; }
+    // follow the farmer only on (or next to) the parcel – at the desk the map stays on the field
+    if (first && (!parcelLayer || parcelLayer.getBounds().pad(1.5).contains(ll))) map.setView(ll, Math.max(map.getZoom(), 17));
+    first = false;
     onFix && onFix(pos.coords, null);
   }, () => onFix && onFix(null, 'Nie udało się pobrać pozycji – włącz lokalizację w telefonie.'),
   { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
-}
-
-// Kept for compatibility: the analysis layers now follow the selected map view.
-export function setAnalysisVisible(ctx, on) {
-  if (on && ctx.report) setMapView(ctx, currentView);
-}
-
-export function focusFeature(ctx, kind) {
-  if (!analysisLayer) return;
-  let target = null;
-  analysisLayer.eachLayer(g => g.eachLayer && g.eachLayer(l => { if (!target && l.feature && l.feature.properties.kind === kind) target = l; }));
-  if (target) {
-    if (currentView !== 'water') setMapView(ctx, 'water');
-    document.querySelector('.mapwrap').scrollIntoView({ behavior: 'smooth' });
-    if (target.getBounds) ctx.map.fitBounds(target.getBounds(), { maxZoom: 18 }); else ctx.map.setView(target.getLatLng(), 18);
-    target.openPopup();
-  }
 }
