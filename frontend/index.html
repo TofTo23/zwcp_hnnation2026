@@ -25,7 +25,7 @@
   <button type="button" class="btn btn-ghost tb-again" data-go="home" data-focus="home-q"><span data-ico="search"></span>Wyszukaj ponownie</button>
   <div class="tb-icons">
     <button type="button" class="btn btn-ghost btn-icon" data-act="details" data-tip="Analiza szczegółowa" aria-label="Analiza szczegółowa"><span data-ico="doc"></span></button>
-    <button type="button" class="btn btn-ghost btn-icon" data-act="print" data-tip="Pobierz raport PDF" aria-label="Pobierz raport PDF"><span data-ico="download"></span></button>
+    <button type="button" class="btn btn-ghost btn-icon" data-act="print-short" data-tip="Pobierz krótki raport PDF" aria-label="Pobierz krótki raport PDF"><span data-ico="download"></span></button>
     <button type="button" class="btn btn-ghost btn-icon" data-act="qr" data-tip="Otwórz w telefonie (kod QR)" aria-label="Otwórz w telefonie (kod QR)"><span data-ico="qr"></span></button>
   </div>
 </header>
@@ -114,6 +114,7 @@
 
   <!-- ============ Screen: result (map + four cards) ============ -->
   <section class="page page-result" id="v-result" aria-label="Wynik dla działki">
+    <header class="print-head" id="print-head"></header>
     <div class="res-progress progress hidden" id="res-progress" aria-live="polite"></div>
     <div class="error hidden" id="res-error" role="alert"></div>
     <div class="res-grid">
@@ -143,8 +144,8 @@
       <button type="button" class="btn btn-ghost" data-go="result"><span data-ico="arrowLeft"></span>Wróć</button>
       <div class="det-title"><span class="eyebrow">HydroPlon • szczegóły i dane</span><h1 id="det-h">Analiza szczegółowa</h1></div>
       <div class="det-acts">
-        <button type="button" class="btn btn-ghost" data-act="json"><span data-ico="code"></span>Eksport JSON</button>
-        <button type="button" class="btn btn-primary" data-act="print"><span data-ico="download"></span>Pobierz PDF</button>
+        <button type="button" class="btn btn-ghost btn-icon" data-act="json" data-tip="Eksport danych (JSON)" aria-label="Eksport danych (JSON)"><span data-ico="code"></span></button>
+        <button type="button" class="btn btn-ghost btn-icon" data-act="print" data-tip="Pobierz pełny raport PDF" aria-label="Pobierz pełny raport PDF"><span data-ico="download"></span></button>
       </div>
     </header>
     <div class="det-meta" id="det-meta"></div>

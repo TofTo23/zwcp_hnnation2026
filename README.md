@@ -82,7 +82,8 @@ całej Polski (z szerszym pasem krajów sąsiednich, żeby obszary przygraniczne
 
 **Wynik – mapa i trzy karty.** U góry: logo (powrót na stronę startową), **„Wyszukaj ponownie”** (wraca do
 wyszukiwania działki z wpisaną bieżącą działką, uprawą i datą) i trzy kwadratowe przyciski z ikonami (podpis pokazuje się po
-najechaniu): **„Analiza szczegółowa”**, **„Pobierz raport PDF”** i **„Otwórz w telefonie (kod QR)”**. Mapa ma dwa widoki: **Spływ wody**
+najechaniu): **„Analiza szczegółowa”**, **„Pobierz krótki raport PDF”** (jedna strona: stan wody, jak zatrzymać wodę,
+nawadnianie – to, co widać na ekranie wyniku) i **„Otwórz w telefonie (kod QR)”**. Mapa ma dwa widoki: **Spływ wody**
 (strzałki kierunku spływu z NMT, zagłębienia z pojemnością w m³, linie spływu, punkty odpływu) i **Kategorie gleb**
 (IUNG-PIB); pod mapą legenda z jednym zdaniem objaśnienia. Strzałki, punkty odpływu i etykiety zmniejszają się przy
 oddalaniu i rosną przy przybliżaniu (przy dużym oddaleniu etykiety są ukryte). Ikona rozszerzenia w prawym górnym
@@ -101,7 +102,8 @@ Nad przyciskami +/− jest przycisk własnej lokalizacji (GPS). Karty:
    **Dobór uprawy i płodozmian** jest jedną z fiszek w „Pozostałych sposobach”: 3 najbezpieczniejsze uprawy na tej
    działce (najrzadziej susza w 10 latach), część pola, która szybciej przesycha, i główna zasada płodozmianu.
 
-**Analiza szczegółowa.** „Wróć”, „Eksport JSON”, „Pobierz PDF” (wydruk do PDF), a w nim kolejno:
+**Analiza szczegółowa.** „Wróć” oraz przyciski z ikonami „Eksport danych (JSON)” i „Pobierz pełny raport PDF”
+(podpis po najechaniu); w pełnym raporcie kolejno:
 **historia suszy** z 10 lat (miesiące największego ryzyka, lata suszy KBW, średni spadek plonu), **wilgotność strefy
 korzeniowej** – prognoza AI na 14 dni z przedziałem P10–P90 (opis pod ikoną „i”), **lista wszystkich sposobów**
 zatrzymania wody w glebie, agrotechniki i opcjonalnego nawadniania – w każdej kolumnie od działań możliwych teraz do

@@ -564,7 +564,7 @@ dialog .c-irr { box-shadow: none; border: 0; padding: 0; }
   .page-result, .page-details { padding: 1rem; }
   .st-top { flex-direction: column; }
   .st-score { width: 100%; text-align: left; }
-  .det-acts { width: 100%; } .det-acts .btn { flex: 1; }
+  .det-acts .btn:not(.btn-icon) { flex: 1; }
   .obsform { grid-template-columns: 1fr 1fr; }
   .comp { grid-template-columns: minmax(0, 1fr) 80px 40px; }
   .fc-overlay { align-items: flex-end; padding: .6rem; }
@@ -572,12 +572,27 @@ dialog .c-irr { box-shadow: none; border: 0; padding: 0; }
 }
 
 /* ---------------- print: the detailed analysis is the PDF report ---------------- */
+.print-head { display: none; }
 @media print {
+  /* short report: only the three result cards of the result page */
+  body.print-short #v-details { display: none !important; }
+  body.print-short #v-result { display: block !important; padding: 0; }
+  body.print-short .res-map, body.print-short .m-more, body.print-short .m-go, body.print-short .c-chev,
+  body.print-short .tip, body.print-short .res-progress, body.print-short #res-error { display: none !important; }
+  body.print-short .res-grid { display: block; }
+  body.print-short .res-cards { display: grid; gap: 10px; }
+  body.print-short .card { break-inside: avoid; }
+  body.print-short .c-irr .irr-body { display: none; }
+  body.print-short .print-head { display: grid; gap: 2px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  body.print-short .print-head b { font-size: 1.2rem; color: #124c38; }
+  body.print-short .print-head span { font-size: .85rem; color: var(--text-2); }
+  body.print-short .m-row { min-height: 0; padding: 8px 10px; }
+  body.print-short .m-corner { white-space: nowrap; max-width: none; }
   @page { margin: 12mm; }
   body { background: #fff; }
   .topbar, .det-head .btn, .det-acts, .cta-soft, .fc-overlay, dialog, .toast, .no-print, #obs-form, .fm-bottom { display: none !important; }
   .page { display: none !important; }
-  #v-details { display: block !important; padding: 0; max-width: none; }
+  body:not(.print-short) #v-details { display: block !important; padding: 0; max-width: none; }
   .card, .sec, .report .rhead { box-shadow: none; break-inside: avoid; }
   /* long sections may continue on the next page (otherwise page 1 stays almost empty) */
   .det-wide, .dq-card { break-inside: auto; }

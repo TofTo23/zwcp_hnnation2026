@@ -338,6 +338,7 @@ function showReport(rep) {
   if (FIELD) renderField(rep);
   setView(FIELD ? 'field' : state.view === 'details' ? 'details' : 'result', !FIELD && !['result', 'details'].includes(state.view));
   if (!FIELD) history.replaceState({ view: state.view }, '', resultUrl(state.view));
+  if (params.get('druk') === 'krotki') prepareShort(rep); // link straight to the printable short report
 }
 
 /* ---------------- flashcards ---------------- */
@@ -422,6 +423,7 @@ function onAction(act) {
   if (act === 'details') setView('details');
   else if (act === 'qr') showQr(rep);
   else if (act === 'print') { if (state.view !== 'details') setView('details'); setTimeout(() => window.print(), 300); }
+  else if (act === 'print-short') printShort(rep);
   else if (act === 'json') {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(rep, null, 1)], { type: 'application/json' }));
@@ -429,7 +431,16 @@ function onAction(act) {
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 }
+// short report = what the result page shows (state of water, how to keep water, irrigation) on one page
+function printShort(rep) { prepareShort(rep); setTimeout(() => window.print(), 150); }
+function prepareShort(rep) {
+  const p = rep.parcel;
+  $('#print-head').innerHTML = `<b>HydroPlon – raport skrócony</b><span>Działka ${esc(p.id)} (obręb ${esc(p.region)}, ${p.area_ha.toLocaleString('pl-PL', { maximumFractionDigits: 2 })} ha) • ${esc(cropName(rep.crop.id))} • stan na ${new Date(rep.analysis_date + 'T12:00:00').toLocaleDateString('pl-PL')} • wygenerowano ${new Date().toLocaleString('pl-PL')}</span>`;
+  document.body.classList.add('print-short');
+}
+window.addEventListener('afterprint', () => document.body.classList.remove('print-short'));
 window.addEventListener('beforeprint', () => {
+  if (document.body.classList.contains('print-short')) return; // short report of the result page
   document.querySelectorAll('details.dq-lim, details.dq-card').forEach(d => { d.open = true; }); /* print sources and every limitation */
   if (state.report && state.view !== 'details') { state.view = 'details'; document.body.dataset.view = 'details'; renderDetailsView(); } });
 
