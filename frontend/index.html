@@ -95,7 +95,6 @@
       <div class="map-card" id="pick-map-slot">
         <div class="map-chip chip-tl"><span data-ico="cursor"></span>Kliknij pole, aby wybrać działkę</div>
         <button type="button" class="map-round chip-gps" id="btn-gps" title="Moja lokalizacja (GPS)" aria-label="Moja lokalizacja (GPS)"><span data-ico="gps"></span></button>
-        <div class="map-chip dark chip-bl" id="pick-base" data-basemap>Mapa poglądowa</div>
         <div class="map-chip chip-br"><i class="sw sw-parcel"></i>Zaznaczona granica Twojej działki</div>
       </div>
       <aside class="panel pick-side" aria-labelledby="ps-h">
@@ -129,10 +128,9 @@
             <button type="button" role="radio" data-view="water" aria-checked="true">Spływ wody</button>
             <button type="button" role="radio" data-view="soil" aria-checked="false">Kategorie gleb</button>
           </div>
-          <div class="map-north" aria-hidden="true"><b>N</b><span data-ico="north"></span></div>
-          <button type="button" class="map-chip chip-wide" id="btn-wide" aria-pressed="false" title="Powiększ mapę na prawie cały ekran"><span data-ico="expand"></span><span>Powiększ mapę</span></button>
+          <button type="button" class="map-round chip-wide" id="btn-wide" aria-pressed="false" title="Powiększ mapę" aria-label="Powiększ mapę"><span data-ico="expand"></span></button>
+          <button type="button" class="map-round chip-gps" id="res-gps" aria-pressed="false" title="Moja lokalizacja" aria-label="Moja lokalizacja"><span data-ico="gps"></span></button>
           <div class="map-chip chip-bl" id="res-parcel-chip"></div>
-          <div class="map-chip dark chip-br" data-basemap>Zdjęcia lotnicze (Esri)</div>
         </div>
         <div class="map-legend" id="map-legend" aria-live="polite"></div>
       </div>
@@ -158,8 +156,6 @@
     </header>
     <div class="det-meta" id="det-meta"></div>
     <div class="det-grid" id="det-grid"></div>
-    <h2 class="sec-title det-full-h">Pełny raport: ocena, rekomendacje z uzasadnieniem, nawadnianie, źródła</h2>
-    <div id="report" class="report"></div>
   </section>
 
   <!-- ============ Screen: field mode (phone, opened from the QR code) ============ -->

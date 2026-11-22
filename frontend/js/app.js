@@ -3,7 +3,6 @@ import { api } from './api.js';
 import * as P from './parcels.js';
 import { createMap, fitPoland, moveMap, refitParcel, showParcel, clearParcel, showCadastre, showSaved, showAddress,
   clearAddress, showAnalysis, setMapView, bindViewTabs, focusFeature, trackPosition } from './map.js';
-import { renderReport } from './report.js';
 import { esc, riskOf, measureIcon, allMeasures, renderState, renderRetain, renderIrrigation, renderMore, renderDetails,
   flashcard } from './cards.js';
 import { ICONS } from './icons.js';
@@ -47,12 +46,18 @@ bindViewTabs(mapCtx);
 function setWide(on) {
   document.body.classList.toggle('map-wide', on);
   const b = $('#btn-wide'); b.setAttribute('aria-pressed', String(on));
-  b.querySelector('span:last-child').textContent = on ? 'Pokaż wyniki' : 'Powiększ mapę';
-  b.title = on ? 'Zmniejsz mapę i pokaż karty wyników' : 'Powiększ mapę na prawie cały ekran';
+  b.title = on ? 'Zmniejsz mapę i pokaż karty wyników' : 'Powiększ mapę';
+  b.setAttribute('aria-label', b.title);
   setTimeout(() => { mapCtx.map.invalidateSize(); refitParcel(mapCtx); }, 220);
 }
 $('#btn-wide').addEventListener('click', () => setWide(!document.body.classList.contains('map-wide')));
 $('#res-rail').addEventListener('click', () => setWide(false));
+// own position on the result map (button above the zoom controls)
+$('#res-gps').addEventListener('click', () => {
+  const b = $('#res-gps'); const on = b.getAttribute('aria-pressed') !== 'true';
+  b.setAttribute('aria-pressed', String(on));
+  trackPosition(mapCtx, on, (coords, err) => { if (err) { toast(err); trackPosition(mapCtx, false); b.setAttribute('aria-pressed', 'false'); } });
+});
 showSaved(mapCtx, P.all(), null);
 
 /* ---------------- views and navigation ---------------- */
@@ -389,8 +394,7 @@ function renderDetailsView() {
   const rep = state.report; if (!rep || state.detailsFor === rep.id) return;
   state.detailsFor = rep.id;
   $('#det-h').textContent = `Analiza szczegółowa • Działka ${rep.parcel.parcel}`;
-  renderDetails($('#det-grid'), $('#det-meta'), rep);
-  renderReport($('#report'), rep, { focus: (k) => { setView('result'); setTimeout(() => focusFeature(mapCtx, k), 300); }, toast });
+  renderDetails($('#det-grid'), $('#det-meta'), rep, { onOpen: (list, i) => openFlash(list, i), isDone });
 }
 
 /* ---------------- actions ---------------- */

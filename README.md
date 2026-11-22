@@ -81,25 +81,27 @@ całej Polski (z wąskim pasem krajów sąsiednich).
 działce”, **„Raport”** (analiza szczegółowa) i „Otwórz w telefonie (QR)”. Mapa ma dwa widoki: **Spływ wody**
 (strzałki kierunku spływu z NMT, zagłębienia z pojemnością w m³, linie spływu, punkty odpływu) i **Kategorie gleb**
 (IUNG-PIB); pod mapą legenda z jednym zdaniem objaśnienia. Strzałki, punkty odpływu i etykiety zmniejszają się przy
-oddalaniu i rosną przy przybliżaniu (przy dużym oddaleniu etykiety są ukryte). Przycisk **„Powiększ mapę”**
-rozszerza mapę na prawie cały ekran – kolumna kart zwija się do wąskiego paska „Wyniki”, który ją przywraca. Karty:
+oddalaniu i rosną przy przybliżaniu (przy dużym oddaleniu etykiety są ukryte). Ikona rozszerzenia w prawym górnym
+rogu mapy powiększa ją na prawie cały ekran – kolumna kart zwija się do wąskiego paska „Wyniki”, który ją przywraca.
+Nad przyciskami +/− jest przycisk własnej lokalizacji (GPS). Karty:
 1. **Stan wody dziś** – ryzyko suszy (kolor + ikona + tekst), wskaźnik 0–100 „Zapas wody w glebie”, przyczyny
-   w liczbach.
+   w liczbach; ikona „i” przy tytule po najechaniu wyjaśnia, z czego liczony jest wskaźnik.
 2. **Jak zatrzymać wodę** – **3 sposoby dobrane do obecnej pory roku** (np. w listopadzie: resztki pożniwne i
    ściernisko na zimę, zamknięcie zastawek, obornik do 30 XI), każdy z oznaczeniem „Teraz (miesiąc)” lub „Zaplanuj:
    miesiące” i krótkim „Dlaczego?” z danymi działki. Pozostałe sposoby są w liście rozwijanej, a dobór uprawy i
-   płodozmian – w osobnej sekcji. Kliknięcie sposobu otwiera **fiszkę**: co zrobić teraz, korzyść, a po odwróceniu
-   – dlaczego to działa i co pokazały dane tej działki.
+   płodozmian – w osobnej sekcji. Kliknięcie sposobu otwiera **fiszkę**: co zrobić teraz, korzyść i dokładny opis, a po
+   odwróceniu – dlaczego to działa i co pokazały dane tej działki.
 3. **Plan nawadniania (opcjonalnie)** – tylko ilość wody: jedno zdanie („Jeśli posiadasz deszczownię: zalecana
    dawka …”), a po rozwinięciu dawka dla roślin (mm = l/m²), dawka z deszczowni ze stratami, m³ na całą działkę i
    ilość wody na cały sezon (typowy i suchy rok). Dawki zależą od uprawy (pkt 3).
 4. **Szczegóły, historia 10 lat, model AI i źródła danych** – skrót i przejście do analizy szczegółowej.
 
 **Raport – analiza szczegółowa.** „Wróć do prostego raportu”, „Eksport JSON”, „Pobierz PDF” (wydruk do PDF) i cztery
-karty: historia suszy z 10 lat (miesiące największego ryzyka, lata suszy KBW, średni spadek plonu), prognoza AI na
-14 dni z przedziałem P10–P90, składowe oceny
-wilgotności (5 wskaźników), źródła danych z datami i ograniczenia. Niżej pełny raport: ocena, wszystkie
-rekomendacje z uzasadnieniem i źródłem, nawadnianie, tabele KBW i 10 sezonów.
+części: **podsumowanie** (ryzyko suszy, zapas wody, przyczyny, 3 działania na teraz, nawadnianie), **historia suszy** z
+10 lat (miesiące największego ryzyka, lata suszy KBW, średni spadek plonu), **wilgotność strefy korzeniowej** – prognoza
+AI na 14 dni z przedziałem P10–P90 (opis pod ikoną „i”) – oraz **lista wszystkich sposobów** zatrzymania wody w glebie,
+agrotechniki i opcjonalnego nawadniania; każda pozycja otwiera fiszkę. Pełne dane (źródła z datami, ograniczenia,
+składowe wskaźnika, tabele KBW i 10 sezonów) są w eksporcie JSON.
 
 **Tryb Polowy (telefon, z kodu QR, bez instalacji).** Działka i uprawa, „Zapisano z QR”, ryzyko suszy (np.
 „NISKIE (64/100)”, „Brak opadu od 14 dni”), **„Co zrobić na tym polu”: 3 najważniejsze sposoby na zatrzymanie
