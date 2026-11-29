@@ -1,6 +1,6 @@
 # HydroPlon – asystent wody na Twojej działce
 
-**Zespół:** _[nazwa zespołu]_ · **Zadanie:** KOWR – „Zatrzymaj wodę, chroń plony” (HackNation 2026)
+**Zespół:** LAmki · **Zadanie:** KOWR – „Zatrzymaj wodę, chroń plony” (HackNation 2026)
 
 HydroPlon mówi rolnikowi, **ile wody jest w glebie na jego działce, jak ją zatrzymać i czy podlewać**.
 Wystarczy numer działki albo kliknięcie na mapie – wynik dla dowolnej działki w Polsce i dowolnego dnia
